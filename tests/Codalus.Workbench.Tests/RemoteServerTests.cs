@@ -946,6 +946,23 @@ public sealed class RemoteServerTests
     }
 
     [Fact]
+    public async Task A_server_that_ends_its_output_before_saying_why_is_reported_with_its_reason()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Skip("The stand-in is a POSIX shell.");
+            return;
+        }
+
+        // A dotnet that can't run the server writes why on stderr and exits; its stdout's end can arrive before those
+        // lines do. The error lost them ("The remote server didn't start on stand-in.", PR 594's run 46184307980): the
+        // stand-in closes its stdout first, then says why.
+        var transport = new RemoteTransport("/bin/sh", ["-c", "exec 1>&-; sleep 0.5; echo 'You must install or update .NET to run this application.' >&2"], "stand-in");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => RemoteConnection.StartAsync(transport, ServerVersion, Timeout(120)));
+        Assert.Equal("The remote server didn't start on stand-in: You must install or update .NET to run this application.", error.Message);
+    }
+
+    [Fact]
     public async Task A_damaged_bundle_is_refused_by_its_checksum()
     {
         var folder = TempFolder();
