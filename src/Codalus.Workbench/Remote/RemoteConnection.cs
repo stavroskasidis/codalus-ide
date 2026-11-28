@@ -224,6 +224,22 @@ public sealed class RemoteConnection : IAsyncDisposable
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or InvalidDataException)
         {
+            if (ex is IOException)
+            {
+                // The output ended: the program is ending, and why (a dotnet without the server's runtime says so on
+                // stderr) can still be on its way, after the output's end. Without waiting, the error said only "didn't
+                // start" (PR 594's run 46184307980). WaitForExitAsync also waits for the redirected streams to end.
+                using var drain = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                try
+                {
+                    await process.WaitForExitAsync(drain.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    // Still running with its output closed (an ssh whose remote end went away): what it said so far.
+                }
+            }
+
             Kill(process, tree: false);
             string said;
             lock (stderr)
