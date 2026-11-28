@@ -89,7 +89,7 @@ internal sealed class ShellFixture : IAsyncDisposable
             WatchFiles = false,
             StartWindow = firstRun, // the first-run setup goes on to the start window
             SkipSetup = !firstRun, // the setup (M46) shows only in its own tests
-            BuiltInPluginsDir = builtInPlugins ?? PluginBin("Codalus.Plugins.Welcome"),
+            BuiltInPluginsDir = builtInPlugins ?? NoPlugins, // the Start page is the shell's (M66): no plugin by default
         });
 
         // System Integration (M51) never registers anything on the machine itself: the XDG layout under the user data
@@ -104,6 +104,13 @@ internal sealed class ShellFixture : IAsyncDisposable
         {
             TerminalInstalls.Add(plan);
             return TerminalInstallExitCode;
+        };
+        // Nor is the user's environment read again (Check Again, Connect, after an install): that runs a login shell, and
+        // choosing the .NET root again would point this process's DOTNET_ROOT at a test's described machine. Counted.
+        Shell.EnvironmentRefreshStandIn = () =>
+        {
+            Interlocked.Increment(ref _environmentRefreshes);
+            return Task.CompletedTask;
         };
         Window = new MainWindow(Shell);
         s_windows.Add(Window);
@@ -150,6 +157,11 @@ internal sealed class ShellFixture : IAsyncDisposable
     /// <summary>The installs meant for the terminal that the shell asked for: none of them ran.</summary>
     public List<Codalus.Workbench.Setup.InstallPlan> TerminalInstalls { get; } = [];
 
+    private int _environmentRefreshes;
+
+    /// <summary>How many times the shell read the user's environment again (the fixture's stand-in changes nothing).</summary>
+    public int EnvironmentRefreshes => Volatile.Read(ref _environmentRefreshes);
+
     public string UserData { get; }
 
     public ShellHost Shell { get; }
@@ -159,6 +171,9 @@ internal sealed class ShellFixture : IAsyncDisposable
     internal static string RepoRoot => Metadata("CodalusRepoRoot");
 
     /// <summary>A built-in plugin's build output (a folder with its manifest).</summary>
+    /// <summary>An empty built-in plugins folder: a fixture without plugins starts no plugin host.</summary>
+    public static string NoPlugins { get; } = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "codalus-no-plugins")).FullName;
+
     public static string PluginBin(string project) => Path.Combine(RepoRoot, "src", "Plugins", project, "bin", Configuration, Codalus.Tests.RepoBuild.TargetFramework);
 
     internal static string Configuration => Metadata("CodalusConfiguration");
@@ -263,6 +278,23 @@ internal sealed class ShellFixture : IAsyncDisposable
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>
+    /// A left click raised on the headless window itself, as an OS raises one: nothing else runs before or after it. Use it
+    /// for a double-click. Avalonia.Headless's own MouseDown and MouseUp extensions run the dispatcher's jobs and force up to
+    /// ten render ticks before and after each event (12.1.6's HeadlessWindowExtensions.RunJobsOnImpl), and the window stamps
+    /// an event with its stopwatch as it's raised, so whatever the first click starts pushes the second press later: 238 ms
+    /// apart on an idle Linux session, 693 ms on Linux CI (run 45758630133), past the 500 ms double-click time, and the two
+    /// presses count one click each. An OS stamps a press when it happens, so a slow frame doesn't split a user's
+    /// double-click. The window's input interface is internal.
+    /// </summary>
+    public static void RawClick(TopLevel window, Point point, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        var headless = typeof(AvaloniaHeadlessPlatform).Assembly.GetType("Avalonia.Headless.IHeadlessWindow", throwOnError: true)!;
+        var impl = window.PlatformImpl ?? throw new ObjectDisposedException(window.GetType().Name);
+        headless.GetMethod("MouseDown")!.Invoke(impl, [point, MouseButton.Left, modifiers]);
+        headless.GetMethod("MouseUp")!.Invoke(impl, [point, MouseButton.Left, modifiers]);
     }
 
     /// <summary>

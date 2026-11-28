@@ -64,6 +64,9 @@ public interface IConnectAgentHost : IAcpConnectHost
 
     /// <summary>Start a Chat: AI Chat picks the agent and takes the focus.</summary>
     void StartChat(string agent);
+
+    /// <summary>Reads the user's environment again before a check (<see cref="ShellHost.RefreshEnvironmentAsync"/>).</summary>
+    Task RefreshEnvironmentAsync();
 }
 
 /// <summary>A program row of Requirements.</summary>
@@ -287,7 +290,8 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
     private bool _consent;
     private bool _consentShown;
     private bool _persistent = true;
-    private bool _useCodalusNode;
+    /// <summary>The Node.js chosen in the dialog (<see cref="AcpConnectRequest.Node"/>): Codalus's own, a version manager's, or null for the PATH's.</summary>
+    private string? _node;
     private AcpRequirements? _requirements;
     private AcpTestResult? _result;
     private bool _saved;
@@ -631,7 +635,7 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
         _saved = false;
         _apiKey = string.Empty;
         _consent = false;
-        _useCodalusNode = false;
+        _node = null;
         _consentShown = !_host.Ai.IsEnabled && !_host.Ai.IsOffForWorkspace;
         Title = Localizer.Format("msg.acp.connect.title", "Connect to {0}", template.Name);
         Context = template.Agent.UsesNpx
@@ -716,7 +720,10 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
 
     // ------------------------------------------------------------------ requirements and installs
 
-    /// <summary>Checks Again: what the agent needs, off the UI thread.</summary>
+    /// <summary>
+    /// Checks Again: what the agent needs, off the UI thread, after the user's PATH is read again (a Node.js or CLI
+    /// installed by hand since the IDE started is on it).
+    /// </summary>
     public async Task CheckAsync()
     {
         if (_template is not { } template || !IsOpen)
@@ -728,7 +735,13 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
         UpdateButtons();
         try
         {
-            var requirements = await Task.Run(() => _host.Connector.CheckAsync(template, _useCodalusNode, Token)).ConfigureAwait(true);
+            await _host.RefreshEnvironmentAsync().ConfigureAwait(true);
+            if (!ReferenceEquals(_template, template) || !IsOpen)
+            {
+                return;
+            }
+
+            var requirements = await Task.Run(() => _host.Connector.CheckAsync(template, _node, Token)).ConfigureAwait(true);
             if (!ReferenceEquals(_template, template))
             {
                 return;
@@ -759,9 +772,10 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
         {
             var choice = new ConnectChoice(option.Id, option.Name, option.Description, option)
             {
-                Command = option.Kind == InstallKind.OpenPage || option.IsCodalusNode ? null : option.Command,
+                Command = option.Kind == InstallKind.OpenPage || option.IsCodalusNode || option.NodeManager is not null ? null : option.Command,
                 Meta = option switch
                 {
+                    { NodeManager: not null } => Localizer.Get("msg.acp.connect.metaManagedNode", "Nothing to install: it's on this computer already."),
                     { IsCodalusNode: true } => Localizer.Format("msg.acp.connect.metaCodalusNode", "Downloads Node.js {0} from nodejs.org once (about 50 MB), checked against its SHA-256.", Workbench.Node.NodeRuntime.Version),
                     { Kind: InstallKind.OpenPage } => Localizer.Format("msg.acp.connect.metaPage", "Opens {0} in your browser.", new Uri(option.Command).Host),
                     { Kind: InstallKind.Terminal } => Localizer.Get("msg.acp.connect.metaTerminal", "Runs in the Terminal: it asks for your password."),
@@ -770,6 +784,7 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
                 },
                 MetaIcon = option switch
                 {
+                    { NodeManager: not null } => "check",
                     { IsCodalusNode: true } => "cloud-download",
                     { Kind: InstallKind.OpenPage } => "link-external",
                     { Kind: InstallKind.Terminal } => "terminal",
@@ -816,6 +831,13 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
             return;
         }
 
+        if (option.NodeManager is { } manager)
+        {
+            _node = manager; // already installed: the check finds it in its folder
+            await CheckAsync().ConfigureAwait(true);
+            return;
+        }
+
         if (option.Kind == InstallKind.OpenPage)
         {
             _host.OpenUrl(option.Command);
@@ -836,7 +858,7 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
         {
             if (option.IsCodalusNode)
             {
-                _useCodalusNode = true;
+                _node = "builtIn";
             }
 
             await Task.Run(() => _host.Connector.InstallAsync(template.Id, option, this, line => Ui.Post(() => InstallStatus = line), Token)).ConfigureAwait(true);
@@ -941,7 +963,7 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
             return;
         }
 
-        var request = new AcpConnectRequest(template, option) { ApiKey = option.TakesKey ? ApiKey : null, Consent = _consentShown && Consent, UseCodalusNode = _useCodalusNode };
+        var request = new AcpConnectRequest(template, option) { ApiKey = option.TakesKey ? ApiKey : null, Consent = _consentShown && Consent, Node = _node };
         Mode = ConnectAgentMode.Testing;
         Steps.Clear();
         Steps.Add(new ConnectStep(AcpTestStep.Requirements, Localizer.Get("msg.acp.connect.stepRequirements", "Requirements"), null));
@@ -1204,6 +1226,7 @@ public sealed class ConnectAgentViewModel : ObservableObject, IAcpConnectHost, I
                 var label = option switch
                 {
                     { IsCodalusNode: true } => Localizer.Get("msg.acp.connect.downloadNode", "Download Node.js"),
+                    { NodeManager: not null } => Localizer.Get("msg.acp.connect.useNode", "Use It"),
                     { Kind: InstallKind.OpenPage } => Localizer.Get("msg.acp.connect.openPage", "Open Page"),
                     { Kind: InstallKind.Terminal } => Localizer.Get("msg.acp.connect.installInTerminal", "Install in Terminal"),
                     _ => Localizer.Get("msg.acp.connect.install", "Install"),

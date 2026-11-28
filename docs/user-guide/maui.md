@@ -12,7 +12,7 @@ Codalus IDE builds and runs .NET MAUI apps on Android devices and emulators on W
 | iOS and Mac Catalyst | A Mac with the Xcode version the workload asks for |
 
 You don't have to install these yourself:
-- **Workloads:** when a project needs a workload that isn't installed, Codalus IDE offers **Install Workloads**. That runs `dotnet workload restore` for the project in the terminal, where you can enter a password if the .NET SDK is in a system folder.
+- **Workloads:** when a project needs a workload that isn't installed, Codalus IDE offers **Install Workloads**. That runs `dotnet workload restore` for the project in the terminal. On macOS and Linux, when the .NET SDK is in a folder only an administrator can change (`/usr/local/share/dotnet`, a distribution's package), the command runs with `sudo`, which asks for your password there; on Windows the SDK's installer asks for permission itself. Installing a single workload from Help → Check Environment does the same.
 - **The Android SDK and a JDK:** **Install the Android SDK** (in the Devices window, Tools → Android, Help → Check Environment, or Debug → Other Debug Targets) installs them through the Android workload's own `InstallAndroidDependencies` target. Android Studio's folder is the default (`%LOCALAPPDATA%\Android\Sdk`, `~/Library/Android/sdk`, `~/Android/Sdk`). Installing accepts the [Android SDK's license](https://developer.android.com/studio/terms), so the dialog shows the exact command first.
 - **An SDK only an administrator can change:** the classic IDE installs the Android SDK in `C:\Program Files (x86)\Android\android-sdk`, which a normal user can't write. Codalus IDE checks the folder first and, on Windows, runs the same install elevated: Windows asks for an administrator's permission once, and the output still shows in the Android SDK channel. On macOS and Linux it runs the command with `sudo` in the terminal, where sudo asks for your password. The SDK Manager's installs, updates and uninstalls do the same.
 
@@ -25,7 +25,7 @@ Help → Check Environment lists each workload the solution needs, the Android S
 
 ## Running on a device
 
-When the startup project is a MAUI app, the toolbar shows a **device** next to it. Click it to choose where the app runs:
+When the startup project is a MAUI app, the toolbar shows the **device** it runs on next to it, platform first: **Android: Pixel 9 Pro API 36**, **iOS: iPhone 17**. Its tooltip names the framework **Start** builds (`net10.0-android`). Click it to choose where the app runs. The list is grouped by platform, each group headed by the platform and its framework (**Android (net10.0-android)**, **iOS (net10.0-ios)**), the current platform first:
 - **Android:** connected phones and tablets (with USB debugging on), running emulators, and the virtual devices you've created. A virtual device that isn't running starts when you run the app on it.
 - **iOS** (on a Mac): simulators and connected iPhones and iPads.
 - **This Mac:** Mac Catalyst.
@@ -33,7 +33,7 @@ When the startup project is a MAUI app, the toolbar shows a **device** next to i
 
 Choosing a device of another platform switches the project to that platform's framework (`net10.0-android`, `net10.0-ios`…). Each solution remembers its choices.
 
-**Start Without Debugging** (`Ctrl+F5`) builds, deploys and starts the app on the device with the platform SDK's own run target, `dotnet build -t:Run -f <framework>`. Its output is in the Run channel of the Output window, and **Stop** ends it.
+**Start Without Debugging** (`Ctrl+F5`) builds, deploys and starts the app on the device with the platform SDK's own run target, `dotnet build -t:Run -f <framework>` (`-t:Build;Run` on iOS and Mac Catalyst). Its output is in the Run channel of the Output window, and **Stop** ends it.
 
 A device that can't be used yet says why:
 - **unauthorized:** allow USB debugging on the phone when it asks;
@@ -42,7 +42,7 @@ A device that can't be used yet says why:
 
 ## Debugging on a device
 
-**Start** (`F5`) builds and deploys the app the same way, and debugs it on Android devices and emulators, iOS simulators and Mac Catalyst. The app runs on the Mono runtime there, so Codalus IDE debugs it with its own Mono debugger:
+**Start** (`F5`) builds and deploys the app the same way, and debugs it on Android devices and emulators, iOS simulators and Mac Catalyst. Up to .NET 10 the app runs on the Mono runtime there, so Codalus IDE debugs it with its own Mono debugger:
 - **Breakpoints** bind when their code loads. A line without code moves to the next line that has some.
 - **Stepping:** Step Over, Into and Out. With Just My Code on (the default), stepping into framework code steps out again.
 - **The Call Stack and Threads windows.**
@@ -50,9 +50,17 @@ A device that can't be used yet says why:
 - **Watch and the Debug Console** take names and member paths (`item.Title`, `this.Count`, `items[0]`).
 - **Exceptions:** set in the Exception Settings, with the exception's message when it stops.
 
-**Stop** ends the app. Debugging on an iPhone or iPad isn't available yet (debug in a simulator, or run on the device with `Ctrl+F5`). Neither are conditional breakpoints, changing values, or evaluating calls and operators.
+**Stop** ends the app. A Mono app can't be debugged on an iPhone or iPad yet (debug it in a simulator, or run it on the device with `Ctrl+F5`); a .NET 11 app can (below). The Mono debugger doesn't do conditional breakpoints, changing values, or evaluating calls and operators.
 
-.NET 11 runs MAUI apps on CoreCLR, which has no open-source debugger for mobile yet. To debug a .NET 11 MAUI app, set `<UseMonoRuntime>true</UseMonoRuntime>` in its project, as Microsoft's release notes suggest.
+### .NET 11 apps
+
+.NET 11 runs Android, iOS and Mac Catalyst apps on CoreCLR, .NET's own runtime, which the Mono debugger can't debug.
+
+- **In an iOS simulator, `F5` debugs the app with the Codalus debugger,** the one that debugs every other .NET program, with everything in [Debugging](debugging.md): conditional breakpoints, hit counts and logpoints, calls and operators in Watch, changing values, Set Next Statement. The app waits at its start until the debugger has attached, so breakpoints in its first page stop too. The Debug Console says "Waiting for the app to start…" while it builds and deploys. It needs Xcode's command line tools, and a Debug build (a Release build doesn't wait for the debugger).
+- **On an Android device or emulator, `F5` debugs the app with the Codalus debugger too,** which runs on the device, as your app's user. Codalus IDE copies it there the first time (about 45 MB, once per version of Codalus IDE) and into the app after each install, so the first `F5` on a device takes a little longer. The app waits at its start, as in a simulator, so breakpoints in its first page stop. It needs a running 64-bit device or emulator (arm64 or x86_64; `F5` starts a stopped emulator first), the project's `ApplicationId`, and a Debug build, which Android lets the debugger reach (`run-as`). A Release build doesn't wait: `F5` says so. Android may say the app "isn't responding" while it waits for the debugger or is stopped at a breakpoint: choose **Wait**.
+- **On an iPhone or iPad, `F5` debugs the app with the Codalus debugger too,** which goes into the app: iOS doesn't let an app start another program. `F5` builds the app with the debugger in it (about 12 MB more, in build folders of its own: `obj/Debug/codalus-device/` and `bin/Debug/codalus-device/`, so the app your own builds and `Ctrl+F5` make stays as it was, and nothing is added to your project), installs it and launches it. The app waits at its start, for up to 12 seconds, until the debugger has set your breakpoints, so breakpoints in its first page stop. Codalus IDE reaches it over the cable, through the connection Xcode keeps to the device. It needs a paired device with Developer Mode on, a Debug build signed for it (your team in Xcode), and Codalus IDE for macOS. The first `F5` after a `Ctrl+F5` builds the app again, and the other way round.
+- **On Mac Catalyst** a CoreCLR app can't be debugged yet: `F5` says so at once. Set `<UseMonoRuntime>true</UseMonoRuntime>` in the project to debug it on Mono, as Microsoft's release notes suggest, or run it with `Ctrl+F5`.
+- Hot Reload and Edit and Continue aren't available in these sessions yet, and neither are x64 simulator apps on Apple silicon, iPhones and iPads paired over Wi-Fi only, 32-bit Android devices, or apps in an Android work profile.
 
 ## Running on Windows
 
@@ -116,6 +124,47 @@ Errors show in red and warnings in yellow. The window keeps the last 50,000 entr
 
 On a Mac, Tools → iOS → **Open Simulator** opens Xcode's Simulator app, and **Open Xcode** opens Xcode. Xcode's Devices and Simulators window has no command to open it from outside, so open it from Xcode's Window menu.
 
+## Publishing: archives and distribution
+
+**Build → Publish** on a MAUI app (or **Build → Archive Manager**) opens the **Archive Manager** instead of the folder publish page other projects get. Publishing a MAUI app takes two steps, as in the classic IDE:
+1. **Archive** builds the app once in Release for one platform.
+2. **Distribute** signs that archive for a channel. You can distribute one archive to several channels, or to the same channel again.
+
+### Archiving
+
+Choose the platform, check the **Version** (`ApplicationDisplayVersion`) and the **Build number** (`ApplicationVersion`), then click **Archive**. Stores refuse a build number they've seen before. When this version already has an archive for the platform, **Increment the build number** is checked, and the new number is written into the project file before the build: it shows in Git Changes, ready to commit. The build's output is in Output → Build and its errors are in the Error List.
+
+| Platform | What Archive makes | Where it's kept |
+|---|---|---|
+| Android | An App Bundle (`.aab`) and an `.apk`, signed with the debug key | `archives/` in Codalus IDE's data folder |
+| iOS (on a Mac) | An Xcode archive (`.xcarchive`) for devices (`ios-arm64`) | Xcode's archives folder, so Xcode's Organizer lists it too |
+| Mac Catalyst (on a Mac) | An Xcode archive of the Mac app | Xcode's archives folder |
+| Windows (on Windows) | An unsigned `.msix` when the app is packaged (`WindowsPackageType` `MSIX`), else the self-contained unpackaged app | `archives/` in Codalus IDE's data folder |
+
+The list shows every archive of the solution's MAUI apps: the IDE's, and Xcode's for the same bundle id. **Show in file manager** and **Delete** act on the selected one. Deleting an Xcode archive removes it from Xcode's Organizer too.
+
+### Distributing
+
+Select an archive, choose a **channel**, choose how it's signed, then click **Distribute**. The signed file goes into a `Distribution` folder beside the archive, and a notification offers **Open Folder** and the store's **Open Upload Page**. Codalus IDE doesn't upload anything and keeps no store credentials: you upload the file in the Play Console, Transporter (or App Store Connect), or Partner Center.
+
+| Platform | Channels | Signed with |
+|---|---|---|
+| Android | **Google Play** (a signed `.aab`), **Ad Hoc** (a signed `.apk`) | Your signing key: `jarsigner` signs the bundle (the debug key's signature is removed first), `apksigner` signs the APK |
+| iOS | **App Store Connect**, **Ad Hoc**, **Enterprise**, **Development** (an `.ipa`) | A certificate in your keychain and an installed provisioning profile, through `xcodebuild -exportArchive` |
+| Mac Catalyst | **App Store Connect** (a `.pkg`), **Developer ID**, **Development** | The same, with an installer certificate for the Mac App Store |
+| Windows | **Sideload** (a signed `.msix`, or the unpackaged app's `.zip`), **Microsoft Store** (an unsigned `.msixupload`: the Store signs it) | A code-signing certificate, through the Windows SDK's `signtool` |
+
+### Signing keys and certificates
+
+**Android signing keys** are yours, not the project's: Codalus IDE keeps each keystore's path and alias in `signing.json` in its data folder, never in the repository, and its passwords in the OS credential store (Credential Manager, Keychain, libsecret). The passwords reach `keytool`, `jarsigner` and `apksigner` through their environment, never on a command line.
+- **Create…** makes a new upload key with the JDK's `keytool`: RSA 2048 in a PKCS12 keystore, valid for 30 years by default (Google Play asks for more than 25). Back the file up with its password: Google Play needs the same upload key for every update unless you ask Google to reset it.
+- **Import…** adds a keystore you already have (`.keystore`, `.jks`) once `keytool` opens it with the password and finds the alias. A key password can differ from the keystore's.
+- **Remove** forgets a key and its passwords. The keystore file stays where it is.
+
+**Apple certificates and profiles** come from this Mac: the keychain's identities (`security find-identity`) and the installed provisioning profiles. Codalus IDE lists only those that fit the channel: an Apple Distribution certificate and an App Store profile for App Store Connect, an ad hoc profile for Ad Hoc, a Developer ID certificate for Developer ID, and so on. A profile must cover the app's bundle id and not be expired. Codalus IDE doesn't sign in to your Apple account. If nothing fits, create the certificate or profile on the Apple Developer site, or let Xcode do it in Xcode → Settings → Accounts, then click **Refresh**.
+
+**Windows certificates** are the code-signing certificates in your certificate store, or `.pfx` files you add with **Import .pfx…** (their password in the credential store). An MSIX signs only with a certificate whose subject is the package's publisher (`Identity/@Publisher` in `Package.appxmanifest`), so only those are listed. **Create Test Certificate** makes a self-signed one with that subject in your store, and Distribute puts its `.cer` beside the package. A machine that installs the package needs that certificate in Trusted People first. Test certificates are for testing: sign packages you share with a certificate from a certificate authority.
+
 ## Editing MAUI XAML
 
 `.xaml` files in a MAUI project get the same editing as [Avalonia's XAML](avalonia.md#editing-xaml), with MAUI's controls and your own:
@@ -131,7 +180,8 @@ With the MAUI workload installed, File → New Project lists **.NET MAUI App**, 
 
 ## Not available yet
 
-- Debugging on iPhones and iPads, and debugging .NET 11 apps on CoreCLR.
+- Debugging Mono apps on iPhones and iPads, and debugging .NET 11 apps on CoreCLR on Mac Catalyst.
 - A XAML previewer and XAML Hot Reload for MAUI: no open-source ones exist.
 - Changing an emulator's device profile after it's created (create a new one), and the log of a physical iPhone or iPad.
 - Running the Windows target from Linux and macOS (through a Windows machine), and breakpoints in a packaged Windows app's start-up code.
+- Uploading to the stores from the IDE, notarizing a Developer ID app, signing an app's extensions with their own profiles, and timestamping a Windows signature.

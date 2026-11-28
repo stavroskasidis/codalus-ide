@@ -54,6 +54,12 @@ public sealed partial class ShellHost
 
     public OutputChannel DebugLog => Workbench.Output.GetOrCreate("codalus.debug", "Debug");
 
+    /// <summary>The folder of the debug sessions' logs: <c>debugger</c> under the logs folder.</summary>
+    public string DebugSessionsFolder => Path.Combine(Paths.Logs, "debugger");
+
+    /// <summary>Each debug session's debugger messages, on disk (<see cref="DebugSessionLog"/>).</summary>
+    public DebugSessionLog DebugSessions { get; private set; } = null!;
+
     private void InitializeDebugging()
     {
         Debugger = new DebugService(DebugAdapterLocator.Resolve)
@@ -67,6 +73,9 @@ public sealed partial class ShellHost
             (_remoteCompanion is { } remote ? await RemoteTypeDisplayAsync(remote, type, modules, cancellationToken).ConfigureAwait(false) : null)
             ?? await Companion.TypeDisplayAsync(type, modules, cancellationToken).ConfigureAwait(false));
         Debugger.Ended += (_, _) => UseRemoteCompanion(null);
+        // Each session's debugger messages on disk, the last few kept, for Report a Problem (DebugSessionLog).
+        DebugSessions = new DebugSessionLog(DebugSessionsFolder);
+        DebugSessions.Follow(Debugger);
         // The solution's own code (D44): a module named as one of its projects, or built under one's folder.
         Debugger.IsUserModule = path => path is not null && Solutions.Projects.Values.Any(p =>
             string.Equals(p.Name, Path.GetFileNameWithoutExtension(path), StringComparison.OrdinalIgnoreCase)
@@ -105,7 +114,11 @@ public sealed partial class ShellHost
             code is { } c ? $"The program exited with code {c.ToString(CultureInfo.InvariantCulture)}." : "Debugging stopped.", TimeSpan.FromSeconds(6)));
         Debugger.Breakpoints.Changed += (_, _) => Ui.Post(() => Workbench.Context.Set("hasBreakpoints", Debugger.Breakpoints.All.Count + Debugger.Breakpoints.Functions.Count > 0));
         Watch.Changed += (_, _) => SaveEditorSession();
-        Debugger.ProcessesChanged += (_, _) => Ui.Post(() => Workbench.Context.Set("debugCanDetach", Debugger.CanDetach));
+        Debugger.ProcessesChanged += (_, _) => Ui.Post(() =>
+        {
+            Workbench.Context.Set("debugCanDetach", Debugger.CanDetach);
+            Workbench.Context.Set("debugCanAddProgram", Debugger.CanAddLaunch); // #547: Attach to Process adds to it
+        });
         InitializeDebugDepth();
         InitializeLiveTree();
         InitializeDebugSessions();
@@ -308,7 +321,7 @@ public sealed partial class ShellHost
             if (Remote is { } remote)
             {
                 // A remote window (M21): netcoredbg runs there, through the server.
-                DebugLog.Clear();
+                ClearDebugLogForNewSession();
                 await StartRemoteAsync(remote, project, info, profile, debug: true).ConfigureAwait(true);
                 return;
             }
@@ -329,7 +342,7 @@ public sealed partial class ShellHost
 
             var plan = await Runs.LaunchPlanAsync(info, profile, CancellationToken.None).ConfigureAwait(true);
             _debugLaunchUrl = WebAppUrl(plan); // a web app is expected to listen there (the agent's tools wait for it)
-            DebugLog.Clear();
+            ClearDebugLogForNewSession();
             if (error is not null)
             {
                 DebugLog.AppendLine("Ignoring the launch settings: " + error);
@@ -389,13 +402,14 @@ public sealed partial class ShellHost
                 return;
             }
 
+            debugLaunch = debugLaunch with { StopAtEntry = launch.StopAtEntry, Project = project }; // Step Into New Instance (#547)
             if (launch.IsCanceled)
             {
                 return;
             }
 
             _pendingBrowserUrl = plan.BrowserUrl;
-            await Debugger.LaunchAsync([debugLaunch], CancellationToken.None).ConfigureAwait(true);
+            await Debugger.LaunchAsync([debugLaunch], CancellationToken.None, joinable: true).ConfigureAwait(true); // Start New Instance adds to it (#547)
             OpenBrowserLater();
         }
         catch (RunNotStartedException)
@@ -411,7 +425,7 @@ public sealed partial class ShellHost
     /// <summary>Debug → Attach to Process: the .NET processes first.</summary>
     public async Task AttachToProcessAsync(string? argument = null)
     {
-        if (Debugger.IsActive)
+        if (Debugger.IsActive && !Debugger.CanAddLaunch)
         {
             StatusBar.ShowMessage(Localizer.Get("msg.debug.aDebugSessionIsAlreadyRunning", "A debug session is already running."), TimeSpan.FromSeconds(4));
             return;
@@ -438,9 +452,15 @@ public sealed partial class ShellHost
             processId = picked;
         }
 
+        if (Debugger.IsActive && Debugger.Processes.Any(p => p.Id == processId && !p.Ended && p.Target is null))
+        {
+            StatusBar.ShowMessage(Localizer.Format("msg.debug.alreadyDebugged", "Process {0} is debugged already.", processId.ToString(CultureInfo.InvariantCulture)), TimeSpan.FromSeconds(4));
+            return;
+        }
+
         try
         {
-            DebugLog.Clear();
+            ClearDebugLogForNewSession(); // a session's attach adds to it (#547)
             DebugLog.AppendLine($"Attaching to process {processId.ToString(CultureInfo.InvariantCulture)}…");
             Layout.ShowToolWindow(DebugConsoleViewModel.ToolWindowId, focus: false);
             await Debugger.AttachAsync(processId, CancellationToken.None).ConfigureAwait(true);
@@ -459,6 +479,10 @@ public sealed partial class ShellHost
             return;
         }
 
+        // The session's programs come back (#547): what it began with (F5's startup projects, or the project Start New
+        // Instance began it with), then each project Start New Instance added, as they were added.
+        var first = _sessionProject;
+        var joined = _joinedInstances.Select(i => i.Project).ToList();
         await Debugger.StopAsync().ConfigureAwait(true);
         if (WatchedServerDebugSession is { } watched)
         {
@@ -466,7 +490,26 @@ public sealed partial class ShellHost
             await watched.Completion.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(true);
         }
 
-        await StartDebuggingAsync().ConfigureAwait(true);
+        if (first is null)
+        {
+            await StartDebuggingAsync().ConfigureAwait(true);
+        }
+        else
+        {
+            await StartNewInstanceAsync(first, stopAtEntry: false).ConfigureAwait(true);
+        }
+
+        await RejoinInstancesAsync(joined).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Stop Debugging (Shift+F5 while debugging): the session ends, and a project Start New Instance is still building
+    /// to add to it doesn't start (#547).
+    /// </summary>
+    public Task StopDebuggingAsync()
+    {
+        CancelLaunch();
+        return Debugger.StopAsync();
     }
 
     // ------------------------------------------------------------------ breakpoints
@@ -600,6 +643,7 @@ public sealed partial class ShellHost
         }
 
         Workbench.Context.Set("debugCanDetach", Debugger.CanDetach);
+        Workbench.Context.Set("debugCanAddProgram", state != DebugState.Idle && Debugger.CanAddLaunch);
         UpdateDebuggerAbilities();
         if (state == DebugState.Idle)
         {
@@ -611,6 +655,7 @@ public sealed partial class ShellHost
             }
 
             _pendingBrowserUrls.Clear();
+            ForgetJoinedInstances();
             return;
         }
 

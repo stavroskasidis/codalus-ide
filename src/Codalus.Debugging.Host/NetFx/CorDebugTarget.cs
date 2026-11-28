@@ -204,6 +204,12 @@ internal sealed class CorDebugTarget : IClrProcess
     internal static readonly TimeSpan ExitProcessGrace = TimeSpan.FromSeconds(10);
 
     /// <summary>
+    /// How long a callback waits for the session to handle a module, thread or log event before it continues anyway
+    /// (<see cref="QueueThenContinue"/>): the session doesn't stop on those, so going on is what it would say.
+    /// </summary>
+    internal static readonly TimeSpan HandledWait = TimeSpan.FromSeconds(30);
+
+    /// <summary>
     /// <c>CODALUS_CLR_DEBUGGER_DROP_EXIT_PROCESS=1</c> (tests only): the runtime's <c>ExitProcess</c> is logged and
     /// dropped, as on Linux CI (run 44879237998), so a test can see the session end without it.
     /// </summary>
@@ -350,16 +356,7 @@ internal sealed class CorDebugTarget : IClrProcess
 
     public void Attach(System.Diagnostics.Process process)
     {
-        try
-        {
-            _process = _corDebug.DebugActiveProcess(process.Id, win32Attach: false);
-        }
-        catch (COMException ex)
-        {
-            throw new ClrException($"The debugger couldn't attach to {process.ProcessName} ({process.Id.ToString(CultureInfo.InvariantCulture)}): {ex.Message}", ex);
-        }
-
-        Id = process.Id;
+        Attach(process.Id, process.ProcessName);
         _os = process;
         try
         {
@@ -368,6 +365,21 @@ internal sealed class CorDebugTarget : IClrProcess
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
         }
+    }
+
+    /// <summary>Attaches by the process's id alone: where the OS's process isn't there to hold (on Android, ADR 0116), its exit code isn't read.</summary>
+    public void Attach(int processId, string name)
+    {
+        try
+        {
+            _process = _corDebug.DebugActiveProcess(processId, win32Attach: false);
+        }
+        catch (COMException ex)
+        {
+            throw new ClrException($"The debugger couldn't attach to {name} ({processId.ToString(CultureInfo.InvariantCulture)}): {ex.Message}", ex);
+        }
+
+        Id = processId;
     }
 
     /// <summary>The process, with its handle open now (its exit code is read after it ends).</summary>
@@ -474,10 +486,10 @@ internal sealed class CorDebugTarget : IClrProcess
                 ContinueFromCallback(e);
                 return;
             case LoadModuleCorDebugManagedCallbackEventArgs load:
-                Queue(new ClrModuleLoaded(Module(load.Module)), e, evaluating);
+                QueueThenContinue(new ClrModuleLoaded(Module(load.Module)), e, evaluating);
                 return;
             case UnloadModuleCorDebugManagedCallbackEventArgs unload:
-                Queue(new ClrModuleUnloaded(Module(unload.Module)), e, evaluating);
+                QueueThenContinue(new ClrModuleUnloaded(Module(unload.Module)), e, evaluating);
                 lock (_gate)
                 {
                     _modules.Remove(Key(unload.Module));
@@ -485,7 +497,7 @@ internal sealed class CorDebugTarget : IClrProcess
 
                 return;
             case CreateThreadCorDebugManagedCallbackEventArgs thread:
-                Queue(new ClrThreadStarted(Thread(thread.Thread)), e, evaluating);
+                QueueThenContinue(new ClrThreadStarted(Thread(thread.Thread)), e, evaluating);
                 return;
             case ExitThreadCorDebugManagedCallbackEventArgs exit:
                 var exited = Thread(exit.Thread);
@@ -494,10 +506,10 @@ internal sealed class CorDebugTarget : IClrProcess
                     _threads.Remove(exited.Id);
                 }
 
-                Queue(new ClrThreadExited(exited), e, evaluating);
+                QueueThenContinue(new ClrThreadExited(exited), e, evaluating);
                 return;
             case LogMessageCorDebugManagedCallbackEventArgs message:
-                Queue(new ClrLogMessage(message.Message), e, evaluating);
+                QueueThenContinue(new ClrLogMessage(message.Message), e, evaluating);
                 return;
             case EvalCompleteCorDebugManagedCallbackEventArgs:
                 _eval?.TrySetResult(true);
@@ -574,16 +586,67 @@ internal sealed class CorDebugTarget : IClrProcess
         }
         else
         {
+            // Said before the session can continue it: the program is stopped until then, so the session's continue
+            // follows this line (Linux CI, run 46055339275: a thread's exit between an exception's two stages came
+            // between the first stage's line and the second's continue, which the log didn't name).
+            Continuing?.Invoke("[clr] to the session: " + EventName(e));
             _events.Writer.TryWrite(clrEvent);
         }
     }
+
+    /// <summary>
+    /// An event the session handles without stopping (a module, a thread, a log message): it's queued, this callback
+    /// waits until the session has handled it (a module's breakpoints bound), and the continue goes from here, the
+    /// runtime's callback thread. The session continued them from its own thread, and on macOS a continue from there
+    /// as the program ended crashed mscordbi: its transport thread faulted (<c>DbgTransportSession::TransportWorker</c>,
+    /// a null access) while a thread-pool thread was sending the continue (<c>CordbRCEventThread::SendIPCEvent</c>) and
+    /// the callback thread handled the exit (<c>ExitProcessWorkItem::Do</c>); the adapter's log ended with
+    /// "continue (the session's)" after a module that loaded during the exit (CI runs 43344309044 and 45578318597). On
+    /// the callback thread the continue and the exit's handling are one after the other. Breakpoints, steps and
+    /// exceptions aren't held here: the session may evaluate on those (a condition), which needs this thread.
+    /// </summary>
+    private void QueueThenContinue(ClrEvent clrEvent, CorDebugManagedCallbackEventArgs e, bool evaluating)
+    {
+        if (evaluating)
+        {
+            Queue(clrEvent, e, true);
+            return;
+        }
+
+        var handled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_events.Writer.TryWrite(clrEvent with { Resume = go => handled.TrySetResult(go) }))
+        {
+            ContinueFromCallback(e); // the session has ended
+            return;
+        }
+
+        bool resume;
+        if (handled.Task.Wait(HandledWait))
+        {
+            resume = handled.Task.Result;
+        }
+        else
+        {
+            Continuing?.Invoke($"[clr] the session didn't handle {clrEvent.GetType().Name} in {HandledWait.TotalSeconds.ToString(CultureInfo.InvariantCulture)} s: it continues");
+            resume = true;
+        }
+
+        if (resume)
+        {
+            ContinueFromCallback(e);
+        }
+    }
+
+    /// <summary>A callback's name in the adapter's log: <c>LoadModule</c>, <c>Exception2</c>.</summary>
+    private static string EventName(CorDebugManagedCallbackEventArgs e) =>
+        e.GetType().Name.Replace("CorDebugManagedCallbackEventArgs", string.Empty, StringComparison.Ordinal);
 
     private void ContinueFromCallback(CorDebugManagedCallbackEventArgs e)
     {
         try
         {
             Generation++;
-            Continuing?.Invoke("[clr] continue after " + e.GetType().Name.Replace("CorDebugManagedCallbackEventArgs", string.Empty, StringComparison.Ordinal));
+            Continuing?.Invoke("[clr] continue after " + EventName(e));
             (e.Controller ?? (CorDebugController?)_process)?.Continue(false);
         }
         catch (COMException)

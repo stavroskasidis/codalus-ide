@@ -16,11 +16,21 @@ public sealed class App : Application
     /// </summary>
     internal static Task<bool> LoginShellImport { get; set; } = Task.FromResult(false);
 
+    /// <summary>Whether Program.Main set Avalonia's scale factor for <c>workbench.uiScale</c> (<see cref="Infrastructure.UiScale"/>).</summary>
+    internal static bool UiScaleApplied { get; set; }
+
     public ShellHost? Shell { get; internal set; }
 
     public override void RegisterServices()
     {
         base.RegisterServices();
+
+        // The windowing system read its scale factor as it started: no process the IDE starts inherits it.
+        if (UiScaleApplied)
+        {
+            Infrastructure.UiScale.Started();
+        }
+
         Infrastructure.ShellSystemFonts.Install();
     }
 
@@ -30,6 +40,7 @@ public sealed class App : Application
         // transition races the value it posts at the end: every other switch left the whole document view at 0.85, so the
         // editor's and the compare view's colors read 15% dimmer (#83). The classic IDE has no fade either; zero turns it off.
         Dock.Controls.DeferredContentControl.DeferredContentPresentationSettings.RevealDuration = TimeSpan.Zero;
+        Controls.ResizeEdges.Install(); // every resize edge grabbable across 8 px (#574)
         AvaloniaXamlLoader.Load(this);
     }
 

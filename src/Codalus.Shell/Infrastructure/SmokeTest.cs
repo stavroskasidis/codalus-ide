@@ -111,6 +111,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             };
         }
 
+        StartHangReporter();
         DispatcherTimer.RunOnce(() =>
         {
             Report("watchdog", "-", $"The smoke test did not finish within {s_watchdog.TotalMinutes} minutes.", "failed", 0, null);
@@ -119,6 +120,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         }, s_watchdog);
 
         shell.Dialogs.Opened += OnDialogOpened;
+
+        // ADR 0113: the SDK manager reads a local copy of Microsoft's release metadata, so no step (the sweep's included) reaches the network.
+        shell.DotnetReleases = new Codalus.Workbench.Sdks.DotnetReleaseSource(Path.Combine(Work, "dotnet-releases-cache"), Path.Combine(samples, "DotnetReleases"));
         var exitCode = 1;
         try
         {
@@ -275,14 +279,13 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await StepAsync("plugins.host", "M1", "Built-in plugins load and run in the plugin host", async () =>
         {
             var builtIn = shell.Plugins.Plugins.Where(p => p.IsBuiltIn).ToList();
-            Check(builtIn.Any(p => p.Id == "codalus.welcome") && builtIn.Any(p => p.Id == "codalus.dotnettest"), $"the built-in plugins are discovered (found: {string.Join(", ", builtIn.Select(p => p.Id))})");
+            Check(builtIn.Any(p => p.Id == "codalus.dotnettest") && builtIn.All(p => p.Id != "codalus.welcome"), $"the built-in plugins are discovered, the Start page no longer one of them (M66) (found: {string.Join(", ", builtIn.Select(p => p.Id))})");
             Check(builtIn.All(p => p.Id != "codalus.templates"), "the retired Templates plugin isn't loaded (New Project is the IDE's, ADR 0082)");
             var broken = builtIn.Where(p => p.State is PluginState.Invalid or PluginState.Incompatible or PluginState.Failed).ToList();
             Check(broken.Count == 0, $"no built-in plugin is broken ({string.Join(", ", broken.Select(p => $"{p.Id}: {p.State}"))})");
 
-            // The Start page is a plugin tree view: its items come from the out-of-process plugin host. A plugin command
-            // shows it (the layout may have been reset since startup).
-            await WaitAsync(() => shell.Plugins.Plugins.Any(p => p is { Id: "codalus.welcome", State: PluginState.Active }), "the Welcome plugin activates at startup", 90).ConfigureAwait(true);
+            // The Start page is the shell's own tree view (M66), shown as a plugin's: no plugin activates at startup for it.
+            Check(builtIn.All(p => !p.ActivationEvents.Contains("onStartup")), "no built-in plugin starts the plugin host at every launch");
             await shell.RunAsync("welcome.show", []).ConfigureAwait(true);
             await WaitAsync(() => shell.Layout.IsVisible("welcome.view"), "welcome.show shows the Start page", 60).ConfigureAwait(true);
             var tree = (TreeToolViewModel)shell.Layout.OpenToolWindows.Single(t => t.Id == "welcome.view").Content!;
@@ -304,6 +307,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // M46: the first-run setup, as at a first start, to the start window (the website's screenshot of its appearance step).
         await StepAsync("shell.setup", "M46", "The first-run setup: the welcome page's origin preselects the keys, a theme family previewed live, VS Code's settings imported, the tools checked, the AI step's three ways compared and left as they were; the summary's Done opens the start window with them applied", SetupStepAsync).ConfigureAwait(true);
+
+        // ADR 0113: Tools → .NET SDKs on this machine's own .NET, against the local copy of the release metadata (the website's picture).
+        await StepAsync("setup.dotnetSdks", "ADR 0113", "Tools → .NET SDKs lists this machine's SDKs and runtimes by folder, the folder in use marked, with their updates and what's available; nothing is installed or removed", DotnetSdksStepAsync).ConfigureAwait(true);
 
         // M38: the start window, with the recent list the run has so far (the website's screenshot).
         await StepAsync("shell.startWindow", "M38", "The start window lists recent solutions and closes on Continue without code", async () =>
@@ -345,6 +351,29 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             Check(shell.Workbench.Settings.GetValue("editor.fontSize").GetRawText() == fontSize, "Default's settings came back");
         }).ConfigureAwait(true);
 
+        // #556 (ADR 0111): the UI's text in the shipped app, whose HarfBuzz and fontconfig calls are Native AOT's.
+        await StepAsync("shell.uiText", "1.1.0", "The UI's text: a variable font laid out at its instance's weight, the windows smoothing text the setting's way, and the UI's font size applied at once", async () =>
+        {
+            {
+                // The platform keeps (and disposes) the stream it reads a face from: one each.
+                var font = await File.ReadAllBytesAsync(Path.Combine(samples, "Fonts", "InterVariable-ascii.ttf")).ConfigureAwait(true);
+                var regular = ShellSystemFonts.FromFile(new MemoryStream(font, writable: false));
+                Check(regular is not null && ShellSystemFonts.IsVariable(regular.PlatformTypeface), "the variable font fixture reads as variable");
+                var bold = ShellSystemFonts.FromFile(new MemoryStream(font, writable: false))!;
+                Check(VariableFonts.Apply(bold, Avalonia.Media.FontWeight.Bold), "HarfBuzz takes the variable font's weight");
+                static double Advance(Avalonia.Media.GlyphTypeface face) =>
+                    Avalonia.Media.TextFormatting.TextShaper.Current.ShapeText("AI: Provider", new Avalonia.Media.TextFormatting.TextShaperOptions(face, 14)).Sum(g => g.GlyphAdvance);
+                Check(Advance(bold) > Advance(regular!), $"bold is laid out wider than regular ({Advance(bold):F1} against {Advance(regular!):F1})");
+            }
+
+            Check(Avalonia.Media.TextOptions.GetTextOptions(window) == shell.TextRendering.Current, $"the main window smooths text the setting's way ({shell.TextRendering.Current.TextRenderingMode}, {shell.TextRendering.Current.TextHintingMode})");
+            var settings = shell.Workbench.Settings;
+            await settings.SetAsync(Theming.UiFont.SizeSetting, 14, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            await WaitAsync(() => window.FontSize == 14, "the UI font size applies at once").ConfigureAwait(true);
+            await settings.SetAsync(Theming.UiFont.SizeSetting, (System.Text.Json.JsonElement?)null, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+            await WaitAsync(() => window.FontSize == Theming.UiFont.DefaultSize, "and goes back to 12").ConfigureAwait(true);
+        }).ConfigureAwait(true);
+
         // M34d: the UI gallery's empty states, before a solution opens.
         await StepAsync("shell.galleryEmpty", "M34d", "The gallery: every tool window empty, Code Search, the WCF Test Client and the setup's steps (M34g), in Classic's four themes and Harbor's three (M34h)", GalleryEmptyStepAsync).ConfigureAwait(true);
 
@@ -370,7 +399,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await StepAsync("editor.highlighting", "M3", "Semantic highlighting and folding", async () =>
         {
             var greeter = await OpenAsync(Greeter).ConfigureAwait(true);
-            await WaitAsync(() => greeter.Colorizer.HasTokens, "semantic tokens arrive", 90).ConfigureAwait(true);
+            await WaitAsync(() => greeter.SemanticTokensShown, "semantic tokens arrive", 90).ConfigureAwait(true);
             Check(shell.StatusBar.Right.Any(i => i.Item.Id == "codalus.editor.language" && i.Text == "C#"), "the status bar shows C#");
         }, "language.ready").ConfigureAwait(true);
 
@@ -451,7 +480,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         await StepAsync("editor.intelliSense", "0.5.0", "IntelliSense: signature help in the editor's colors with the overloads' chevrons, completion below it with kind icons, filters and the description, and Quick Info with a diagnostic's link and Fix", IntelliSenseStepAsync, "language.ready").ConfigureAwait(true);
 
-        await StepAsync("editor.insights", "M12", "Inlay hints, CodeLens, Peek Definition, the Document Outline and the navigation bar", async () =>
+        await StepAsync("editor.insights", "M12", "Inlay hints, CodeLens and its usages popup, Peek Definition, the Document Outline and the navigation bar", async () =>
         {
             var program = await OpenAsync(Program).ConfigureAwait(true);
             await WaitAsync(() => program.Insights.Hints.Any(h => h.Label == "name:"), "an inlay hint names Greet's parameter", 60).ConfigureAwait(true);
@@ -463,7 +492,13 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
             var greeter = await OpenAsync(Greeter).ConfigureAwait(true);
             var classLine = greeter.Model.Text.GetLineByOffset(greeter.Model.Text.Text.IndexOf("class Greeter", StringComparison.Ordinal)).LineNumber;
-            await WaitAsync(() => greeter.Insights.EndOfLineText(classLine)?.Contains("reference", StringComparison.Ordinal) == true, "CodeLens counts Greeter's references", 60).ConfigureAwait(true);
+            // The popup style (the default) reads usages; its count lists them in a popup under it.
+            await WaitAsync(() => greeter.Insights.EndOfLineText(classLine)?.Contains("usage", StringComparison.Ordinal) == true, "CodeLens counts Greeter's usages", 60).ConfigureAwait(true);
+            var greeterView = shell.ActiveEditor!.View!;
+            Check(greeter.Insights.ClickLensTitle(classLine, "usage"), "Greeter's usages count is a link");
+            await WaitAsync(() => greeterView.LensResults is { IsOpen: true, Title: "Usages of 'Greeter'" } popup && popup.Items.Any(i => i.Detail?.StartsWith("Program.cs:", StringComparison.Ordinal) == true),
+                "the usages popup lists Program.cs's call", 60).ConfigureAwait(true);
+            greeterView.LensResults!.Close();
             await WaitAsync(() => shell.ActiveEditor?.View?.NavigationBar.Types.Any(t => t.Display == "Greeter") == true, "the navigation bar lists Greeter", 30).ConfigureAwait(true);
             shell.Layout.ShowToolWindow(ViewModels.DocumentOutlineViewModel.ToolWindowId, focus: false);
             await WaitAsync(() => shell.DocumentOutline.Rows.Count > 0, "the Document Outline shows Greeter.cs", 30).ConfigureAwait(true);
@@ -1110,6 +1145,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // M14c: debugger sessions (ADR 0039), on samples/Debugging's Sessions.slnx.
         await StepAsync("debug.compound", "M14c", "Two startup projects from the Startup Projects page debug in one session: each stops at its breakpoint, and the Processes window lists both", DebugCompoundStepAsync, "debug.session").ConfigureAwait(true);
+        await StepAsync("debug.newInstance", "1.1", "Debug ▸ Start New Instance on a project in Solution Explorer adds it to the running F5 session; Terminate Process ends it alone", DebugNewInstanceStepAsync, "debug.compound").ConfigureAwait(true);
         // On macOS too: the Codalus debugger's launcher starts the program in the terminal there (M54b).
         await StepAsync("debug.terminal", "M14c", "A console app debugged in the integrated terminal reads input, stops at a breakpoint, and runs on after Detach All", DebugTerminalStepAsync, "debug.compound").ConfigureAwait(true);
         await StepAsync("debug.roslyn", "M14c", "F5 on a source generator's DebugRoslynComponent profile runs the compiler on its target and stops in the generator", DebugRoslynStepAsync, "debug.compound").ConfigureAwait(true);
@@ -1228,7 +1264,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // M19a: Avalonia XAML (ADR 0047 and 0048): the C# host's XAML service and the previewer.
         await StepAsync("xaml.preview", "M19", "An .axaml file completes from the C# host; the XAML Previewer builds the Avalonia app, renders the file, follows an edit and selects in the XAML what is clicked", XamlPreviewStepAsync).ConfigureAwait(true);
-        await StepAsync("maui.devices", "M20a", "The .NET MAUI app is a mobile project with a device picker, its .xaml completes binding paths from the C# host, the Devices window lists the Android toolchain, and the Android tools open", MauiStepAsync).ConfigureAwait(true);
+        await StepAsync("maui.devices", "M20a", "The .NET MAUI app is a mobile project with a device picker, its .xaml completes binding paths from the C# host, the Devices window lists the Android toolchain, the Android tools open, and Publish opens its Archive Manager", MauiStepAsync).ConfigureAwait(true);
 
         // M40a: WinForms and WPF (ADR 0071, D31: Windows only).
         const string desktopTitle = "The WPF app opens, its XAML completes binding paths from d:DataContext, and it builds and runs";
@@ -1306,6 +1342,17 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         else
         {
             Report("winforms.properties", "0.6", winFormsPropertiesTitle, "skipped", 0, "The Windows Forms designer runs on Windows only (D31); the shell's side runs against a fake designer host in the tests on every OS.");
+        }
+
+        // 1.1: a Visual Basic form in the designer (ADR 0073, Visual Basic forms), through the real host.
+        const string winFormsVisualBasicTitle = "The Visual Basic app's OrderForm.vb opens in the Windows Forms designer with every statement applied; a Button from the Toolbox is Button1, a Friend WithEvents field in OrderForm.Designer.vb; its default event is a handler with a Handles clause in OrderForm.vb; undone";
+        if (OperatingSystem.IsWindows())
+        {
+            await StepAsync("winforms.visualBasic", "1.1", winFormsVisualBasicTitle, WinFormsVisualBasicStepAsync, "windows.desktop").ConfigureAwait(true);
+        }
+        else
+        {
+            Report("winforms.visualBasic", "1.1", winFormsVisualBasicTitle, "skipped", 0, "The Windows Forms designer runs on Windows only (D31); reading and writing Visual Basic forms, and the shell's side against a fake designer host, are tested on every OS.");
         }
 
         // M44: WinUI 3 and MAUI's Windows target (ADR 0074, D31: Windows only).
@@ -1946,7 +1993,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         editor.Model.Text.Replace(0, editor.Model.Text.TextLength, File.ReadAllText(program));
     }
 
-    /// <summary>Multiple startup projects (M14c): Partner and Debuggee from the Startup Projects page, in one session.</summary>
+    /// <summary>
+    /// Multiple startup projects (M14c): Partner and Debuggee from the Startup Projects page, in one session; as a named
+    /// set saved in the solution's launch file and chosen in the toolbar (ADR 0110).
+    /// </summary>
     private async Task DebugCompoundStepAsync()
     {
         await WaitAsync(() => shell.Runs.Running.Count == 0 && !shell.Debugger.IsActive, "the previous programs have stopped", 60).ConfigureAwait(true);
@@ -1966,8 +2016,36 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         page.Rows.Single(r => r.Name == "Debuggee").Action = Workbench.Build.StartupAction.Start;
         page.Apply();
         Check(shell.Runs.StartupTargets.Count == 2, "two projects start");
+
+        // A named set (ADR 0110), shared: saved in Sessions.slnxLaunch, the classic IDE's launch file. The step runs
+        // twice (under the Codalus debugger again): the second time the page reads it from the file.
+        if (page.Sets.FirstOrDefault(s => s.Name == "Both") is { } both)
+        {
+            page.SelectedSet = both;
+        }
+        else
+        {
+            page.NewSet();
+            page.SetName = "Both";
+        }
+
+        page.IsShared = true;
+        page.Rows.Single(r => r.Name == "Partner").Action = Workbench.Build.StartupAction.Start;
+        page.Rows.Single(r => r.Name == "Debuggee").Action = Workbench.Build.StartupAction.Start;
+        await page.ApplyAsync().ConfigureAwait(true);
+        var launchFile = Path.Combine(Sessions, "Sessions.slnxLaunch");
+        Check(File.Exists(launchFile) && File.ReadAllText(launchFile).Contains("\"Name\": \"Both\"", StringComparison.Ordinal), $"the named set is saved in Sessions.slnxLaunch ({page.Status})");
+        Check(shell.Runs.ActiveLaunchSet?.Name == "Both" && shell.Runs.StartupTargets.Count == 2, "Start starts the named set's two projects");
         await Task.Delay(500).ConfigureAwait(true);
         Screenshot("smoke-test-startup-projects.png");
+
+        // The toolbar lists the sets after the projects: back to one project, then the set chosen there again.
+        shell.SetStartupProject(Path.Combine(Sessions, "Debuggee", "Debuggee.csproj"));
+        await WaitAsync(() => shell.Toolbar.StartupProjects.Any(c => c.Name == "Both") && shell.Toolbar.StartupProject?.Name == "Debuggee", "the toolbar lists the named set and shows the single project").ConfigureAwait(true);
+        Check(shell.Toolbar.StartupProjects.Any(c => c.Name == ShellHost.MultipleStartupProjectsLabel), "the toolbar lists <Multiple Startup Projects>");
+        shell.Toolbar.StartupProject = shell.Toolbar.StartupProjects.Single(c => c.Name == "Both");
+        await WaitAsync(() => shell.Runs.ActiveLaunchSet?.Name == "Both" && shell.Toolbar.StartLabel == "Both", "choosing the set in the toolbar makes Start start it").ConfigureAwait(true);
+        Check(shell.Runs.StartupTargets.Count == 2, "two projects start");
 
         var debuggee = SessionSource("Debuggee", "Program.cs");
         var partner = SessionSource("Partner", "Program.cs");
@@ -1992,6 +2070,47 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var log = shell.DebugLog.GetText();
         Check(log.Contains("partner says partner", StringComparison.Ordinal) && log.Contains("total=15", StringComparison.Ordinal), "both programs' output is in the Debug Console:\n" + Tail(log, 1500));
         shell.SetStartupProject(Path.Combine(Sessions, "Debuggee", "Debuggee.csproj"));
+    }
+
+    /// <summary>
+    /// #547 (ADR 0109): F5 on Debuggee, then Solution Explorer's Debug ▸ Start New Instance on Partner: it joins the
+    /// session while Debuggee is stopped, and the Processes window's Terminate Process ends it while Debuggee goes on.
+    /// </summary>
+    private async Task DebugNewInstanceStepAsync()
+    {
+        await WaitAsync(() => shell.Runs.Running.Count == 0 && !shell.Debugger.IsActive, "the previous programs have stopped", 60).ConfigureAwait(true);
+        var debuggeeProject = Path.Combine(Sessions, "Debuggee", "Debuggee.csproj");
+        var partnerProject = Path.Combine(Sessions, "Partner", "Partner.csproj");
+        shell.SetStartupProject(debuggeeProject);
+        var debuggee = SessionSource("Debuggee", "Program.cs");
+        shell.Debugger.Breakpoints.Clear();
+        shell.Debugger.Breakpoints.Toggle(debuggee, MarkerLine(debuggee, "print"));
+        shell.Run("debug.start");
+        await WaitAsync(() => shell.Debugger.State == DebugState.Stopped && shell.Debugger.SelectedFrame?.Source?.Path == debuggee, "Debuggee stops at its breakpoint", 420).ConfigureAwait(true);
+
+        // The submenu, on Partner's row.
+        shell.Explorer.Selected = shell.Explorer.Rows.FirstOrDefault(r => r.Node is { Kind: Workbench.Projects.ExplorerNodeKind.Project, ProjectPath: { } path } && Workbench.Projects.SolutionService.PathComparer.Equals(path, partnerProject))
+            ?? throw new SmokeFailure("Solution Explorer has no row for Partner.");
+        var items = shell.Workbench.Menus.GetItems(Views.SolutionExplorerView.DebugMenuLocation, shell.Workbench.Context);
+        Check(items.Select(i => i.Title).SequenceEqual(["Start New Instance", "Start Without Debugging", "Step Into New Instance"]), "Partner's Debug submenu has Start New Instance, Start Without Debugging and Step Into New Instance: " + string.Join(", ", items.Select(i => i.Title)));
+        Check(items.All(i => i.Enabled), "the submenu's commands are enabled while Debuggee is stopped");
+
+        // Partner joins while Debuggee is held at its breakpoint, which keeps the session going for the rest of the
+        // step: Debuggee ran to its end once continued, and Partner was then the last program (Linux smoke, run 45670700961).
+        await shell.Workbench.Commands.ExecuteAsync("debug.startNewInstance", [System.Text.Json.JsonSerializer.SerializeToElement(partnerProject, Docking.ShellJsonContext.Default.String)], CancellationToken.None).ConfigureAwait(true);
+        await WaitAsync(() => shell.Debugger.Processes is [{ Id: not null }, { Name: "Partner", Id: not null, Ended: false }], "Partner joins the session", 300).ConfigureAwait(true);
+        shell.Layout.ShowToolWindow(ProcessesViewModel.ToolWindowId);
+        await WaitAsync(() => shell.ProcessesWindow.Rows.Count == 2, "the Processes window lists both programs").ConfigureAwait(true);
+        await Task.Delay(1000).ConfigureAwait(true);
+        Screenshot("smoke-test-debug-new-instance.png");
+
+        var row = shell.ProcessesWindow.Rows.First(r => r.Index == 1);
+        await shell.ProcessesWindow.EndAsync(row, detach: false).ConfigureAwait(true);
+        await WaitAsync(() => shell.Debugger.Processes[1].Ended, "Terminate Process ends Partner", 60).ConfigureAwait(true);
+        Check(shell.Debugger.State == DebugState.Stopped && shell.Debugger.SelectedFrame?.Source?.Path == debuggee, "the session goes on with Debuggee, still stopped");
+        shell.Debugger.Breakpoints.Clear();
+        shell.Run("debug.stop");
+        await WaitAsync(() => shell.Debugger.State == DebugState.Idle, "the session ends", 60).ConfigureAwait(true);
     }
 
     /// <summary>A console app in the integrated terminal (M14c): input, a breakpoint, and Detach All leaving it running.</summary>
@@ -2555,6 +2674,20 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         shell.DeviceLogWindow.StopFollowing();
         shell.Layout.CloseToolWindow(DeviceLogViewModel.ToolWindowId);
         shell.Layout.CloseToolWindow(AndroidDeviceManagerViewModel.ToolWindowId);
+
+        // Publish on the MAUI app is the Archive Manager (ADR 0114), with the project's versions and its platforms. No
+        // archive is built: the runners have no MAUI workloads.
+        Check(shell.OpenPublish(app) is null, "Publish on a MAUI app doesn't open the folder publish page");
+        var archives = shell.OpenArchiveManager(app);
+        Check(archives is not null, "the Archive Manager opens");
+        await WaitAsync(() => archives!.DisplayVersion == "1.0" && archives.Version == "1" && archives.Platforms.Any(p => p.Value == Codalus.Workbench.Mobile.MobilePlatform.Android), "the Archive Manager shows the app's version, build number and Android", 120).ConfigureAwait(true);
+        await RenderedAsync().ConfigureAwait(true);
+        Screenshot("maui-archives.png");
+        if (shell.Layout.FindDocument<SolutionManagementDocument>("archives") is { } page)
+        {
+            shell.Layout.CloseDocument(page);
+        }
+
         await SoftWaitAsync(() => shell.Solutions.RestoreState is "succeeded" or "failed", 300).ConfigureAwait(true);
         DismissRestoreFailureWithoutMauiWorkloads();
     }
@@ -3226,6 +3359,67 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     /// dispatcher is free: the next step's open of the same form found the designer still open and used it, and the
     /// answer then closed it under that step (Windows smoke, runs 43484474099 and 43489637316: winforms.properties).
     /// </summary>
+    /// <summary>
+    /// A Visual Basic form in the shipped app's designer (ADR 0073, Visual Basic forms; a user reported VB forms didn't
+    /// open in it): the Visual Basic app opened, OrderForm.vb loaded by the real designer host with every statement
+    /// applied, a Button from the Toolbox written as the classic IDE writes it in Visual Basic, and its default event a
+    /// Handles clause in OrderForm.vb; both files undone and saved.
+    /// </summary>
+    private async Task WinFormsVisualBasicStepAsync()
+    {
+        await WaitAsync(() => shell.Runs.Running.Count == 0, "the previous run has stopped", 60).ConfigureAwait(true);
+        var target = Path.Combine(Work, "WindowsDesktop");
+        await shell.OpenSolutionAsync(Path.Combine(target, "WinFormsVbApp.slnx")).ConfigureAwait(true);
+        await WaitAsync(() => shell.Solutions.Projects.Count == 1 && shell.Solutions.Progress is { Completed: true }, "the Visual Basic Windows Forms solution is open (its packages restored)", 600).ConfigureAwait(true);
+        await WaitAsync(() => shell.Languages.Status(ShellHost.CSharpLanguageId) is { State: LanguageServices.Protocol.WorkspaceStates.Ready, Projects: 1 }, "the language host has loaded the Visual Basic project", 300).ConfigureAwait(true);
+
+        var form = Path.Combine(target, "WinFormsVbApp", "OrderForm.vb");
+        await shell.OpenFileAsync(form).ConfigureAwait(true);
+        var designer = shell.Layout.Documents.OfType<ViewModels.WinFormsDesignerDocument>().FirstOrDefault(d => d.CodePath == form);
+        Check(designer is not null, "OrderForm.vb opens in the designer");
+        await WaitAsync(() => designer!.FrameCount > 0 && designer.Host is not null, () => "the designer builds the app, loads the form and draws it: " + designer!.Status, 600).ConfigureAwait(true);
+        Check(designer!.Problems is null, "every statement applied: " + designer.Problems);
+        Check(designer.Components.Any(c => c.Name == "ExpressRadioButton" && c.Parent == "ShippingGroupBox"), "the form's controls are on the surface, nested");
+
+        var code = designer.DesignerCode!;
+        var original = code.Text.Text;
+        shell.Layout.ShowToolWindow(ViewModels.ToolboxViewModel.ToolWindowId, focus: false);
+        var button = shell.Toolbox.Items.FirstOrDefault(i => i.Type == "System.Windows.Forms.Button");
+        Check(button is not null && shell.Toolbox.IsAvailable, "the Toolbox has the Button");
+        shell.Toolbox.Armed = button;
+        var root = designer.Root!;
+        // The form's free space under the notes, left of its buttons.
+        await designer.CreateAsync(button!.Type, root.ClientX + 20, root.ClientY + 252).WaitAsync(TimeSpan.FromSeconds(60)).ConfigureAwait(true);
+        Check(code.Text.Text.Contains("        Button1 = New Button()", StringComparison.Ordinal) && code.Text.Text.Contains("    Friend WithEvents Button1 As Button", StringComparison.Ordinal)
+            && code.Text.Text.Contains("        Controls.Add(Button1)", StringComparison.Ordinal), "the new button is Visual Basic in OrderForm.Designer.vb: " + designer.Status);
+        shell.Layout.CloseToolWindow(ViewModels.ToolboxViewModel.ToolWindowId);
+        await RenderedAsync().ConfigureAwait(true);
+        Screenshot("winforms-visual-basic.png");
+
+        var added = designer.Find("Button1");
+        Check(added is not null, "Button1 is on the surface");
+        await designer.DefaultEventAsync(added!.X + 5, added.Y + 5).ConfigureAwait(true);
+        await WaitAsync(() => shell.ActiveEditor?.Model.Path == form, "the handler shows in OrderForm.vb", 60).ConfigureAwait(true);
+        var formCode = shell.ActiveEditor!.Model;
+        Check(formCode.Text.Text.Contains("Private Sub Button1_Click(sender As Object, e As EventArgs) Handles Button1.Click", StringComparison.Ordinal),
+            "the default event's handler has a Handles clause: " + formCode.Text.Text);
+
+        while (formCode.Text.UndoStack.CanUndo)
+        {
+            formCode.Text.UndoStack.Undo();
+        }
+
+        while (code.Text.UndoStack.CanUndo)
+        {
+            code.Text.UndoStack.Undo();
+        }
+
+        Check(code.Text.Text == original, "undo takes the designer file back to the original");
+        await shell.SaveAllAsync().ConfigureAwait(true);
+        shell.Layout.CloseDocument(designer);
+        await DesignerClosedAsync(designer).ConfigureAwait(true);
+    }
+
     private async Task DesignerClosedAsync(ViewModels.WinFormsDesignerDocument designer) =>
         await WaitAsync(() => !shell.Layout.Documents.Contains(designer), () => "the designer closes: " + designer.Status, 60).ConfigureAwait(true);
 
@@ -3549,6 +3743,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             Copy(Path.Combine(samples, "Diagnostics"), target);
         }
 
+        // projects.open trusts the work folder; CODALUS_SMOKE_ONLY=profiler.memory skips it, and the trust prompt held
+        // the step to its limit, unanswered (as web.scaffolding's did).
+        shell.Trust.Trust(target);
+
         // Still open from profiler.cpu (its path is the real one, which differs from target's under macOS's /private).
         if (!shell.Solutions.Projects.Values.Any(p => p.Name == "CpuBound"))
         {
@@ -3619,23 +3817,28 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
     private async Task ProfilerMemoryStepAsync()
     {
-        await DiagnosticsStartupAsync("Leaky", "0").ConfigureAwait(true);
+        // Leaky for five minutes at most, not until it's stopped ("0"): it leaks about 400 MB a minute, and a step that
+        // hung left it leaking until the runner ran out of memory and went silent with no log, the step limit's report
+        // and the watchdog's included (Windows smoke, run 45434861768, docs/ci-flakes.md). The step needs it for seconds.
+        await DiagnosticsStartupAsync("Leaky", "300").ConfigureAwait(true);
         var before = LatestReport();
         var hub = ProfilerWith(Workbench.Diagnostics.ProfilerTools.Memory);
-        var run = await hub.StartAsync().ConfigureAwait(true);
+
+        // Each call within its own time, so a hang says which one it was (the same run gave no sign of it).
+        var run = await WithinAsync(hub.StartAsync(), 300, "profiling starts (Leaky built and launched)").ConfigureAwait(true);
         Check(run is not null, "profiling starts: " + hub.Status + " " + LastNotifications());
         try
         {
             await Task.Delay(1000).ConfigureAwait(true);
             var clock = Stopwatch.StartNew();
-            Check(await hub.TakeSnapshotAsync().ConfigureAwait(true) is not null, "the first snapshot is taken: " + hub.Status);
+            Check(await WithinAsync(hub.TakeSnapshotAsync(), 120, "the first heap snapshot").ConfigureAwait(true) is not null, "the first snapshot is taken: " + hub.Status);
             Console.Out.WriteLine(string.Create(CultureInfo.InvariantCulture, $"  heap snapshot in {clock.ElapsedMilliseconds} ms"));
             await Task.Delay(2000).ConfigureAwait(true);
-            Check(await hub.TakeSnapshotAsync().ConfigureAwait(true) is not null, "the second snapshot is taken: " + hub.Status);
+            Check(await WithinAsync(hub.TakeSnapshotAsync(), 120, "the second heap snapshot").ConfigureAwait(true) is not null, "the second snapshot is taken: " + hub.Status);
         }
         finally
         {
-            await hub.StopAsync().ConfigureAwait(true);
+            await WithinAsync(hub.StopAsync(), 120, "the collection stops (and Leaky with it)").ConfigureAwait(true);
         }
 
         await WaitAsync(() => !hub.IsCollecting, "the collection stops", 120).ConfigureAwait(true);
@@ -4650,11 +4853,22 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         // Diagnosing one step: CODALUS_SMOKE_ONLY=<id>[,<id>…] runs those (steps that need an earlier one's state
         // need it listed too).
-        if (Environment.GetEnvironmentVariable("CODALUS_SMOKE_ONLY") is { Length: > 0 } only
-            && !only.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(id, StringComparer.Ordinal))
+        if (Environment.GetEnvironmentVariable("CODALUS_SMOKE_ONLY") is { Length: > 0 } only)
         {
-            Report(id, milestone, title, "skipped", 0, "Not in CODALUS_SMOKE_ONLY.");
-            return;
+            var kept = only.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (!kept.Contains(id, StringComparer.Ordinal))
+            {
+                Report(id, milestone, title, "skipped", 0, "Not in CODALUS_SMOKE_ONLY.");
+                return;
+            }
+
+            // The steps open their solutions in the work folder, which projects.open trusts: a step run without it waited
+            // at the trust prompt, unanswered, to its limit (profiler.cpu on Windows, run 45517439073; web.scaffolding and
+            // profiler.memory before it). projects.newProject checks that its wizard trusts its folder, so it keeps it untrusted.
+            if (!kept.Contains("projects.newProject", StringComparer.Ordinal))
+            {
+                shell.Trust.Trust(Work);
+            }
         }
 
         Console.Out.WriteLine($"[{_clock.Elapsed:mm\\:ss}] {milestone} {id}: {title}");
@@ -4755,23 +4969,20 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     }
 
     /// <summary>
-    /// On Linux and macOS: the busiest processes, and the C# host's managed stacks when <c>dotnet-stack</c> is installed
-    /// (CI installs it), so a host that stopped answering says where it is.
+    /// The busiest processes (Linux and macOS), and the C# host's managed stacks when <c>dotnet-stack</c> is installed
+    /// (CI installs it, Windows' smoke too), so a host that stopped answering says where it is.
     /// </summary>
     private void PrintHostDiagnostics()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         static string Run(string program, params string[] arguments) => RunTool(program, TimeSpan.FromSeconds(60), arguments);
 
-        Console.Out.WriteLine("  --- Processes (by CPU) ---");
-        Console.Out.WriteLine(string.Join('\n', (OperatingSystem.IsMacOS() ? Run("ps", "-axro", "pid,ppid,etime,pcpu,rss,command") : Run("ps", "-eo", "pid,ppid,etime,pcpu,rss,args", "--sort=-pcpu")).Split('\n').Take(15).Select(l => l.Length > 200 ? l[..200] : l)));
-        var tool = new[] { Environment.GetEnvironmentVariable("HOME") is { } home ? Path.Combine(home, ".dotnet", "tools", "dotnet-stack") : null }
-            .OfType<string>().FirstOrDefault(File.Exists);
-        if (tool is not null && shell.Languages.HostProcessId(ShellHost.CSharpLanguageId) is { } pid)
+        if (!OperatingSystem.IsWindows())
+        {
+            Console.Out.WriteLine("  --- Processes (by CPU) ---");
+            Console.Out.WriteLine(string.Join('\n', (OperatingSystem.IsMacOS() ? Run("ps", "-axro", "pid,ppid,etime,pcpu,rss,command") : Run("ps", "-eo", "pid,ppid,etime,pcpu,rss,args", "--sort=-pcpu")).Split('\n').Take(15).Select(l => l.Length > 200 ? l[..200] : l)));
+        }
+
+        if (StackTool() is { } tool && shell.Languages.HostProcessId(ShellHost.CSharpLanguageId) is { } pid)
         {
             Console.Out.WriteLine($"  --- The C# host's stacks (process {pid}) ---");
             Console.Out.WriteLine(Tail(Run(tool, "report", "-p", pid.ToString(System.Globalization.CultureInfo.InvariantCulture)), 20000));
@@ -4836,6 +5047,26 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     /// Asks <paramref name="probe"/> until it answers non-null, each try cut off after 10 s, without ever blocking the
     /// UI thread: a host that stops answering fails the step instead of hanging the app.
     /// </summary>
+    /// <summary>
+    /// <paramref name="task"/>'s result, or a failure naming <paramref name="what"/> when it takes more than
+    /// <paramref name="seconds"/>: a call of the IDE's that never returns fails its step with its name, not as the step's limit.
+    /// </summary>
+    private async Task<T> WithinAsync<T>(Task<T> task, int seconds, string what)
+    {
+        try
+        {
+            return await task.WaitAsync(TimeSpan.FromSeconds(seconds)).ConfigureAwait(true);
+        }
+        catch (TimeoutException)
+        {
+            throw new SmokeFailure($"Not done within {seconds} s: {what}.");
+        }
+    }
+
+    /// <inheritdoc cref="WithinAsync{T}(Task{T}, int, string)"/>
+    private async Task WithinAsync(Task task, int seconds, string what) =>
+        await WithinAsync(task.ContinueWith(t => { t.GetAwaiter().GetResult(); return true; }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default), seconds, what).ConfigureAwait(true);
+
     private static async Task<T> WaitForAsync<T>(Func<CancellationToken, Task<T?>> probe, string what, int seconds = 30) where T : class
     {
         var deadline = Stopwatch.GetTimestamp() + (seconds * Stopwatch.Frequency);

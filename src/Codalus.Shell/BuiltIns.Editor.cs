@@ -25,7 +25,8 @@ internal static partial class BuiltIns
           { "key": "primary+f12", "command": "editor.action.goToImplementation", "when": "editorTextFocus" },
           { "key": "primary+m primary+m", "mac": "cmd+alt+[", "command": "editor.action.toggleFold", "when": "editorTextFocus" },
           { "key": "primary+m primary+o", "mac": "cmd+k cmd+0", "command": "editor.action.foldAll", "when": "editorTextFocus" },
-          { "key": "primary+m primary+l", "mac": "cmd+k cmd+j", "command": "editor.action.unfoldAll", "when": "editorTextFocus" },
+          { "key": "primary+m primary+l", "mac": "cmd+k cmd+o", "command": "editor.action.toggleAllFolds", "when": "editorTextFocus" },
+          { "key": "primary+m primary+x", "mac": "cmd+k cmd+j", "command": "editor.action.unfoldAll", "when": "editorTextFocus" },
           { "key": "primary+f", "command": "editor.action.find", "when": "editorTextFocus" },
           { "key": "primary+h", "mac": "cmd+alt+f", "command": "editor.action.replace", "when": "editorTextFocus" },
           { "key": "f3", "command": "editor.action.findNext", "when": "editorTextFocus" },
@@ -340,7 +341,8 @@ internal static partial class BuiltIns
         Add("editor.action.marker.prev", "Go to Previous Problem", "Editor", Ui(() => shell.GoToProblem(-1)), Editor);
         Add("workbench.action.navigateToLastEditLocation", "Go to Last Edit Location", "Go", Ui(shell.GoToLastEditAsync));
         Add("editor.action.toggleFold", "Toggle Outlining Expansion", "Editor", OnEditor(c => c.ToggleFoldAtCaret()), Editor);
-        Add("editor.action.foldAll", "Collapse to Definitions", "Editor", OnEditor(c => c.SetAllFolded(true)), Editor);
+        Add("editor.action.toggleAllFolds", "Toggle All Outlining", "Editor", OnEditor(c => c.ToggleAllFolded()), Editor);
+        Add("editor.action.foldAll", "Collapse to Definitions", "Editor", OnEditor(c => c.CollapseToDefinitions()), Editor);
         Add("editor.action.unfoldAll", "Expand All Outlining", "Editor", OnEditor(c => c.SetAllFolded(false)), Editor);
         Add("editor.action.find", "Find", "Edit", OnEditor(c => OpenSearch(c, replace: false)), Editor);
         Add("editor.action.replace", "Replace", "Edit", OnEditor(c => OpenSearch(c, replace: true)), Editor);
@@ -353,8 +355,13 @@ internal static partial class BuiltIns
         Add("editor.action.selectHighlights", "Insert Carets at All Matches", "Edit", OnEditor(c => c.MultiCaret.SelectNextOccurrence(all: true)), Editor);
         Add("editor.action.referenceSearch", "Find All References", "Editor", Ui(shell.FindReferencesAsync), Editor);
 
-        // The C# host's references CodeLens runs VS Code's command (InlineInfoFeatures.ReferencesCommand); the caret is already on the member.
-        Add("editor.action.showReferences", "Show References", "Editor", Ui(shell.FindReferencesAsync), Editor, palette: false);
+        // The C# host's references CodeLens runs VS Code's command (InlineInfoFeatures.ReferencesCommand) with its
+        // [uri, position]: the lens's symbol, in whichever pane was clicked (the split pane's caret isn't the primary's).
+        Add("editor.action.showReferences", "Show References", "Editor", async (args, _) =>
+        {
+            await Infrastructure.Ui.RunAsync(() => shell.ShowReferencesAsync(args)).ConfigureAwait(false);
+            return null;
+        }, Editor, palette: false);
         Add("editor.action.rename", "Rename…", "Editor", Ui(shell.RenameSymbolAsync), Editor);
         Add("editor.action.quickFix", "Quick Actions and Refactorings…", "Editor", Ui(shell.ShowCodeActionsAsync), Editor);
         Add("editor.action.formatDocument", "Format Document", "Editor", Ui(() => shell.FormatAsync(selectionOnly: false)), Editor);

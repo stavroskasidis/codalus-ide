@@ -26,6 +26,13 @@ internal sealed record EvaluatedProject(ProjectInfo Info, IReadOnlyList<string> 
 
     /// <summary>What a non-SDK-style .NET Framework project needs restored (M43a), or null for other projects.</summary>
     public NetFrameworkRestore? NetFrameworkRestore { get; init; }
+
+    /// <summary>
+    /// Whether the project was evaluated per framework: it lists several, or names even one in <c>TargetFrameworks</c>
+    /// (<see cref="ProjectEvaluator.IsCrossTargeting"/>). Its builds then name a <c>TargetFramework</c>, or they would be
+    /// MSBuild's outer, item-less build.
+    /// </summary>
+    public bool PerFramework { get; init; }
 }
 
 /// <summary>
@@ -127,16 +134,27 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
             var fingerprint = new Fingerprint(path, global, outer);
             var missingPacks = new SortedSet<string>(MissingWorkloadPacks(outer), StringComparer.OrdinalIgnoreCase);
             string? windowsPackageType = null;
+            var coreClr = new List<string>();
 
-            if (frameworks.Length <= 1)
+            // A project with TargetFrameworks is evaluated per framework even when it lists one (a MAUI project's
+            // "net10.0-android" on Linux, its other platforms conditioned out): its outer evaluation has no items.
+            var perFramework = frameworks.Length > 1 || IsCrossTargeting(outer);
+            if (!perFramework)
             {
                 references.AddRange(References(outer, frameworks.FirstOrDefault() ?? string.Empty, assets));
                 items.AddRange(Items(outer));
                 test = TestProperties.Of(outer);
                 windowsPackageType = NullIfEmpty(outer.GetPropertyValue("WindowsPackageType").Trim());
+                if (frameworks.Length == 1 && RunsOnCoreClrNotMono(outer))
+                {
+                    coreClr.Add(frameworks[0]);
+                }
             }
             else
             {
+                // Each framework lists the shared items again: a set, not a scan of the list per item (quadratic in a
+                // project's thousands of files). Ordinal, as the list's comparison was; first seen first.
+                var seen = new HashSet<(string Kind, string Path)>();
                 foreach (var framework in frameworks)
                 {
                     var inner = Load(path, new Dictionary<string, string>(global, StringComparer.OrdinalIgnoreCase) { ["TargetFramework"] = framework }, context);
@@ -147,11 +165,15 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
                         imports.AddRange(inner.Imports.Select(i => i.ImportedProject.FullPath));
 
                         // The SDK adds default items (Compile globs…) in the per-framework evaluations only.
-                        items.AddRange(Items(inner).Where(i => !items.Any(e => e.Kind == i.Kind && e.Path == i.Path)));
+                        items.AddRange(Items(inner).Where(i => seen.Add((i.Kind, i.Path))));
 
                         // Package props (Microsoft.NET.Test.Sdk, the testing platform) are imported per framework.
                         test = test.Or(TestProperties.Of(inner));
                         missingPacks.UnionWith(MissingWorkloadPacks(inner));
+                        if (RunsOnCoreClrNotMono(inner))
+                        {
+                            coreClr.Add(framework);
+                        }
 
                         // MAUI's Windows target (M44): the Windows App SDK's targets evaluate it in that framework only.
                         if (windowsPackageType is null && framework.Contains("-windows", StringComparison.OrdinalIgnoreCase))
@@ -187,6 +209,7 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
                 UsesWinUI = string.Equals(outer.GetPropertyValue("UseWinUI").Trim(), "true", StringComparison.OrdinalIgnoreCase),
                 WindowsPackageType = windowsPackageType,
                 MissingWorkloadPacks = [.. missingPacks],
+                CoreClrFrameworks = [.. coreClr],
                 Packages = assets is null ? [] : [.. frameworks.SelectMany(assets.Graph)],
             };
             var distinctImports = imports.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -194,6 +217,7 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
             var assetsStamp = assetsFile is not null && File.Exists(assetsFile) ? File.GetLastWriteTimeUtc(assetsFile) : DateTime.MinValue;
             return new EvaluatedProject(info, distinctImports, assetsFile)
             {
+                PerFramework = perFramework,
                 AssetsStamp = assetsStamp,
                 Fingerprint = fingerprint.Finish(distinctImports, assetsFile),
                 StaleImports = fingerprint.Stale,
@@ -294,6 +318,16 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
         };
     }
 
+    /// <summary>
+    /// Whether this evaluation's app runs on CoreCLR where its platform also has Mono (ADR 0115, ADR 0116): the iOS
+    /// and Mac Catalyst workloads set <c>UseMonoRuntime</c> to <c>false</c> then. The Android workload leaves that
+    /// property as the project has it and says its choice in <c>_AndroidRuntime</c> (<c>CoreCLR</c>, <c>MonoVM</c> or
+    /// <c>NativeAOT</c>). Other projects set neither.
+    /// </summary>
+    private static bool RunsOnCoreClrNotMono(Project project) =>
+        string.Equals(project.GetPropertyValue("UseMonoRuntime").Trim(), "false", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(project.GetPropertyValue("_AndroidRuntime").Trim(), "CoreCLR", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The workload packs the SDK's workload resolver found missing for this evaluation (M20a).</summary>
     private static IEnumerable<string> MissingWorkloadPacks(Project project) =>
         project.GetItems("MissingWorkloadPack").Select(i => i.EvaluatedInclude).Where(i => i.Length > 0);
@@ -329,6 +363,14 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
 
     private static EvaluatedProject Failed(string path, string name, string state, string error) =>
         new(new ProjectInfo(path, name, state, error, [], null, [], [], [], false), []);
+
+    /// <summary>
+    /// Whether an evaluation without a <c>TargetFramework</c> is MSBuild's outer, cross-targeting one
+    /// (<c>IsCrossTargetingBuild</c>'s own test): <c>TargetFrameworks</c> is set, however many it lists, and
+    /// <c>TargetFramework</c> isn't. The SDK adds default items (Compile globs…) only in a per-framework evaluation.
+    /// </summary>
+    public static bool IsCrossTargeting(Project project) =>
+        project.GetPropertyValue("TargetFramework").Length == 0 && TargetFrameworks(project).Length > 0;
 
     public static string[] TargetFrameworks(Project project)
     {

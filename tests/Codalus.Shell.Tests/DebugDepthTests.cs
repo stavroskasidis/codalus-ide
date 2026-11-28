@@ -52,6 +52,14 @@ public sealed class DebugDepthTests
         Assert.Equal("\"the inner one\"", f.Shell.QuickWatch.Roots.Single().Value);
         await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<QuickWatchView>().Any());
 
+        // A refresh that starts during an evaluation (a stop's, or the window shown for the first time) makes the
+        // evaluation's answer an earlier one's: the evaluation returns once the newer one has filled the rows (this
+        // step found them empty once in a full run).
+        var outer = f.Shell.QuickWatch.EvaluateAsync("$exception.Message");
+        f.Shell.QuickWatch.RequestRefresh();
+        await outer;
+        Assert.Contains("outer", f.Shell.QuickWatch.Roots.Single().Value, StringComparison.Ordinal);
+
         // Run to Cursor to the end of Run(): PerfTips, a data tip that edits, a JSON visualizer, Watch editing.
         await f.Shell.RunToLineAsync(depth, Line(depth, "depth-end"));
         await ShellFixture.PumpUntil(() => f.Shell.Debugger is { State: DebugState.Stopped, CurrentStop.Reason: not "exception" } && f.Shell.ActiveEditor?.Controller?.CurrentDebugLine() == Line(depth, "depth-end"), seconds: 60);
@@ -93,7 +101,11 @@ public sealed class DebugDepthTests
         var pixel = f.Shell.Locals.Roots.Single(r => r.Name == "pixel");
         Assert.Equal([VisualizerKind.Image, VisualizerKind.Grid], Visualizers.ForType(pixel.Type));
         await f.Shell.VisualizeAsync(pixel, VisualizerKind.Image);
-        await ShellFixture.PumpUntil(() => f.Shell.Layout.ActiveDocument is ImageDocument { Path: var image } && image.EndsWith("pixel.png", StringComparison.Ordinal));
+        // What the visualizer's evaluation said, when the image never opens: it timed out here on Linux CI (run
+        // 43587457886) and in the Mac's full suite (2026-11-24), where the wait's own text said nothing (docs/ci-flakes.md).
+        await ShellFixture.PumpUntil(
+            () => f.Shell.Layout.ActiveDocument is ImageDocument { Path: var image } && image.EndsWith("pixel.png", StringComparison.Ordinal),
+            describe: () => $"The image visualizer didn't open pixel.png (the active document: {f.Shell.Layout.ActiveDocument?.GetType().Name}). Notifications: {string.Join(" | ", f.Shell.Workbench.Notifications.Items.Select(n => n.Message))}\nDebug Console:\n{f.Shell.DebugLog.GetText()}");
 
         // Pinned data tips (M14b): the data tip pins to its line and floats over the editor.
         tip.Pin();

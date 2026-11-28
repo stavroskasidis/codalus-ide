@@ -154,6 +154,11 @@ public sealed partial class ShellHost
             RemoteLog.AppendLine($"[error] {spec.Display}: {ex}");
             StatusBar.ClearMessage();
             Workbench.StatusBar.Remove(RemoteStatusItem);
+            if (ex is HostRuntimeMissingException missing && ReportHostRuntimeMissing(missing))
+            {
+                return false; // the local server's .NET runtime isn't installed: the runtime's notification offers it
+            }
+
             Workbench.Notifications.Error(Localizer.Format("msg.remote.couldntConnectTo", "Couldn't connect to {0}: {1}", spec.Display, ex.Message));
             return false;
         }
@@ -530,8 +535,12 @@ public sealed partial class ShellHost
             Debugger.JustMyCode = Workbench.Settings.GetBoolean(JustMyCodeSetting, true);
             Debugger.StepFiltering = Workbench.Settings.GetBoolean(StepFilteringSetting, true);
             Layout.ShowToolWindow(DebugConsoleViewModel.ToolWindowId, focus: false);
-            UseRemoteCompanion(start.Value.Companion);
-            await Debugger.LaunchAsync([new DebugLaunch(name, plan) { Remote = new RemoteLaunch(start.Value.Adapter, arguments, new SourceMap(), remote.Display) }], CancellationToken.None).ConfigureAwait(true);
+            if (!Debugger.IsActive)
+            {
+                UseRemoteCompanion(start.Value.Companion); // the session's: a program that joins it (#547) is on the same machine
+            }
+
+            await Debugger.LaunchOrJoinAsync(new DebugLaunch(name, plan) { Remote = new RemoteLaunch(start.Value.Adapter, arguments, new SourceMap(), remote.Display) }, CancellationToken.None).ConfigureAwait(true);
         }
 
         if (plan.BrowserUrl is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.IsLoopback)

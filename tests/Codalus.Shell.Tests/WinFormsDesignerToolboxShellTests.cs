@@ -191,19 +191,31 @@ public sealed class WinFormsDesignerToolboxShellTests
 
         // E: a double-click on the CheckBox with placeOrderButton selected adds checkBox1 into buttonPanel at its default place,
         // selected, nothing armed, the designer active and its surface focused. The two presses come back to back (within
-        // the double-click time even on a slow machine: nothing renders between them), and the item is still under them after.
+        // the double-click time even on a slow machine: nothing runs or renders between them, see RawClick), and the item is
+        // still under them after.
         designer.SetSelection(["placeOrderButton"], notify: true);
         await Task.Delay(600, TestContext.Current.CancellationToken);
         checkItem = await ItemAsync("System.Windows.Forms.CheckBox");
         checkCenter = CenterOf(checkItem);
         Assert.Same(checkItem, ItemAt(checkCenter));
-        f.Window.MouseDown(checkCenter, MouseButton.Left);
-        f.Window.MouseUp(checkCenter, MouseButton.Left);
+
+        // Each press as the Toolbox sees it: only a second press within the double-click time and size counts 2 and adds
+        // the item; one that counts 1 toggles the first click's arming off and adds nothing (Windows CI, run 45253079989:
+        // "2 creates, armed nothing"; Linux CI, run 45758630133: both presses counted 1, at 9941 and 10634 ms, the window's
+        // MouseDown and MouseUp extensions having run the first click's jobs and renders in between).
+        var presses = new List<string>();
+        void OnPress(object? sender, PointerPressedEventArgs e) =>
+            presses.Add($"{e.ClickCount} click(s) at {e.Timestamp} ms, {e.GetPosition(f.Window)} on {(e.Source as Control)?.GetType().Name}");
+        checkItem.AddHandler(InputElement.PointerPressedEvent, OnPress, RoutingStrategies.Tunnel, handledEventsToo: true);
+        ShellFixture.RawClick(f.Window, checkCenter);
         var armedByTheFirstClick = f.Shell.Toolbox.Armed?.Type;
-        f.Window.MouseDown(checkCenter, MouseButton.Left);
-        f.Window.MouseUp(checkCenter, MouseButton.Left);
+        ShellFixture.RawClick(f.Window, checkCenter);
+        checkItem.RemoveHandler(InputElement.PointerPressedEvent, OnPress);
         await ShellFixture.PumpUntil(() => host.Creates.Count == 3 && designer.Selection is ["checkBox1"], seconds: 30,
-            () => $"the double-click's create ({host.Creates.Count} creates, armed {f.Shell.Toolbox.Armed?.Name ?? "nothing"}): {designer.Status}");
+            () => $"the double-click's create ({host.Creates.Count} creates, armed {f.Shell.Toolbox.Armed?.Name ?? "nothing"}, the first click armed "
+                + $"{armedByTheFirstClick ?? "nothing"}; presses: {string.Join("; ", presses)}; the double-click time and size: "
+                + $"{Application.Current?.PlatformSettings?.GetDoubleTapTime(PointerType.Mouse)}, "
+                + $"{Application.Current?.PlatformSettings?.GetDoubleTapSize(PointerType.Mouse)}): {designer.Status}");
         await SettleAsync();
         Assert.Equal("System.Windows.Forms.CheckBox", armedByTheFirstClick);
         ShellFixture.RenderFrame(f.Window);

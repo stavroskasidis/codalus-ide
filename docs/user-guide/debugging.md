@@ -14,7 +14,7 @@ On Windows, **.NET Framework** programs (and their tests) are debugged by Codalu
 | Attach to Process on a Remote Machine (over SSH, in a container, in WSL) | Debug menu |
 | Stop (terminates a launched program and waits until it has ended, detaches from an attached one) | `Shift+F5` |
 | Detach All (an attached program, or one launched in the terminal, keeps running) | Debug menu |
-| Restart | `Ctrl+Shift+F5` |
+| Restart (every program of the session comes back: F5's, and each one Start New Instance added) | `Ctrl+Shift+F5` |
 | Break All | `Ctrl+Alt+Break` (`⌘⌥P` on macOS) |
 
 **Break All** stops every thread, and the Call Stack shows the first thread running code of your own (or, when no thread is, the first that has managed frames). When no thread is running .NET code at all (a program that is still starting, or one running only native code), the Call Stack shows **[External Code]**: continue, and Break All again shows the program's code once it runs. Choose another thread in the Call Stack's thread list or the Threads window. Pressed while the debugger is still attaching to a program on this machine (one that is slow to attach to, such as a packaged WinUI app starting on a busy machine), Break All waits until the debugger has attached, up to a minute, then stops the program.
@@ -31,6 +31,15 @@ Debug → **Configure Startup Projects** (or right-click the solution) opens the
 - **Single startup project**: the project F5 and Ctrl+F5 start, as Set as Startup Project chooses.
 - **Multiple startup projects**: give each project an action (**Start**, **Start without debugging** or **None**) and a launch profile, and order them with Move Up and Move Down. Press **Apply**.
 
+#### Launch profiles of several projects
+
+You can keep several such sets, each with a name, and switch between them in the toolbar, as in the classic IDE's multi-project launch profiles:
+- On the Startup Projects page, under **Multiple startup projects**, **Launch profile** lists `<Multiple Startup Projects>` (the set the page has always kept, saved only for you) and your named sets. **New** makes a set from the rows shown, named "Profile 1": give it a **Name**, set its projects and press **Apply**. **Delete** removes the chosen one.
+- **Share profile** saves the set in the solution's launch file next to it, `Contoso.slnLaunch` (for `Contoso.slnx`, `Contoso.slnxLaunch`, or a `Contoso.slnLaunch` it already has), for you to commit; otherwise it goes in that file's `.user` file, which stays yours (the `.gitignore` Codalus IDE writes ignores `*.user`). These are the classic IDE's files: the sets it saved show up here, and the ones you save show up there. A change to the files on disk, from a checkout or the classic IDE, shows up as it happens.
+- Each project of a set starts with the set's own launch profile, so a project can use one profile on its own and another with its partners.
+
+The toolbar's startup project box lists the executable projects, then `<Multiple Startup Projects>` and the named sets. Choosing a set makes F5 and Ctrl+F5 start it: the Start button says its name, and its drop-down offers **Configure Startup Projects…**. Choosing a project goes back to one startup project. Debug → Startup and Launch → **Select Startup Project…** lists the same choices. The choice is kept with the solution.
+
 F5 then builds the solution once and starts the projects in that order. Those set to Start are debugged in **one session**:
 - the Call Stack, Threads and Debug Location toolbar name each thread after its program (`Partner: Main Thread`);
 - the Processes window lists every program;
@@ -39,6 +48,21 @@ F5 then builds the solution once and starts the projects in that order. Those se
 - the session ends when the last program ends.
 
 The choice is saved with the solution, for you only, in `.codalus/state/` next to it (not in the solution file; see [What a solution reopens with](solutions.md#what-a-solution-reopens-with)).
+
+### Starting another project while you debug
+
+Right-click a project that starts (a program, or a library with an [analyzer or generator profile](#analyzers-and-source-generators)) in Solution Explorer and choose **Debug**, as in the classic IDE:
+- **Start New Instance** builds that project and starts it under the debugger with its launch profile. With nothing being debugged it starts as F5 would start it; while you debug, it **joins the running session**, as one more program: F5 the API, then add its client without stopping it or setting up multiple startup projects. Start it twice for two instances.
+- **Start Without Debugging** runs that project (Ctrl+F5 runs the startup project).
+- **Step Into New Instance** does what Start New Instance does, and stops at the program's first line: the first statement of `Main`, of top-level statements, or of an async `Main`.
+
+A program that joins is part of the session as [several startup projects](#several-startup-projects) are: its threads are named after it once a second program runs, it stops at its own breakpoints, and the Processes window lists it. Right-click a program in the **Processes** window to **Terminate Process** or **Detach Process** (for one attached to, or with a console of its own) while the others go on. **Restart** brings back every program, and Stop ends them all.
+
+Web apps take part too. A **Blazor WebAssembly** app's page joins as one more program, with its dev server running beside it; closing the page stops the dev server. A **web app debugged with its page** (a Blazor Web App, or a server whose launch profile opens its page under the debugger) joins as one program, its server and its page together, as F5 debugs it: its threads are named after it (`Web: Browser: …`). A web app that joins a session runs without [Hot Reload while debugging](#hot-reload-while-debugging), which stays the session's first program's: its edits take effect after a restart.
+
+Every other kind of project joins the same way, started as F5 starts it: a .NET MAUI app on its device, a packaged WinUI app, a project of a [remote window](remote.md), an Aspire AppHost (its projects join with it; one AppHost runs at a time), and a project whose launch profile runs it in a container. **Attach to Process** (`Ctrl+Alt+P`) and its remote and container kin add the process to the running session too, and a session that began with an attach takes launched programs: Stop ends what it launched and detaches from what it attached to.
+
+One session doesn't take other programs: one whose Blazor Web App runs under `dotnet watch`, which netcoredbg's Hot Reload while debugging uses, since `dotnet watch` restarts the app by ending the session. It says so; stop it to debug another program, or start that one without debugging.
 
 ### Debugging on other machines
 
@@ -249,7 +273,9 @@ Where netcoredbg still debugs, and the Debug Console says why:
 - on Apple silicon, the **x64 build**, for programs that run as x64 under Rosetta 2 (.NET 5 and earlier);
 - on Windows, the **32-bit build**, for .NET Framework programs built for x86 or with `Prefer32Bit` ([.NET Framework](net-framework.md#debugging-on-windows)).
 
-If a session goes wrong, start Codalus IDE with `CODALUS_CLR_DEBUGGER_LOG` set to a folder: each session writes its log there, to attach to a report.
+**A slow start starts again.** The Codalus debugger gives a program 30 seconds to start and its .NET runtime 30 seconds to report. The first start of a program you've just built can be slower than that, mostly on macOS, which checks a new executable the first time it runs, and in a virtual machine. When it is, the debugger ends the program, and the Debug Console says which limit it ran past and that the session is starting again (up to 3 tries). The next start is usually quick.
+
+**Each session's log is kept.** The debugger's own messages of the last 10 sessions are saved in the `debugger` folder under the logs folder ([Troubleshooting](troubleshooting.md)), each with the time since the session began: the steps of its start, what it ran into and why it ended. They don't hold your program's output or its variables. Report a Problem attaches the end of the latest one. For the debugger's whole exchange with the IDE, start Codalus IDE with `CODALUS_CLR_DEBUGGER_LOG` set to a folder: each session writes its full log there, to attach to a report.
 
 ### Expressions
 
@@ -297,7 +323,7 @@ The status bar's Hot Reload item says when the edits last applied, and the Debug
 
 An edit applied **while the program runs** is Hot Reload's: a changed method runs its new code from its next call, and a method already running finishes in its old version.
 
-Some edits can't be applied to a running program (changing a class's base type, say). Codalus IDE then asks: **Restart** builds and debugs the program again, and **Continue with the Old Code** goes on with the code it started with. The edit's diagnostics are in the Error List, under the source *Hot Reload*. Code that doesn't compile isn't applied: its errors are there too.
+Some edits can't be applied to a running program (changing a class's base type, say). Codalus IDE then asks: **Restart** builds and debugs the program again, and **Continue with the Old Code** goes on with the code it started with. The edit's diagnostics are in the Error List, under the source *Hot Reload*. Code that doesn't compile isn't applied: its errors are there too. Such an edit in a project the program doesn't use (another app of the solution, or one you started into the session with **Start New Instance**) asks nothing: the Debug Console says it takes effect when that project is built again.
 
 Edits apply to programs started in the Debug Console, the integrated terminal or a console window, to tests you debug, and to a library the program hasn't loaded yet (they apply as it loads). After each one, the program's `[MetadataUpdateHandler]`s run, as under `dotnet watch`: Blazor components re-render with the new code, and other frameworks that refresh on Hot Reload do too.
 
@@ -353,6 +379,7 @@ The Codalus debugger's own limits:
 - symbols found on a server give a module its lines and names; its source files still come from your disk (embedded sources and Source Link aren't read by the debugger yet)
 - F# expressions are read as C#'s subset
 - Edit and Continue doesn't cover modules built with Windows PDBs
+- a web app that joins a running session ([Starting another project while you debug](#starting-another-project-while-you-debug)) has no Hot Reload while debugging, and a session whose web app runs under `dotnet watch` takes no other programs
 - the async call stack is for state machines only, and ends at `Task.WhenAll`, `Task.WhenAny` and `ContinueWith`; runtime async has none, and its limits for Step Out of a resumed method ([Async code](#async-code-and-runtime-async-net-11))
 
 These are netcoredbg's, when you choose it as the fallback; [the Codalus debugger](#the-codalus-debugger) does the first eight:

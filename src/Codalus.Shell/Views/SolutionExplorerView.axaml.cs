@@ -28,6 +28,9 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
 
     public const string EntityFrameworkMenuLocation = "solutionExplorer/context/entityFramework";
 
+    /// <summary>The context menu's Debug ▸ submenu for a project that starts (#547): Start New Instance and its kin.</summary>
+    public const string DebugMenuLocation = "solutionExplorer/context/debug";
+
     /// <summary>Drag payload: paths of the dragged files and folders, within this process.</summary>
     internal static readonly DataFormat<string[]> s_paths = DataFormat.CreateInProcessFormat<string[]>("codalus.explorer.paths");
 
@@ -220,6 +223,11 @@ public sealed partial class SolutionExplorerView : UserControl, IPaneView
         if (RowAt(e.Source) is { } row)
         {
             vm.Selected = row;
+
+            // A right-click takes the focus too, as the classic IDE's does: the menu's commands act on the focused view's
+            // item, and with the focus left in an editor they took its project instead (Start New Instance started the
+            // startup project).
+            (List.ContainerFromItem(row) ?? List).Focus(NavigationMethod.Pointer);
         }
 
         if (MenuBuilder.Context(shell, ContextMenuLocation) is not { } menu)
