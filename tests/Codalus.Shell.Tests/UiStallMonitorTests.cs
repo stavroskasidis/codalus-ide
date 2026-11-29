@@ -16,8 +16,10 @@ public sealed class UiStallMonitorTests
         monitor.Reset();
         monitor.Step = "blocking";
         var blocked = System.Diagnostics.Stopwatch.GetTimestamp();
-        // Late in the stall, so a probe sent during it (one every 10 ms, a loaded runner allowing) waits through the collection.
-        Block(500);
+        // Late in the stall, so the probe waiting through it waits through the collection too. Held until that probe has
+        // waited 450 ms as the monitor counts it, without the collector's pauses: a fixed 500 ms block measured 392 ms
+        // when the probe was posted 210 ms into it (macOS CI, PR 610's run 46277467137, after a 645 ms collection).
+        monitor.HoldUntilAProbeWaited(450);
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         Block(100);
 
@@ -29,7 +31,7 @@ public sealed class UiStallMonitorTests
         // probe of 0 ms; run 42894614787 showed it had posted one 49 ms in, and the 0 ms probe was one sent before the reset).
         var first = monitor.FirstSent;
         var sent = first == 0 ? "no probe posted since the reset"
-            : $"the first probe since the reset posted {System.Diagnostics.Stopwatch.GetElapsedTime(blocked, first).TotalMilliseconds:0} ms after the 600 ms block began, {System.Diagnostics.Stopwatch.GetElapsedTime(blocked).TotalMilliseconds:0} ms ago";
+            : $"the first probe since the reset posted {System.Diagnostics.Stopwatch.GetElapsedTime(blocked, first).TotalMilliseconds:0} ms after the block began, {System.Diagnostics.Stopwatch.GetElapsedTime(blocked).TotalMilliseconds:0} ms ago";
         Assert.True(report.LongestMilliseconds >= 400, $"{report.Describe()}; {sent}");
         Assert.Equal("blocking", report.LongestStep);
         Assert.Matches(@"; during it, \d+ collection\(s\) \(gen0 \d+, gen1 \d+, gen2 [1-9]\d*\); the longest known, a ", report.Describe());
@@ -157,10 +159,43 @@ public sealed class UiStallMonitorTests
         // The flow's last step holds the UI thread until the monitor's next probe has waited 300 ms for it. Two sleeps (30 ms
         // for the probe to be posted, 300 for it to wait) measured nothing on a busy runner, whose monitor thread hadn't
         // posted a probe in 330 ms (Windows CI, run 45847369745: twenty threads waiting for a processor).
+        // A collection inside the hold isn't the flow's: the hold counts the wait without it, as the monitor does (Linux CI,
+        // the 1.1.0 release run 46203534727).
         monitor.HoldUntilAProbeWaited(300);
 
-        var failure = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => monitor.AssertResponsive("a flow ending in a stall", 100));
+        // What the monitor measured, when it saw no stall (the release run's failure said only "No exception was thrown").
+        var failure = Record.Exception(() => monitor.AssertResponsive("a flow ending in a stall", 100));
+        Assert.True(failure is Xunit.Sdk.XunitException, $"No stall over 100 ms after a 300 ms hold: {monitor.Report().Describe()}");
         Assert.Contains("didn't answer input", failure.Message, StringComparison.Ordinal);
+    }
+
+    [AvaloniaFact]
+    public void A_hold_counts_its_wait_without_the_collections_inside_it()
+    {
+        // A collection that paused the process 250 ms inside a 300 ms hold left 50 ms of wait, which the monitor counts, and
+        // a hold timed by the clock alone read as no stall (Linux CI, the 1.1.0 release run 46203534727). Here the collection
+        // is stood in for: the pause clock moves 250 ms once the probe has waited 10 ms.
+        using var monitor = new UiStallMonitor();
+        var real = monitor.PauseDuration;
+        var collected = 0;
+        monitor.PauseDuration = () => real() + (Volatile.Read(ref collected) == 1 ? TimeSpan.FromMilliseconds(250) : TimeSpan.Zero);
+        ShellFixture.Pump();
+        monitor.Reset();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!(monitor.WaitingSince is var since and not 0 && System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds >= 10))
+        {
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), "The stall monitor posted no probe in 30 s of a held UI thread");
+            Thread.Sleep(1);
+        }
+
+        Volatile.Write(ref collected, 1);
+        monitor.HoldUntilAProbeWaited(300);
+
+        var failure = Record.Exception(() => monitor.AssertResponsive("a flow ending in a stall with a collection in it", 100));
+        Assert.True(failure is Xunit.Sdk.XunitException, $"No stall over 100 ms after a 300 ms hold: {monitor.Report().Describe()}");
+        var report = monitor.Report();
+        Assert.True(report.LongestMilliseconds >= 290, report.Describe());
+        Assert.True(report.LongestGcMilliseconds >= 250, report.Describe());
     }
 
     [AvaloniaFact]
