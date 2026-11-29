@@ -16,8 +16,10 @@ public sealed class UiStallMonitorTests
         monitor.Reset();
         monitor.Step = "blocking";
         var blocked = System.Diagnostics.Stopwatch.GetTimestamp();
-        // Late in the stall, so a probe sent during it (one every 10 ms, a loaded runner allowing) waits through the collection.
-        Block(500);
+        // Late in the stall, so the probe waiting through it waits through the collection too. Held until that probe has
+        // waited 450 ms as the monitor counts it, without the collector's pauses: a fixed 500 ms block measured 392 ms
+        // when the probe was posted 210 ms into it (macOS CI, PR 610's run 46277467137, after a 645 ms collection).
+        monitor.HoldUntilAProbeWaited(450);
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         Block(100);
 
@@ -29,7 +31,7 @@ public sealed class UiStallMonitorTests
         // probe of 0 ms; run 42894614787 showed it had posted one 49 ms in, and the 0 ms probe was one sent before the reset).
         var first = monitor.FirstSent;
         var sent = first == 0 ? "no probe posted since the reset"
-            : $"the first probe since the reset posted {System.Diagnostics.Stopwatch.GetElapsedTime(blocked, first).TotalMilliseconds:0} ms after the 600 ms block began, {System.Diagnostics.Stopwatch.GetElapsedTime(blocked).TotalMilliseconds:0} ms ago";
+            : $"the first probe since the reset posted {System.Diagnostics.Stopwatch.GetElapsedTime(blocked, first).TotalMilliseconds:0} ms after the block began, {System.Diagnostics.Stopwatch.GetElapsedTime(blocked).TotalMilliseconds:0} ms ago";
         Assert.True(report.LongestMilliseconds >= 400, $"{report.Describe()}; {sent}");
         Assert.Equal("blocking", report.LongestStep);
         Assert.Matches(@"; during it, \d+ collection\(s\) \(gen0 \d+, gen1 \d+, gen2 [1-9]\d*\); the longest known, a ", report.Describe());
