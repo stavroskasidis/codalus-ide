@@ -86,6 +86,20 @@ public sealed class InAppDebuggerTests
     }
 
     [Fact]
+    public async Task Stopping_the_wait_ends_it_as_cancelled_whatever_the_last_try_said()
+    {
+        // A try refused as the wait was stopped escaped as that try's SocketException ("Connection refused"), not as the stop
+        // (Linux CI, the 1.1.0 release run 46218004754). Stopped at every point of a try, over many waits on a closed port.
+        for (var i = 0; i < 200; i++)
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(i % 25));
+            var error = await Record.ExceptionAsync(() =>
+                InAppConnection.ConnectAsync(_ => Task.FromResult<string?>("127.0.0.1"), FreePort(), TimeSpan.FromMilliseconds(1), TimeSpan.FromMinutes(1), stop.Token));
+            Assert.True(error is OperationCanceledException, $"Wait {i}, stopped after {i % 25} ms, ended with {error?.GetType().Name}: {error?.Message}");
+        }
+    }
+
+    [Fact]
     public void The_runtimes_debugging_libraries_are_beside_it_as_frameworks_on_a_device_and_files_in_a_simulator()
     {
         // In this OS's own separators (it runs on iOS; Windows CI wrote back slashes, run 46140083626).
