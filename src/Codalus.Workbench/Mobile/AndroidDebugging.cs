@@ -7,6 +7,19 @@ using Codalus.Workbench.Debugging.Remote;
 
 namespace Codalus.Workbench.Mobile;
 
+/// <summary>How the wait for an Android app's report ended (<see cref="AndroidDebugging.WaitForReportAsync"/>).</summary>
+public enum AndroidWait
+{
+    /// <summary>The app reported: it is held for the debugger.</summary>
+    Reported,
+
+    /// <summary>The app this run started runs without having reported.</summary>
+    Unheld,
+
+    /// <summary>The app didn't start in time.</summary>
+    TimedOut,
+}
+
 /// <summary>Runs adb with <c>arguments</c> to its end within a time limit: its exit code, and its output and errors together.</summary>
 public delegate Task<(int ExitCode, string Output)> AdbRunner(IReadOnlyList<string> arguments, TimeSpan limit, CancellationToken cancellationToken);
 
@@ -100,6 +113,48 @@ public sealed class AndroidDebugging(AdbRunner adb, string cacheFolder)
     {
         var (code, output) = await adb(["-s", serial, "shell", "pidof", package], s_short, cancellationToken).ConfigureAwait(false);
         return code == 0 && int.TryParse(output.Trim().Split(' ')[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 ? id : null;
+    }
+
+    /// <summary>
+    /// Waits for the app to report in <paramref name="waitFolder"/> (<see cref="ReportedProcessAsync"/>), polling every
+    /// <paramref name="poll"/>: <see cref="AndroidWait.Reported"/> once it has; <see cref="AndroidWait.Unheld"/> when a
+    /// process of the app this run started has run for <paramref name="unheld"/> without reporting (a Release build, or
+    /// startup hooks turned off); <see cref="AndroidWait.TimedOut"/> after <paramref name="limit"/>. The app's process
+    /// that runs when the wait starts is an earlier run's, which the install ends: it doesn't count, however long the
+    /// build takes.
+    /// </summary>
+    public async Task<AndroidWait> WaitForReportAsync(string serial, string package, string waitFolder, TimeSpan poll, TimeSpan unheld, TimeSpan limit, CancellationToken cancellationToken)
+    {
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var earlier = await RunningProcessAsync(serial, package, cancellationToken).ConfigureAwait(false);
+        (int Id, TimeSpan Since)? running = null;
+        while (true)
+        {
+            await Task.Delay(poll, cancellationToken).ConfigureAwait(false);
+            if (await ReportedProcessAsync(serial, package, waitFolder, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                return AndroidWait.Reported;
+            }
+
+            var id = await RunningProcessAsync(serial, package, cancellationToken).ConfigureAwait(false);
+            if (id is null || id == earlier)
+            {
+                running = null;
+            }
+            else if (running?.Id != id)
+            {
+                running = (id.Value, started.Elapsed);
+            }
+            else if (started.Elapsed - running.Value.Since > unheld)
+            {
+                return AndroidWait.Unheld;
+            }
+
+            if (started.Elapsed > limit)
+            {
+                return AndroidWait.TimedOut;
+            }
+        }
     }
 
     /// <summary>Removes a run's wait folder (a session that didn't start leaves it; the hook removes it when it goes on).</summary>

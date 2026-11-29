@@ -723,37 +723,13 @@ public sealed partial class ShellHost
     /// Waits for the Android app to report in <paramref name="wait"/>: null once it has, else why it won't (it runs
     /// without having waited: a Release build, or one whose startup hooks are off; or the wait is over).
     /// </summary>
-    private static async Task<string?> WaitForAndroidAppAsync(AndroidDebugging android, string serial, string package, string wait, CancellationToken cancellationToken)
-    {
-        var started = System.Diagnostics.Stopwatch.StartNew();
-        TimeSpan? running = null;
-        while (true)
+    private static async Task<string?> WaitForAndroidAppAsync(AndroidDebugging android, string serial, string package, string wait, CancellationToken cancellationToken) =>
+        await android.WaitForReportAsync(serial, package, wait, TimeSpan.FromSeconds(1), s_androidUnheldWait, s_androidReportWait, cancellationToken).ConfigureAwait(true) switch
         {
-            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(true);
-            if (await android.ReportedProcessAsync(serial, package, wait, cancellationToken).ConfigureAwait(true) is not null)
-            {
-                return null;
-            }
-
-            if (await android.RunningProcessAsync(serial, package, cancellationToken).ConfigureAwait(true) is null)
-            {
-                running = null;
-            }
-            else if (running is null)
-            {
-                running = started.Elapsed;
-            }
-            else if (started.Elapsed - running > s_androidUnheldWait)
-            {
-                return Localizer.Format("msg.mobile.androidUnheld", "{0} started without waiting for the debugger: a Release build, or one with startup hooks turned off, isn't debugged. Debug a Debug build.", package);
-            }
-
-            if (started.Elapsed > s_androidReportWait)
-            {
-                return Localizer.Format("msg.mobile.androidNoReport", "{0} didn't start in {1} minutes, so debugging didn't either.", package, s_androidReportWait.TotalMinutes.ToString("0", System.Globalization.CultureInfo.CurrentCulture));
-            }
-        }
-    }
+            AndroidWait.Reported => null,
+            AndroidWait.Unheld => Localizer.Format("msg.mobile.androidUnheld", "{0} started without waiting for the debugger: a Release build, or one with startup hooks turned off, isn't debugged. Debug a Debug build.", package),
+            _ => Localizer.Format("msg.mobile.androidNoReport", "{0} didn't start in {1} minutes, so debugging didn't either.", package, s_androidReportWait.TotalMinutes.ToString("0", System.Globalization.CultureInfo.CurrentCulture)),
+        };
 
     private static void RemoveDebugFolder(string folder)
     {
