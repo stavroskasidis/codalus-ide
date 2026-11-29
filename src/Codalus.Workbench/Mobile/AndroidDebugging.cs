@@ -80,15 +80,17 @@ public sealed class AndroidDebugging(AdbRunner adb, string cacheFolder)
     /// The debugger's start through adb: <c>codalus-debughost --clr-dap</c> as the app's user, with the app's temporary
     /// folder as its own (where the app's runtime made the debugger's pipes). <c>-T</c>: no terminal, so DAP's bytes
     /// pass as they are. With <paramref name="log"/> (<c>CODALUS_CLR_DEBUGGER_LOG</c> set here) it writes its log into
-    /// that folder too (<c>adb shell run-as &lt;package&gt; cat cache/clr-dap-…</c>).
+    /// that folder too (<c>adb shell run-as &lt;package&gt; cat cache/clr-dap-…</c>). adb on Windows writes each line
+    /// feed of the debugger's output as <c>\r\n</c> (<paramref name="windows"/>), which is undone as it is read.
     /// </summary>
-    public static DebugAdapterStartInfo Adapter(string adbPath, string serial, string package, string bundleId, bool log = false) =>
+    public static DebugAdapterStartInfo Adapter(string adbPath, string serial, string package, string bundleId, bool log = false, bool? windows = null) =>
         new(adbPath, [
             "-s", serial, "shell", "-T", "run-as", package, "env", "TMPDIR=" + TempFolder(package),
             .. log ? [CoreClrAdapter.LogVariable + "=" + TempFolder(package)] : Array.Empty<string>(),
             DebuggerFolder(package, bundleId) + "/" + RemoteDebuggers.CodalusExecutable, CoreClrAdapter.AdapterArgument])
         {
             IsCodalus = true,
+            TranslatesLineFeeds = windows ?? OperatingSystem.IsWindows(),
         };
 
     /// <summary>The device's bundle platform (<see cref="Platform"/>), or null when it has none.</summary>
