@@ -68,6 +68,12 @@ public sealed partial class TemplateService : ITemplateCli
     /// </summary>
     internal TimeSpan CommandTimeout { get; set; } = TimeSpan.FromMinutes(3);
 
+    /// <summary>
+    /// The clock <see cref="CommandTimeout"/> runs on: a test reaches the limit once its stand-in has printed, since on
+    /// a loaded Windows machine a fresh <c>.cmd</c> took over a second to print its first line (docs/ci-flakes.md).
+    /// </summary>
+    internal TimeProvider Time { get; init; } = TimeProvider.System;
+
     /// <summary>The folder every command runs in (the shell's state folder): no workspace's <c>global.json</c> applies there.</summary>
     public string WorkingDirectory => Directory.Exists(_workingDirectory) ? _workingDirectory : Path.GetTempPath();
 
@@ -450,8 +456,8 @@ public sealed partial class TemplateService : ITemplateCli
             var errors = new StringBuilder();
             var stdout = CopyAsync(process.StandardOutput, output, cancellationToken);
             var stderr = CopyAsync(process.StandardError, errors, cancellationToken);
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(CommandTimeout);
+            using var limit = new CancellationTokenSource(CommandTimeout, Time);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
             try
             {
                 await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
