@@ -192,6 +192,9 @@ internal sealed class CorDebugTarget : IClrProcess
     private CorDebugStepper? _stepper;
     private TaskCompletionSource<bool>? _eval;
     private readonly List<string> _evalCallbacks = [];
+
+    /// <summary>Whether the running func-eval has thrown (an exception callback came): it's unwinding, not waiting for a class constructor.</summary>
+    private volatile bool _evalThrew;
     private long _evalStarted;
     private volatile bool _exited;
     private int _exiting;
@@ -1296,6 +1299,7 @@ internal sealed class CorDebugTarget : IClrProcess
             _evalCallbacks.Clear();
         }
 
+        _evalThrew = false;
         _evalStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         _eval = completion;
         try
@@ -1376,7 +1380,14 @@ internal sealed class CorDebugTarget : IClrProcess
             return true;
         }
 
-        ReleaseClassConstructors(thread);
+        // An eval that threw is unwinding to its frame, not waiting for a class constructor (that sends no exception
+        // callback): stopping the program then left it stopped on Windows, the eval thread waiting for the debugger to
+        // resume it in coreclr's WaitForDebugSuspendHelper until the abort (CI, the 1.1.0 release run 46230935202).
+        if (!_evalThrew)
+        {
+            ReleaseClassConstructors(thread);
+        }
+
         var rest = timeout - System.Diagnostics.Stopwatch.GetElapsedTime(_evalStarted);
         return rest > TimeSpan.Zero ? completion.Task.Wait(rest) : completion.Task.IsCompleted;
     }
@@ -1530,6 +1541,11 @@ internal sealed class CorDebugTarget : IClrProcess
         if (e is Exception2CorDebugManagedCallbackEventArgs exception)
         {
             name += "(" + exception.EventType + ")";
+        }
+
+        if (e is ExceptionCorDebugManagedCallbackEventArgs or Exception2CorDebugManagedCallbackEventArgs)
+        {
+            _evalThrew = true;
         }
 
         lock (_gate)

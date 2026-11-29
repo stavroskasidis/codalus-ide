@@ -27,6 +27,42 @@ public sealed class ClrDebuggerTests(DebuggeeFixture fixture) : IClassFixture<De
     private int Line(string marker) => DebuggeeFixture.Line(fixture.Program, marker);
 
     [Fact]
+    public async Task A_func_eval_that_threw_isnt_stopped_for_class_constructors_while_it_unwinds()
+    {
+        // 300 ms into a func-eval the debugger stops the program to let threads that run a class constructor run. One that
+        // threw is unwinding, not waiting for one: the stop then left it stopped on Windows, waiting in coreclr's
+        // WaitForDebugSuspendHelper until the abort (DataTipDebuggerTests' throwing getter on a busy runner, the 1.1.0
+        // release run 46230935202). Here the unwinding takes 600 ms (a finally that sleeps), so the check always comes in it.
+        var logs = Directory.CreateTempSubdirectory("codalus-clr-dap-").FullName;
+        try
+        {
+            await using (var adapter = await DebugAdapter.StartAsync(Adapter() with { Environment = new Dictionary<string, string> { ["CODALUS_CLR_DEBUGGER_LOG"] = logs } }, Ct))
+            {
+                var events = new EventLog(adapter);
+                await adapter.LaunchAsync(new NetFxDebugArguments(DebuggeeFixture.DotnetHost, ["exec", fixture.Dll], fixture.Folder, Type: "coreclr"), s_json.NetFxDebugArguments, Ct);
+                await adapter.Initialized.WaitAsync(TimeSpan.FromSeconds(60), Ct);
+                await adapter.SetBreakpointsAsync(fixture.Program, [new SourceBreakpoint(Line("first"))], Ct);
+                await adapter.ConfigurationDoneAsync(Ct);
+                var stop = await events.StoppedAsync();
+                var top = (await adapter.StackTraceAsync(stop.ThreadId!.Value, 1, Ct)).StackFrames[0];
+
+                var clock = Stopwatch.StartNew();
+                var error = await Record.ExceptionAsync(() => adapter.EvaluateAsync("Debuggee.EvalProbes.ThrowsThroughASlowFinally()", top.Id, "watch", Ct));
+                Assert.True(error is DapException { Message: var message } && message.Contains("Thrown through a slow finally.", StringComparison.Ordinal), $"The evaluation, after {clock.ElapsedMilliseconds} ms: {error?.GetType().Name}: {error?.Message}");
+                await adapter.DisconnectAsync(terminateDebuggee: true, Ct);
+            }
+
+            var log = await File.ReadAllTextAsync(Assert.Single(Directory.GetFiles(logs, "clr-dap-*.log")), Ct);
+            Assert.DoesNotContain("didn't return in", log, StringComparison.Ordinal);
+            Assert.False(log.Contains("runs a class constructor", StringComparison.Ordinal), "The adapter's log:\n" + log);
+        }
+        finally
+        {
+            Directory.Delete(logs, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task A_func_eval_that_times_out_logs_every_threads_stack_before_its_abort()
     {
         // The diagnostic for DataTipDebuggerTests' throwing getter, which stalls on Windows after its catch handler is
