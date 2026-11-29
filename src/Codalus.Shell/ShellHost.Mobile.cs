@@ -667,6 +667,9 @@ public sealed partial class ShellHost
         }
 
         var wait = AndroidDebugging.WaitFolder(package, Guid.NewGuid().ToString("N")[..12]);
+
+        // Held at its start (and stopped at a breakpoint there) the app would be killed by Android as not responding.
+        await android.MarkDebuggedAsync(device.Id, package, CancellationToken.None).ConfigureAwait(true);
         RunningProgram program;
         try
         {
@@ -676,6 +679,7 @@ public sealed partial class ShellHost
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException)
         {
             Workbench.Notifications.Error(Localizer.Format("msg.build.couldNotStart", "Could not start {0}: {1}", project.Name, ex.Message));
+            _ = android.ClearDebuggedAsync(device.Id, CancellationToken.None);
             return;
         }
 
@@ -707,6 +711,7 @@ public sealed partial class ShellHost
         catch (OperationCanceledException) when (failed.IsCancellationRequested)
         {
             Workbench.Notifications.Warning(Localizer.Format("msg.mobile.runFailed", "{0} didn't start, so debugging didn't either. Its Run output has the details.", project.Name));
+            _ = android.ClearDebuggedAsync(device.Id, CancellationToken.None);
             return;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException or InvalidDataException or Codalus.Debugging.DapException or Codalus.Debugging.DapConnectionLostException)
@@ -717,6 +722,7 @@ public sealed partial class ShellHost
         // Not debugged: the app would wait for the debugger.
         program.Stop();
         _ = android.RemoveWaitFolderAsync(device.Id, package, wait, CancellationToken.None);
+        _ = android.ClearDebuggedAsync(device.Id, CancellationToken.None);
     }
 
     /// <summary>

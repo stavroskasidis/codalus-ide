@@ -299,6 +299,22 @@ public sealed class MobileTests : IDisposable
     }
 
     [Fact]
+    public async Task The_apps_next_start_is_marked_as_debugged_so_android_doesnt_kill_it_as_not_responding()
+    {
+        // Held by the hook, or stopped at a breakpoint in its startup code, the app was killed as an ANR ("bg anr") about
+        // 15 seconds into its start. set-debug-app without -w marks that start as debugged; no Java debugger is awaited.
+        var commands = new List<string>();
+        var android = new AndroidDebugging((arguments, _, _) =>
+        {
+            commands.Add(string.Join(' ', arguments));
+            return Task.FromResult<(int, string)>(arguments.Contains("set-debug-app") ? (0, "") : (1, "unexpected"));
+        }, _dir);
+        Assert.True(await android.MarkDebuggedAsync("emulator-5554", "com.contoso.app", TestContext.Current.CancellationToken));
+        await android.ClearDebuggedAsync("emulator-5554", TestContext.Current.CancellationToken);
+        Assert.Equal(["-s emulator-5554 shell am set-debug-app com.contoso.app", "-s emulator-5554 shell am clear-debug-app"], commands);
+    }
+
+    [Fact]
     public async Task An_earlier_runs_app_still_running_while_the_build_goes_on_isnt_taken_for_an_unheld_start()
     {
         // The app of an earlier run runs on the device until the install ends it (a build of minutes): F5 waited 30

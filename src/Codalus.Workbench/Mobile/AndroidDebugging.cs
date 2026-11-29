@@ -116,6 +116,18 @@ public sealed class AndroidDebugging(AdbRunner adb, string cacheFolder)
     }
 
     /// <summary>
+    /// Marks the app's next start as debugged (<c>am set-debug-app</c>, without <c>-w</c>: the app doesn't wait for a
+    /// Java debugger), so Android doesn't take it for hung while the startup hook holds it or a breakpoint stops it, and
+    /// kill it ("bg anr", about 15 seconds into its start). Android forgets it after that start. True when adb did it.
+    /// </summary>
+    public async Task<bool> MarkDebuggedAsync(string serial, string package, CancellationToken cancellationToken) =>
+        await adb(["-s", serial, "shell", "am", "set-debug-app", package], s_short, cancellationToken).ConfigureAwait(false) is (0, _);
+
+    /// <summary>Undoes <see cref="MarkDebuggedAsync"/> when the app wasn't started for debugging after all.</summary>
+    public Task ClearDebuggedAsync(string serial, CancellationToken cancellationToken) =>
+        adb(["-s", serial, "shell", "am", "clear-debug-app"], s_short, cancellationToken);
+
+    /// <summary>
     /// Waits for the app to report in <paramref name="waitFolder"/> (<see cref="ReportedProcessAsync"/>), polling every
     /// <paramref name="poll"/>: <see cref="AndroidWait.Reported"/> once it has; <see cref="AndroidWait.Unheld"/> when a
     /// process of the app this run started has run for <paramref name="unheld"/> without reporting (a Release build, or
