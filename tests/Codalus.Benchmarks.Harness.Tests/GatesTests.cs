@@ -38,7 +38,8 @@ public class GatesTests
 
         Assert.Contains(budgets.Budgets, b => b is { Target: "shell", Metric: "startup_interactive_ms", Stat: "p50", Max: 800 });
         Assert.Contains(budgets.Budgets, b => b is { Target: "shell", Metric: "memory_idle_private_mb", Max: 250 });
-        Assert.Equal(0.05, budgets.Regression.Size);
+        Assert.Equal(0.10, budgets.Regression.Size);
+        Assert.Equal(0.20, budgets.Regression.Memory);
         Assert.Equal(3, budgets.Regression.MinComparableRuns);
         Assert.Equal(5, budgets.Regression.MinComparableLatencyRuns);
         Assert.Equal(3, budgets.Regression.LatencyNoiseSigmas);
