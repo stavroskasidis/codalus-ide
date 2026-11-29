@@ -33,6 +33,8 @@ internal sealed partial class UiStallMonitor : IDisposable
     private double _stalled;
     private long _firstSent;
     private long _waitingSince;
+    private long _waitingPausedTicks;
+    private volatile Func<TimeSpan> _pauseDuration = GC.GetTotalPauseDuration;
     private long _resetAt;
     private string? _longestKernel;
 
@@ -131,8 +133,36 @@ internal sealed partial class UiStallMonitor : IDisposable
     /// </summary>
     internal long WaitingSince => Interlocked.Read(ref _waitingSince);
 
+    /// <summary>
+    /// How long the probe on its way has waited so far, without the garbage collector's pauses since it was posted, as the
+    /// monitor will record it (0 when none waits). A hold measured by the clock alone recorded less when a collection paused
+    /// the process inside it: a 300 ms hold measured under a 100 ms budget (Linux CI, the 1.1.0 release run 46203534727,
+    /// with the test process at 1.8 GB).
+    /// </summary>
+    internal double WaitedMilliseconds
+    {
+        get
+        {
+            var since = Interlocked.Read(ref _waitingSince);
+            if (since == 0)
+            {
+                return 0;
+            }
+
+            var paused = PauseDuration() - TimeSpan.FromTicks(Interlocked.Read(ref _waitingPausedTicks));
+            return Stopwatch.GetElapsedTime(since).TotalMilliseconds - paused.TotalMilliseconds;
+        }
+    }
+
     /// <summary>Runs on the monitor's thread after a probe is answered, before it is recorded (tests force interleavings with it).</summary>
     internal Action? BeforeRecord { get; set; }
+
+    /// <summary>The garbage collector's pauses so far, which the waits leave out (tests stand in a collection with it).</summary>
+    internal Func<TimeSpan> PauseDuration
+    {
+        get => _pauseDuration;
+        set => _pauseDuration = value;
+    }
 
     /// <summary>
     /// Forgets what was measured. A probe answered before it isn't counted, though it may be recorded after it: it read as a
@@ -168,6 +198,7 @@ internal sealed partial class UiStallMonitor : IDisposable
             using var answered = new ManualResetEventSlim();
             var sent = Stopwatch.GetTimestamp();
             var gcMark = GcReport.Mark();
+            var pausedAtSend = PauseDuration();
             long ran = 0;
             Dispatcher.UIThread.Post(() =>
             {
@@ -175,6 +206,7 @@ internal sealed partial class UiStallMonitor : IDisposable
                 answered.Set();
             }, DispatcherPriority.Input);
             Interlocked.CompareExchange(ref _firstSent, sent, 0);
+            Interlocked.Exchange(ref _waitingPausedTicks, pausedAtSend.Ticks); // before the probe reads as waiting
             Interlocked.Exchange(ref _waitingSince, sent);
 
             jobs.Clear();
@@ -199,7 +231,7 @@ internal sealed partial class UiStallMonitor : IDisposable
             }
 
             Interlocked.Exchange(ref _waitingSince, 0);
-            var gc = (GC.GetTotalPauseDuration() - gcMark.Paused).TotalMilliseconds;
+            var gc = (PauseDuration() - pausedAtSend).TotalMilliseconds;
             var waited = Stopwatch.GetElapsedTime(sent, Volatile.Read(ref ran)).TotalMilliseconds - gc;
             BeforeRecord?.Invoke();
             lock (_gate)
