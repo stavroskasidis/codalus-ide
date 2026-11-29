@@ -44,9 +44,13 @@ public sealed class InAppConnection : IHostProcess, IProcessLauncher
                     client.NoDelay = true;
                     return new InAppConnection(client);
                 }
-                catch (Exception ex) when (ex is SocketException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
+                catch (Exception ex) when (ex is SocketException or OperationCanceledException)
                 {
                     client.Dispose();
+
+                    // Stopped: the stop, whatever this try said. A try refused as the wait was stopped escaped as that try's
+                    // "Connection refused" (Linux CI, the 1.1.0 release run 46218004754).
+                    cancellationToken.ThrowIfCancellationRequested();
                     last = ex.Message;
                 }
             }

@@ -192,3 +192,14 @@ The runs from before an image change aren't a baseline for the runs after it: un
 
 On macOS the release is the major version only (`macOS 26` for 26.6.2 and 26.7.2): GitHub's macOS runners take a minor update about monthly on the same image. Counting 26.7 apart from 26.6 left the third 0.13.0 release run (43700514486) with 1 comparable run of 10, so it fell back to values accepted before the update and failed. Accepted latency and memory values follow the same rule: an entry is a reference only on the OS release it was measured on, its `osRelease` or else the release of the first run on its CPU after it (`Gates.AcceptedOnThisOs`).
 
+## Amendment (2026-11-29): doubled thresholds for 1.1.0
+
+The maintainer doubled the relative thresholds to release 1.1.0: latency p50 +20% (was 10%), latency p99 +40% (20%), memory +20% (10%) and binary size +10% (5%). The floors, the same-runner rules and the absolute budgets are unchanged.
+
+The 1.1.0 release runs failed on one number: with the 100k-line file open, the shell's private memory (`editor-100k` `memory_file_shell_private_mb`):
+- **Windows, EPYC 9V45:** 298.8 MB, about 10% over its runs (accepted in `accepted.json`, run 46230935202).
+- **Linux, EPYC 7763:** 411.0 MB, confirmed at 412.7 MB, against a limit of 409.5 MB (run 46257791172).
+
+Other Linux runner CPUs were 8 to 13% higher than before 1.1 too, so this is growth in 1.1, not runner noise. Likely sources are the syntax highlighting with Tint and M66's colors from the syntax tree.
+
+The thresholds go back to their values once a same-runner A/B against 1.0.0 has found the growth (the `TODO(issue)` in `budgets.json`).
