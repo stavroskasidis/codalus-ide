@@ -4,6 +4,9 @@ Codalus IDE's text is in JSON catalogues (M23b): `src/Codalus.Shell/Localization
 
 ## For translators
 
+**The languages so far**: German (`de`), Greek (`el`), French (`fr`) and Italian (`it`), first versions made by machine translation in November 2026 with a glossary of the classic IDE's terms in each language. A native speaker's corrections, however small, are welcome: a pull request that changes some strings of a file is enough.
+
+
 A translation is a pull request into `develop` (D11), reviewed like any other change; native speakers reviewing one, whoever made it, are as welcome as translators:
 1. Copy `en.json` to `<locale>.json`, named by its BCP 47 name: `de`, `pt-BR`, `zh-Hans`.
 2. Translate the values; leave the keys.

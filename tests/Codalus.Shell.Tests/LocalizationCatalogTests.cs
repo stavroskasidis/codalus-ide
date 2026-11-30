@@ -91,6 +91,18 @@ public sealed partial class LocalizationCatalogTests
             expected[$"menu.{rule.Submenu}"] = rule.Title!;
         }
 
+        // The Start page's tips and keyboard schemes, looked up by their command's or scheme's id.
+        foreach (var (text, command) in ShellHost.StartPageTips)
+        {
+            expected[$"startPage.tip.{command}"] = text;
+        }
+
+        foreach (var (id, title, description) in ShellHost.StartPageKeyboardSchemes)
+        {
+            expected[$"startPage.scheme.{id}"] = title;
+            expected[$"startPage.scheme.{id}.description"] = description;
+        }
+
         // Messages built in code (eng/localize-cs.py): Localizer.Get or Format with the key and the English.
         var conflicts = new List<string>();
         foreach (var source in new[] { ShellSource, Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Workbench") }

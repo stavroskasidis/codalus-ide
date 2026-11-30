@@ -118,7 +118,7 @@ public sealed class FirstRunSetupTests
         Assert.Null(model.SelectedOrigin);
         // Every language that ships, each named in itself, English first and chosen (#620).
         Assert.Equal(ShellHost.Offered(ShellHost.AvailableLocales, ShellHost.LanguageName).Select(l => l.Name), model.Languages.Select(l => l.Title));
-        Assert.Equal("English", model.Languages[0].Title);
+        Assert.Equal(["English", "Deutsch", "Ελληνικά", "Français", "Italiano"], model.Languages.Select(l => l.Title));
         Assert.Equal(0, model.SelectedLanguageIndex);
         Assert.False(model.LanguageChanged);
         Assert.All(model.Steps, s => Assert.False(s.IsCurrent));
