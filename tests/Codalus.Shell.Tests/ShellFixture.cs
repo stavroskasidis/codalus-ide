@@ -112,6 +112,12 @@ internal sealed class ShellFixture : IAsyncDisposable
             Interlocked.Increment(ref _environmentRefreshes);
             return Task.CompletedTask;
         };
+        // Microsoft's .NET release information comes from samples/DotnetReleases, never the network: the tool windows'
+        // layout test read it from builds.dotnet.microsoft.com when it opened Tools → .NET SDKs, and the window was laid
+        // out read or not depending on how fast it answered (Linux CI, PR 617's run 46419421073).
+        Shell.DotnetReleases = new Codalus.Workbench.Sdks.DotnetReleaseSource(
+            Path.Combine(userData, "dotnet-releases"), Path.Combine(RepoRoot, "samples", "DotnetReleases"),
+            (uri, _) => throw new InvalidOperationException($"The tests read no .NET release information from the network ({uri})."));
         Window = new MainWindow(Shell);
         s_windows.Add(Window);
         Window.Closed += (_, _) =>

@@ -165,7 +165,7 @@ Progress, declarative views and custom editors ([plugins.md](plugins.md#progress
 | `customEditor/close` | shell → host | notification | `{viewId}` |
 | `customEditor/setText` | host → shell | notification | `{pluginId, viewId, text}`: the document's new text (it shows as modified) |
 
-A view node is `{kind, id?, text?, style?, value?, placeholder?, checked?, disabled, options?, columns?, rows?: string[][], children?, orientation?}`, `kind` one of `stack`, `text`, `button`, `textbox`, `checkbox`, `dropdown`, `table`, `toolbar` and `separator`. A `table`'s `value` is the index of its selected row (since 1.1), so a view set again keeps its selection.
+A view node is `{kind, id?, text?, style?, value?, placeholder?, checked?, disabled, options?, columns?, rows?: string[][], rowIds?: string[], rowContexts?: string[], multiSelect, children?, orientation?}`, `kind` one of `stack`, `text`, `button`, `textbox`, `checkbox`, `dropdown`, `table`, `toolbar` and `separator`. A `table`'s `value` is the index of its selected row (since 1.1), or with `multiSelect` its selected rows' indexes, comma-separated (since 1.4.0), so a view set again keeps its selection; `rowIds` and `rowContexts` are what its row menu's commands (`view/row`) get and its when-clauses read, and a multi-select table's `select` event has the selected indexes as its `value`.
 
 File system providers:
 

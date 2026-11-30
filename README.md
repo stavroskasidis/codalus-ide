@@ -82,6 +82,7 @@ The other IDEs named in the benchmarks are performance comparisons, measured fro
 - [User guide](docs/user-guide/README.md): installing, solutions, NuGet, editing, build and run, debugging, web development, data, containers, profiling, Avalonia, remote development, testing, Git, terminal and C# Interactive, older .NET versions, settings, troubleshooting.
 - [Roadmap](docs/roadmap.md): the post-MVP milestones and the decisions behind them.
 - [Writing plugins](docs/plugins.md).
+- [Translating Codalus IDE](docs/translating.md): the catalogues, and the checks a translation passes.
 - [Architecture decisions](docs/adr), [environment variables](docs/environment-variables.md), [accessibility](docs/accessibility.md), [contributing](CONTRIBUTING.md), [security](SECURITY.md).
 
 ## Architecture in one paragraph
@@ -133,6 +134,18 @@ dotnet run --project src/Codalus.Shell
 ```
 
 More commands, including publishing the shell and running the benchmarks, are in [CLAUDE.md](CLAUDE.md) and [benchmarks/README.md](benchmarks/README.md). `eng/package.sh [version] [stable|nightly|dev]` builds your OS's installers and packages ([ADR 0028](docs/adr/0028-release-cycle-and-installers.md)).
+
+## Translating
+
+Codalus IDE is in English, and its text is ready to translate: every menu, command, setting and window reads from a JSON catalogue per language, and a language you choose (Tools → Options → Environment → Display Language, or the first-run setup) shows after a restart. A string that isn't translated yet shows in English, so a partial translation already helps.
+
+To translate, see [Translating Codalus IDE](docs/translating.md). A translation is a pull request into `develop`:
+
+1. Copy [`src/Codalus.Shell/Localization/en.json`](src/Codalus.Shell/Localization/en.json) to `<locale>.json`, named by its BCP 47 name (`it`, `pt-BR`, `zh-Hans`).
+2. Translate the values, not the keys. Keep `{0}` placeholders, `$(icon)` names and underscores (`_File`), and write your language's own name in `language.name`.
+3. Try it with `codalus --locale <locale>`; the pull request's checks catch a lost placeholder or access key.
+
+Native speakers reviewing a translation, machine-made or not, are as welcome as translators.
 
 ## License
 

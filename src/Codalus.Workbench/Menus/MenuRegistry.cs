@@ -45,6 +45,15 @@ public static class MenuLocations
     /// </summary>
     public const string SourceControlResource = "sourceControl/resource";
 
+    /// <summary>
+    /// A row's menu in a plugin's declarative view (plugin API 1.4.0): a tool window of kind <c>view</c> or a custom
+    /// editor. Commands get the view's id, the table's id and the chosen rows' ids (the table's <c>RowIds</c>, else their
+    /// indexes), an array. Its when-clauses read <c>view</c> (the tool window's id, or a custom editor's view type),
+    /// <c>viewTable</c> (the table's id) and <c>viewRowContext</c> (the table's <c>RowContexts</c> of the row the menu was
+    /// opened on), set for that menu only.
+    /// </summary>
+    public const string ViewRow = "view/row";
+
     public static string MenuBar(string menu) => MenuBarPrefix + menu;
 }
 

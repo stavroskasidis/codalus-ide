@@ -458,7 +458,7 @@ class Codalus.Plugins.ParameterOutline
   Type { get; init; } : System.String
 static class Codalus.Plugins.PluginApi
   DeprecationDiagnostic : System.String = CODALUS0001
-  Version : System.String = 1.3.0
+  Version : System.String = 1.4.0
 class Codalus.Plugins.PluginInfo
   .ctor(System.String Id, System.String Version, System.String InstallPath)
   Deconstruct(out System.String Id, out System.String Version, out System.String InstallPath) -> System.Void
@@ -969,10 +969,13 @@ class Codalus.Plugins.ViewNode
   Id { get; init; } : System.String?
   Kind { get; init; } : System.String
   Label(System.String text, System.String? style = null) -> Codalus.Plugins.ViewNode
+  MultiSelect { get; init; } : System.Boolean
   Options { get; init; } : System.Collections.Generic.IReadOnlyList<System.String>?
   Orientation { get; init; } : System.String?
   Placeholder { get; init; } : System.String?
   Row(params Codalus.Plugins.ViewNode[] children) -> Codalus.Plugins.ViewNode
+  RowContexts { get; init; } : System.Collections.Generic.IReadOnlyList<System.String>?
+  RowIds { get; init; } : System.Collections.Generic.IReadOnlyList<System.String>?
   Rows { get; init; } : System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.String>>?
   Separator() -> Codalus.Plugins.ViewNode
   Stack(params Codalus.Plugins.ViewNode[] children) -> Codalus.Plugins.ViewNode

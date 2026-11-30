@@ -122,6 +122,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         UiFont = new UiFont(app, Workbench.Settings);
         TextRendering = new TextRendering(Workbench.Settings);
         Workbench.Settings.Changed += OfferRestartForStartSettings;
+        Workbench.Settings.Changed += OfferRestartForLocale;
         Theme.Changed += (_, _) => UseFamilyDefaults();
         UseFamilyDefaults();
         ListenForOpenedFiles(app);
@@ -672,7 +673,7 @@ public sealed partial class ShellHost : IAsyncDisposable
     {
         ToolWindowKind.Tree => new TreeToolViewModel(window.Id, Plugins, Run, () => TitleActions(window.Id)),
         ToolWindowKind.Markdown => new MarkdownToolViewModel(window.Id, Plugins, Run),
-        ToolWindowKind.View => new Views.DeclarativeToolViewModel(window.Id, Plugins),
+        ToolWindowKind.View => new Views.DeclarativeToolViewModel(window.Id, Plugins) { RowMenu = (table, rows) => PluginViewRowMenu(window.Id, window.Id, table, rows) },
         _ => window.Id switch
         {
             BuiltIns.OutputWindow => Output,
@@ -1282,6 +1283,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         UiFont.Dispose();
         TextRendering.Dispose(); // its class handler for every top level held the shell
         Workbench.Settings.Changed -= OfferRestartForStartSettings;
+        Workbench.Settings.Changed -= OfferRestartForLocale;
         Editor.CodeColors.Release(Languages.LanguageIdOf);
         ReleaseViewCallbacks();
         Views.MenuBuilder.Release(this);

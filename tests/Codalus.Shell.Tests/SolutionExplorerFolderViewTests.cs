@@ -647,6 +647,14 @@ public class SolutionExplorerFolderViewTests
         Assert.Null(f.Shell.StatusBar.Message);
     }
 
+    /// <summary>
+    /// What the search box was doing when a wait for its matches timed out: the rows, its listing of the folder, and the
+    /// explorer's last log lines (a failed listing logs one). Both search tests once saw only "Folder 'ws'" after 60 s, in a
+    /// loaded local run, and passed alone and under load; docs/ci-flakes.md.
+    /// </summary>
+    private static string SearchState(ShellFixture f, SolutionExplorerViewModel explorer, string rows) =>
+        $"{rows}; {explorer.FolderSearchState}; log: {string.Join(" | ", f.Shell.Workbench.Log.GetText().Split('\n').Where(l => l.Contains("[explorer]", StringComparison.Ordinal)).TakeLast(5))}";
+
     [AvaloniaFact]
     public async Task The_search_box_finds_files_in_folders_not_listed_and_sync_from_it_lists_them()
     {
@@ -658,7 +666,7 @@ public class SolutionExplorerFolderViewTests
         // One listing of the whole folder, off the UI thread: the file shows with its folders. Neither was listed.
         explorer.Filter = "notes";
         await ShellFixture.PumpUntil(() => !explorer.IsFiltering && Row(explorer, "f:" + notes) is not null, seconds: 60,
-            describe: () => string.Join(", ", explorer.Rows.Select(r => r.Name)));
+            describe: () => SearchState(f, explorer, string.Join(", ", explorer.Rows.Select(r => r.Name))));
         Assert.Equal(["Folder 'ws'", "docs", "deep", "notes.md"], explorer.Rows.Select(r => r.Name));
         Assert.Equal(0, explorer.FolderListings - 1); // the folder view's own listings: the workspace folder's alone
 
@@ -723,7 +731,7 @@ public class SolutionExplorerFolderViewTests
 
         // Another search starts expanded.
         explorer.Filter = "notes";
-        await ShellFixture.PumpUntil(() => !explorer.IsFiltering && Row(explorer, notes) is not null, seconds: 60, describe: Shown);
+        await ShellFixture.PumpUntil(() => !explorer.IsFiltering && Row(explorer, notes) is not null, seconds: 60, describe: () => SearchState(f, explorer, Shown()));
         Assert.True(Row(explorer, docs)!.IsExpanded);
         explorer.SetExpanded(Row(explorer, docs)!, false);
 
@@ -736,7 +744,7 @@ public class SolutionExplorerFolderViewTests
 
         // A collapse in a search is dropped with it: the same text typed again shows every folder expanded.
         explorer.Filter = "notes";
-        await ShellFixture.PumpUntil(() => !explorer.IsFiltering && Row(explorer, notes) is not null, seconds: 60, describe: Shown);
+        await ShellFixture.PumpUntil(() => !explorer.IsFiltering && Row(explorer, notes) is not null, seconds: 60, describe: () => SearchState(f, explorer, Shown()));
         Assert.True(Row(explorer, docs)!.IsExpanded);
 
         // A reveal (Track Active Item) of a match in a collapsed folder expands it, and the search stays.

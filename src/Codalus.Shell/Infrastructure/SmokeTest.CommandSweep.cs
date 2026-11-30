@@ -154,7 +154,7 @@ internal sealed partial class SmokeTest
     private static readonly HashSet<string> s_sweepApiCommands = new(StringComparer.Ordinal)
     {
         "editor.activePosition", "editor.action.showReferences", "fsharp.showReferences", "project.addReferenceTo", "solution.addProjectFile", "solution.getInfo",
-        "welcome.nextTip", "workbench.getRecentSolutions", "workbench.openExternal", "workbench.openFile", "workbench.setSetting",
+        "sourceControl.openChange", "welcome.nextTip", "workbench.getRecentSolutions", "workbench.openExternal", "workbench.openFile", "workbench.setSetting",
     };
 
     /// <summary>Commands that end the sweep's context (the solution, the editor): run last, in that order.</summary>

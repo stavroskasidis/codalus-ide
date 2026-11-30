@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Codalus.Platform;
 using Codalus.Workbench.Projects;
 using Codalus.Workbench.Setup;
@@ -28,6 +29,9 @@ public sealed record DotnetSdkFacts(IDotnetMachine Machine, IReadOnlyList<Dotnet
     /// they would (tests that aren't about it).
     /// </summary>
     public Func<string, IReadOnlyCollection<DotnetRuntime>, bool>? HostsStillRun { get; init; }
+
+    /// <summary>Windows' installed programs that are .NET (<see cref="WindowsUninstallEntries.Read"/>): how <c>%ProgramFiles%\dotnet</c> removes.</summary>
+    public IReadOnlyList<WindowsUninstallEntry> UninstallEntries { get; init; } = [];
 
     /// <summary>The installation the IDE uses, where new installs go; null when there's none yet.</summary>
     public DotnetInstallation? Target => Installations.FirstOrDefault(i => i.InUse) ?? (Installations.Count > 0 ? Installations[0] : null);
@@ -98,8 +102,23 @@ public sealed record DotnetRemoval(string What)
     /// <summary>Folders to delete, each inside the .NET folder (the user's folders).</summary>
     public IReadOnlyList<string> Folders { get; init; } = [];
 
-    /// <summary>The command, for a folder a package manager or an administrator owns.</summary>
-    public InstallPlan? Command { get; init; }
+    /// <summary>
+    /// The commands, for a folder a package manager or an administrator owns: one, or on Windows one installer per SDK of
+    /// Remove Old Patches, run in turn until one fails.
+    /// </summary>
+    public IReadOnlyList<InstallPlan> Commands { get; init; } = [];
+
+    /// <summary>The first of <see cref="Commands"/>; null when the removal deletes folders.</summary>
+    public InstallPlan? Command => Commands.Count > 0 ? Commands[0] : null;
+
+    /// <summary>
+    /// The folders that are gone once it's removed (<c>sdk/&lt;version&gt;</c>, <c>shared/&lt;framework&gt;/&lt;version&gt;</c>):
+    /// read again after a command, which can end well and remove nothing (issue 611).
+    /// </summary>
+    public IReadOnlyList<string> Checked { get; init; } = [];
+
+    /// <summary>With <see cref="Refused"/>: where to do it instead (Settings → Apps, the download page), each a page to open.</summary>
+    public IReadOnlyList<InstallPlan> Offers { get; init; } = [];
 
     /// <summary>The runtimes that stay, each with its reason, for the confirmation.</summary>
     public IReadOnlyList<string> Kept { get; init; } = [];
@@ -115,7 +134,7 @@ public sealed record DotnetRemoval(string What)
 /// The SDK manager's logic (ADR 0113): the installed SDKs and runtimes with their updates, what's available, and the
 /// plans that install, update and remove. Pure: the shell shows a plan, asks, and runs it.
 /// </summary>
-public static class DotnetSdkPlanner
+public static partial class DotnetSdkPlanner
 {
     private static readonly Comparer<string?> s_versions = Comparer<string?>.Create((a, b) => a is null ? (b is null ? 0 : -1) : b is null ? 1 : EnvironmentCheck.CompareVersions(a, b));
 
@@ -412,6 +431,7 @@ public static class DotnetSdkPlanner
         var folders = new List<string>();
         var kept = new List<string>(refused.Select(r => r.Removal.Refused!));
         var runtimes = new List<DotnetRuntime>();
+        var checkedFolders = new List<string>();
         foreach (var sdk in going)
         {
             var one = RemoveSdkCore(facts, installation, sdk, going, runtimes);
@@ -424,6 +444,7 @@ public static class DotnetSdkPlanner
             folders.AddRange(one.Folders);
             kept.AddRange(one.Kept);
             runtimes.AddRange(one.Runtimes);
+            checkedFolders.AddRange(one.Checked);
         }
 
         var combined = new DotnetRemoval(going.Count == 1 ? $".NET SDK {going[0]}" : $".NET SDKs {string.Join(", ", going)}")
@@ -431,10 +452,14 @@ public static class DotnetSdkPlanner
             Folders = [.. folders.Distinct(StringComparer.Ordinal)],
             Kept = [.. kept.Distinct(StringComparer.Ordinal)],
             Runtimes = runtimes,
+            Checked = checkedFolders,
         };
-        return installation.Owner is DotnetRootOwner.User or DotnetRootOwner.Administrator or DotnetRootOwner.MacPackage
-            ? WithCommand(facts, installation, combined, AvailableDotnet.Sdk, going[0], null)
-            : combined with { Refused = $"{combined.What} came with a package manager: remove them one at a time." };
+        return installation.Owner switch
+        {
+            DotnetRootOwner.User or DotnetRootOwner.Administrator or DotnetRootOwner.MacPackage => WithCommand(facts, installation, combined, AvailableDotnet.Sdk, going[0], null),
+            DotnetRootOwner.WindowsInstaller => WindowsUninstalls(facts, installation, going, [.. refused.Select(r => r.Removal.Refused!)]),
+            _ => combined with { Refused = $"{combined.What} came with a package manager: remove them one at a time." },
+        };
     }
 
     private static DotnetRemoval RemoveSdkCore(DotnetSdkFacts facts, DotnetInstallation installation, string sdk, IReadOnlyCollection<string> alsoRemoving, IReadOnlyCollection<DotnetRuntime> runtimesRemoved)
@@ -494,7 +519,7 @@ public static class DotnetSdkPlanner
             kept.Add($"The runtimes stay: the .NET release metadata doesn't list {what}, so which ones it brought isn't known.");
         }
 
-        return new DotnetRemoval(what) { Folders = [.. folders.Where(facts.Machine.DirectoryExists)], Kept = kept, Runtimes = newRuntimes };
+        return new DotnetRemoval(what) { Folders = [.. folders.Where(facts.Machine.DirectoryExists)], Kept = kept, Runtimes = newRuntimes, Checked = [sdkFolder] };
     }
 
     /// <summary>
@@ -523,7 +548,8 @@ public static class DotnetSdkPlanner
 
         var brought = installation.Sdks.Any(s => RuntimeOfSdk(facts, s, runtime.Framework) == runtime.Version);
         var folders = RuntimeFolders(facts, installation, runtime, withPacks: !brought).Where(facts.Machine.DirectoryExists).ToList();
-        return WithCommand(facts, installation, new DotnetRemoval(what) { Folders = folders, Runtimes = [runtime] }, runtime.Framework, runtime.Version, ownerPackage);
+        var removal = new DotnetRemoval(what) { Folders = folders, Runtimes = [runtime], Checked = [Join(facts, installation.Root, "shared", runtime.Framework, runtime.Version)] };
+        return WithCommand(facts, installation, removal, runtime.Framework, runtime.Version, ownerPackage);
     }
 
     /// <summary>Remove Old Patches: the SDKs of a channel in a folder that have a newer one of their band there.</summary>
@@ -659,7 +685,7 @@ public static class DotnetSdkPlanner
             case DotnetRootOwner.LinuxPackage when ownerPackage is not null && RemoveCommand(facts.Install.LinuxDistribution, ownerPackage) is { } remove:
                 return removal with
                 {
-                    Command = new InstallPlan("dotnet", InstallKind.Terminal, $"{ownerPackage} removed with the distribution's package manager (sudo asks for your password)", remove) { Option = "package" },
+                    Commands = [new InstallPlan("dotnet", InstallKind.Terminal, $"{ownerPackage} removed with the distribution's package manager (sudo asks for your password)", remove) { Option = "package" }],
                     Kept = [$"The package manager removes what {ownerPackage} installed, which may be more or less than the folders listed."],
                 };
             case DotnetRootOwner.LinuxPackage:
@@ -667,28 +693,168 @@ public static class DotnetSdkPlanner
             case DotnetRootOwner.Snap:
                 return removal with
                 {
-                    Command = new InstallPlan("dotnet", InstallKind.Terminal, "The dotnet-sdk snap removed (sudo asks for your password)", "sudo snap remove dotnet-sdk") { Option = "snap" },
+                    Commands = [new InstallPlan("dotnet", InstallKind.Terminal, "The dotnet-sdk snap removed (sudo asks for your password)", "sudo snap remove dotnet-sdk") { Option = "snap" }],
                     Kept = ["The snap holds one SDK and its runtimes: removing it removes all of them."],
                 };
-            case DotnetRootOwner.WindowsInstaller when facts.Install.HasWinget:
-                var id = WingetId(framework, version);
-                string[] arguments = ["uninstall", "--id", id, "--exact", "--version", version, "--source", "winget"];
-                return removal with
-                {
-                    Command = new InstallPlan("dotnet", InstallKind.Run, $"{removal.What} uninstalled with winget (Windows asks for administrator rights)", "winget " + string.Join(' ', arguments), "winget", arguments) { Option = "winget" },
-                    Kept = ["Its installer removes the runtimes it installed when nothing else uses them."],
-                };
             case DotnetRootOwner.WindowsInstaller:
-                return removal with { Refused = $"{removal.What} came with Microsoft's installer: remove it in Settings → Apps (winget isn't available)." };
+                return WindowsUninstall(facts, installation, removal, framework, version);
             default:
                 // An administrator's folder, or Microsoft's .pkg (which has no uninstaller): the same folders, deleted with sudo.
                 var quoted = string.Join(' ', removal.Folders.Select(f => "'" + f.Replace("'", "'\\''", StringComparison.Ordinal) + "'"));
                 return removal with
                 {
-                    Command = removal.Folders.Count == 0 ? null : new InstallPlan("dotnet", InstallKind.Terminal, $"{removal.What} deleted with sudo (sudo asks for your password)", "sudo rm -rf " + quoted) { Option = "sudo" },
+                    Commands = removal.Folders.Count == 0 ? [] : [new InstallPlan("dotnet", InstallKind.Terminal, $"{removal.What} deleted with sudo (sudo asks for your password)", "sudo rm -rf " + quoted) { Option = "sudo" }],
                 };
         }
     }
+
+    /// <summary>The <see cref="InstallPlan.Option"/> of a .NET installer run from Windows' list of programs to remove what it installed.</summary>
+    public const string WindowsUninstallOption = "uninstall";
+
+    /// <summary>Settings → Apps, where Windows removes what's installed.</summary>
+    public const string AppsSettingsPage = "ms-settings:appsfeatures";
+
+    private const string InstallerKeeps = "Its installer removes the runtimes it brought when nothing else uses them.";
+
+    /// <summary>
+    /// What a command's exit code means (issue 611): whether it worked, and a sentence for the codes that need one. A .NET
+    /// installer's 3010 is done, with Windows to restart; winget's and the installers' own codes say what went wrong.
+    /// </summary>
+    public static (bool Succeeded, string? Why) Outcome(InstallPlan plan, int code) => (plan.Option, code) switch
+    {
+        (_, 0) => (true, null),
+        (WindowsUninstallOption, 3010) => (true, "Restart Windows to finish."),
+        (WindowsUninstallOption, 1602 or 1223 or unchecked((int)0x800704C7)) => (false, "It was cancelled: Windows' administrator prompt was declined, or the installer was cancelled."),
+        (WindowsUninstallOption, 1618) => (false, "Another installation is running: try again once it ends."),
+        ("winget", unchecked((int)0x8A150014)) => (false, "winget found no installed package that matches."),
+        _ => (false, null),
+    };
+
+    /// <summary>
+    /// Removing from <c>%ProgramFiles%\dotnet</c> (issue 611): the installer of its entry in Windows' list of programs,
+    /// which works whoever installed it (winget runs the same installer); refused, with where to do it instead, when its
+    /// entry is the classic IDE's, its installer's copy is gone, a runtime came inside an SDK's installer, or it has none.
+    /// </summary>
+    private static DotnetRemoval WindowsUninstall(DotnetSdkFacts facts, DotnetInstallation installation, DotnetRemoval removal, string framework, string version)
+    {
+        var what = removal.What;
+        var entries = WindowsEntries(facts, installation, framework, version);
+        var broughtBy = framework == AvailableDotnet.Sdk ? null : installation.Sdks.FirstOrDefault(s => RuntimeOfSdk(facts, s, framework) == version);
+        if (entries.FirstOrDefault(e => e.Owner is null && e.Entry.Installer is not null) is { Entry: { Installer: { } installer } entry })
+        {
+            if (!entry.InstallerExists)
+            {
+                return removal with
+                {
+                    Refused = $"Windows' copy of the installer of {what} is missing ({installer}), so it can't be removed from here: remove it in Settings → Apps, or download the same installer from the .NET download page, run it and choose Uninstall.",
+                    Offers = [AppsOffer(), DownloadOffer(version)],
+                };
+            }
+
+            string[] arguments = ["/uninstall", "/quiet", "/norestart"];
+            var plan = new InstallPlan("dotnet", InstallKind.Run, $"Removing {what} with its installer (Windows asks for administrator rights)", $"\"{installer}\" {string.Join(' ', arguments)}", installer, arguments)
+            {
+                Option = WindowsUninstallOption,
+                Title = $"The installer of {what}",
+            };
+            return broughtBy is null
+                ? removal with { Commands = [plan], Kept = [InstallerKeeps] }
+                : removal with { Commands = [plan], Kept = [$"{what} stays while the .NET SDK {broughtBy} is installed: its installer brought it too."], Checked = [] };
+        }
+
+        if (entries.Any(e => e.Owner is not null))
+        {
+            return removal with { Refused = $"{what} came with the classic IDE: remove it with the classic IDE's installer, which would otherwise install it again." };
+        }
+
+        if (broughtBy is not null)
+        {
+            return removal with { Refused = $"{what} came with the installer of the .NET SDK {broughtBy}: remove that SDK, and its installer removes {what} when nothing else uses it." };
+        }
+
+        return removal with { Refused = $"Windows has no uninstaller registered for {what}: remove it in Settings → Apps.", Offers = [AppsOffer()] };
+    }
+
+    /// <summary>Remove Old Patches in <c>%ProgramFiles%\dotnet</c>: each SDK's installer, run in turn; the ones refused named.</summary>
+    private static DotnetRemoval WindowsUninstalls(DotnetSdkFacts facts, DotnetInstallation installation, IReadOnlyList<string> sdks, IReadOnlyList<string> refused)
+    {
+        var kept = new List<string>(refused);
+        var going = new List<string>();
+        var commands = new List<InstallPlan>();
+        var checkedFolders = new List<string>();
+        var offers = new List<InstallPlan>();
+        foreach (var sdk in sdks)
+        {
+            var one = WindowsUninstall(facts, installation, new DotnetRemoval($".NET SDK {sdk}") { Checked = [Join(facts, installation.Root, "sdk", sdk)] }, AvailableDotnet.Sdk, sdk);
+            if (one.Refused is { } why)
+            {
+                kept.Add(why);
+                offers.AddRange(one.Offers);
+                continue;
+            }
+
+            going.Add(sdk);
+            commands.AddRange(one.Commands);
+            checkedFolders.AddRange(one.Checked);
+        }
+
+        var what = going.Count == 1 ? $".NET SDK {going[0]}" : $".NET SDKs {string.Join(", ", going.Count == 0 ? sdks : going)}";
+        return going.Count == 0
+            ? new DotnetRemoval(what) { Refused = string.Join(" ", kept), Offers = [.. offers.DistinctBy(o => o.Command)] }
+            : new DotnetRemoval(what) { Commands = commands, Kept = [.. kept, InstallerKeeps], Checked = checkedFolders };
+    }
+
+    /// <summary>
+    /// The entries of Windows' list of programs for an SDK or a runtime of a folder's architecture, each with the product
+    /// whose installer brought it (<c>… (x64) from …</c>, the classic IDE's), or null for .NET's own installer.
+    /// </summary>
+    private static List<(WindowsUninstallEntry Entry, string? Owner)> WindowsEntries(DotnetSdkFacts facts, DotnetInstallation installation, string framework, string version)
+    {
+        var architecture = WindowsArchitecture(facts, installation);
+        var found = new List<(WindowsUninstallEntry, string?)>();
+        foreach (var entry in facts.UninstallEntries)
+        {
+            var match = EntryName().Match(entry.DisplayName);
+            var kind = !match.Success ? null
+                : match.Groups["sdk"].Success ? AvailableDotnet.Sdk
+                : match.Groups["core"].Success ? DotnetFrameworks.NetCore
+                : match.Groups["asp"].Success ? DotnetFrameworks.AspNetCore
+                : DotnetFrameworks.WindowsDesktop;
+            if (kind == framework && string.Equals(match.Groups["version"].Value, version, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(match.Groups["arch"].Value, architecture, StringComparison.OrdinalIgnoreCase))
+            {
+                found.Add((entry, match.Groups["owner"] is { Success: true } owner ? owner.Value : null));
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>
+    /// A Windows .NET folder's architecture, as its installers name it: <c>Program Files (x86)\dotnet</c> is x86's,
+    /// <c>…\dotnet\x64</c> x64's beside Arm64's, and <c>Program Files\dotnet</c> the machine's own.
+    /// </summary>
+    private static string WindowsArchitecture(DotnetSdkFacts facts, DotnetInstallation installation)
+    {
+        var root = installation.Root.TrimEnd('\\', '/');
+        return root.Contains("(x86)", StringComparison.OrdinalIgnoreCase) ? "x86"
+            : root.EndsWith(@"\x64", StringComparison.OrdinalIgnoreCase) ? "x64"
+            : facts.Install.Arm64 ? "arm64" : "x64";
+    }
+
+    private static InstallPlan AppsOffer() => new("dotnet", InstallKind.OpenPage, "Settings → Apps", AppsSettingsPage) { Option = "apps", Title = "Open Settings → Apps" };
+
+    private static InstallPlan DownloadOffer(string version) =>
+        new("dotnet", InstallKind.OpenPage, $"The .NET {ChannelOf(version)} download page", $"{InstallPlans.DotnetDownloadPage}/dotnet/{ChannelOf(version)}") { Option = "page", Title = "Open the .NET download page" };
+
+    /// <summary>
+    /// The names .NET's installers give their entries: <c>Microsoft .NET SDK 10.0.104 (x64)</c>, <c>Microsoft .NET Runtime -
+    /// 10.0.4 (x64)</c>, <c>Microsoft ASP.NET Core 10.0.4 - Shared Framework (x64)</c>, <c>Microsoft Windows Desktop Runtime
+    /// - 10.0.4 (x64)</c> (with <c>.NET Core</c> before .NET 5, and a dash after <c>SDK</c> before 2.1.300: <c>Microsoft .NET
+    /// Core SDK - 2.1.202 (x64)</c>); the classic IDE's installer adds <c>from</c> and its name.
+    /// </summary>
+    [GeneratedRegex(@"^Microsoft (?:(?<sdk>\.NET(?: Core)? SDK)(?: -)? (?<version>\S+)|(?<core>\.NET(?: Core)? Runtime) - (?<version>\S+)|(?<asp>ASP\.NET Core) (?<version>\S+) - Shared Framework|(?<desktop>Windows Desktop Runtime) - (?<version>\S+)) \((?<arch>x64|x86|arm64)\)(?: from (?<owner>.+))?$", RegexOptions.CultureInvariant)]
+    private static partial Regex EntryName();
 
     /// <summary>The user's own .NET folder: <c>~/.dotnet</c>, or <c>%LOCALAPPDATA%\Microsoft\dotnet</c> (dotnet-install.ps1's).</summary>
     public static string UserRoot(DotnetSdkFacts facts)

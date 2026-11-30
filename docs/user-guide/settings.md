@@ -164,7 +164,7 @@ Settings Sync keeps your settings, keyboard shortcuts, snippets and saved window
 
 ## Display language
 
-Environment → Display Language (`workbench.locale`) chooses the language of menus, commands, settings and windows. Empty uses the operating system's language when Codalus IDE has it. It applies at the next start (File → Restart). `--locale <name>` overrides it for one run.
+Environment → Display Language (`workbench.locale`) chooses the language of menus, commands, settings and windows. It's English unless you choose another: Codalus IDE never picks one from your operating system. Each language is listed by its own name (Italiano, Deutsch). The [first-run setup](getting-started.md#the-first-run-setup)'s welcome page asks too. A change applies when Codalus IDE starts again, so a notification offers **Restart** (File → Restart does the same). `--locale <name>` overrides it for one run.
 
 Translations come from the community; [Translating](../translating.md) explains how to help. Until a language is complete, its missing strings show in English. Two pseudo-languages are for checking translations:
 - `qps-ploc` shows every translatable string accented and longer, so untranslated or clipped text stands out.
