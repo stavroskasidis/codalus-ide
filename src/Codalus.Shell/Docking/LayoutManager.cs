@@ -107,6 +107,13 @@ public sealed class LayoutManager : ObservableObject
 
         var tool = GetOrCreateTool(descriptor);
 
+        // A page that belongs in the main documents group (the Plugins page) and is open in another one (a group below or
+        // beside the documents, a tool pane, a floating window) comes back to it (the maintainer's report, 2026-11-30).
+        if (s_mainDocumentPages.Contains(id) && !IsPinned(tool) && AllDockables().Contains(tool) && !ReferenceEquals(tool.Owner, MainDocumentsDock()))
+        {
+            Factory.RemoveDockable(tool, collapse: true);
+        }
+
         // Dock focuses whatever it makes active (InitActiveDockable calls SetFocusedDockable): without this, a tool window
         // that shows itself (Output, Error List, Notifications) would take the active frame from the group the user is in.
         var focused = focus ? null : _root.FocusedDockable;
@@ -255,7 +262,7 @@ public sealed class LayoutManager : ObservableObject
     /// side's or the bottom's pane, the active document group, or (beside the documents) the main window's other
     /// document group when the user has split them.
     /// </summary>
-    private IDock GroupFor(ToolWindowDockable tool) => LastGroupOf(tool) ?? tool.Descriptor.Location switch
+    private IDock GroupFor(ToolWindowDockable tool) => s_mainDocumentPages.Contains(tool.Id) ? MainDocumentsDock() : LastGroupOf(tool) ?? tool.Descriptor.Location switch
     {
         ToolWindowLocation.Document => ActiveDocumentDock(),
         ToolWindowLocation.DocumentBeside => Flatten(_root).OfType<IDocumentDock>().FirstOrDefault(d => !ReferenceEquals(d, ActiveDocumentDock())) ?? ActiveDocumentDock(),
@@ -552,6 +559,22 @@ public sealed class LayoutManager : ObservableObject
                 layout.UpdateActiveDocument();
             }
         }
+    }
+
+    /// <summary>
+    /// The pages that always open among the main window's documents, in their main group (<see cref="MainDocumentsDock"/>),
+    /// whichever group was active or held them last: a page the size of the window's middle (the Plugins page).
+    /// </summary>
+    private static readonly HashSet<string> s_mainDocumentPages = new(StringComparer.Ordinal) { BuiltIns.PluginsWindow };
+
+    /// <summary>
+    /// The main window's main document group: the one with <see cref="DocumentsId"/>, else the first (top left) of the main
+    /// window's document groups; not a group the user split off below or beside it, nor a floating window's.
+    /// </summary>
+    private IDocumentDock MainDocumentsDock()
+    {
+        var groups = Flatten(_root).OfType<IDocumentDock>().ToList();
+        return groups.FirstOrDefault(g => g.Id == DocumentsId) ?? groups.FirstOrDefault() ?? DocumentsDock();
     }
 
     private IDocumentDock DocumentsDock()
