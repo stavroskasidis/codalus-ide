@@ -25,7 +25,8 @@ public sealed partial class ShellHost
     private const string StartPageRepository = "https://github.com/codalus-dev/codalus-ide";
 
     /// <summary>The keyboard schemes the shell offers (its <c>keyboard.scheme</c> setting).</summary>
-    private static readonly (string Id, string Title, string Description)[] s_keyboardSchemes =
+    /// <summary>The keyboard schemes Choose Keyboard Scheme offers, translated by id (<c>startPage.scheme.&lt;id&gt;</c>).</summary>
+    internal static readonly (string Id, string Title, string Description)[] StartPageKeyboardSchemes =
     [
         ("default", "Default", "The classic IDE's keys: F5 debugs, F6 builds, Ctrl+Q searches"),
         ("vscode", "VS Code", "F1 is the command palette, Ctrl+, opens Settings, Ctrl+W closes"),
@@ -33,7 +34,7 @@ public sealed partial class ShellHost
         ("emacs", "Emacs", "The default with Emacs's editing keys and Ctrl+X chords"),
     ];
 
-    /// <summary>Tips: each runs what it describes.</summary>
+    /// <summary>Tips: each runs what it describes, and is translated by that command's id (<c>startPage.tip.&lt;command&gt;</c>).</summary>
     internal static readonly IReadOnlyList<(string Text, string Command)> StartPageTips =
     [
         ("Search commands, settings, files and symbols from the box in the title bar", "workbench.action.featureSearch"),
@@ -143,12 +144,12 @@ public sealed partial class ShellHost
     private async Task ChooseKeyboardSchemeAsync()
     {
         var current = Workbench.Settings.GetString(BuiltIns.KeyboardSchemeSetting, "default");
-        var items = s_keyboardSchemes.Select(s => new QuickPickItem(Localizer.Get($"startPage.scheme.{s.Id}", s.Title))
+        var items = StartPageKeyboardSchemes.Select(s => new QuickPickItem(Localizer.Get($"startPage.scheme.{s.Id}", s.Title))
         {
             Detail = (s.Id == current ? Localizer.Get("startPage.current", "current") + " · " : string.Empty) + Localizer.Get($"startPage.scheme.{s.Id}.description", s.Description),
             Tag = s.Id,
         }).ToList();
-        if (await Palette.ShowAsync(items, Localizer.Get("startPage.chooseAKeyboardScheme", "Choose a keyboard scheme"), Math.Max(0, Array.FindIndex(s_keyboardSchemes, s => s.Id == current))).ConfigureAwait(true) is { Tag: string id })
+        if (await Palette.ShowAsync(items, Localizer.Get("startPage.chooseAKeyboardScheme", "Choose a keyboard scheme"), Math.Max(0, Array.FindIndex(StartPageKeyboardSchemes, s => s.Id == current))).ConfigureAwait(true) is { Tag: string id })
         {
             await Workbench.Settings.SetAsync(BuiltIns.KeyboardSchemeSetting, id, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
         }
@@ -189,7 +190,6 @@ public sealed partial class ShellHost
 
     private List<StartNode> StartPageRoots()
     {
-        string T(string key, string english) => Localizer.Get("startPage." + key, english);
         static TreeItemCommandDto Command(string id, params string[] args) => new(id, [.. args.Select(a => JsonSerializer.SerializeToElement(a, Docking.ShellJsonContext.Default.String))]);
         StartNode Action(string group, string label, string icon, string command, params string[] args) =>
             new($"{group}/{command}/{string.Join('|', args)}", label, icon, Command: Command(command, args));
@@ -200,49 +200,49 @@ public sealed partial class ShellHost
         var showOnStartup = Workbench.Settings.GetBoolean(StartPageShowOnStartupSetting, true);
         return
         [
-            new("start", T("start", "Start"))
+            new("start", Localizer.Get("startPage.start", "Start"))
             {
                 Children =
                 [
-                    Action("start", T("openSolutionOrProject", "Open Solution or Project…"), "folder", "workbench.openSolution"),
-                    Action("start", T("showAllCommands", "Show All Commands"), "search", "workbench.showCommandPalette"),
-                    Action("start", T("openSettings", "Open Settings"), "gear", "workbench.openSettings"),
-                    Action("start", T("keyboardShortcuts", "Keyboard Shortcuts"), "keyboard", "workbench.openKeyboardShortcuts"),
-                    Action("start", T("selectColorTheme", "Select Color Theme"), "color-mode", "workbench.selectTheme"),
+                    Action("start", Localizer.Get("startPage.openSolutionOrProject", "Open Solution or Project…"), "folder", "workbench.openSolution"),
+                    Action("start", Localizer.Get("startPage.showAllCommands", "Show All Commands"), "search", "workbench.showCommandPalette"),
+                    Action("start", Localizer.Get("startPage.openSettings", "Open Settings"), "gear", "workbench.openSettings"),
+                    Action("start", Localizer.Get("startPage.keyboardShortcuts", "Keyboard Shortcuts"), "keyboard", "workbench.openKeyboardShortcuts"),
+                    Action("start", Localizer.Get("startPage.selectColorTheme", "Select Color Theme"), "color-mode", "workbench.selectTheme"),
                 ],
             },
-            new("recent", T("recent", "Recent"))
+            new("recent", Localizer.Get("startPage.recent", "Recent"))
             {
                 Children = recent.Count > 0
                     ? recent
-                    : [new StartNode("recent/none", T("noRecentSolutionsYet", "No recent solutions yet"), "history", Tooltip: T("solutionsYouOpenWillBe", "Solutions you open will be listed here."))],
+                    : [new StartNode("recent/none", Localizer.Get("startPage.noRecentSolutionsYet", "No recent solutions yet"), "history", Tooltip: Localizer.Get("startPage.solutionsYouOpenWillBe", "Solutions you open will be listed here."))],
             },
-            new("tip", T("tip", "Tip"))
+            new("tip", Localizer.Get("startPage.tip", "Tip"))
             {
                 Children =
                 [
-                    new StartNode($"tip/{tipIndex}", Localizer.Get($"startPage.tip.{tipIndex}", tip.Text), "lightbulb", Tooltip: Localizer.Get($"startPage.tip.{tipIndex}", tip.Text), Command: Command(tip.Command)),
-                    Action("tip", T("nextTip", "Next Tip"), "arrow-right", "welcome.nextTip"),
+                    new StartNode($"tip/{tipIndex}", Localizer.Get($"startPage.tip.{tip.Command}", tip.Text), "lightbulb", Tooltip: Localizer.Get($"startPage.tip.{tip.Command}", tip.Text), Command: Command(tip.Command)),
+                    Action("tip", Localizer.Get("startPage.nextTip", "Next Tip"), "arrow-right", "welcome.nextTip"),
                 ],
             },
-            new("plugins", T("plugins", "Plugins"))
+            new("plugins", Localizer.Get("startPage.plugins", "Plugins"))
             {
                 Children =
                 [
-                    Action("plugins", T("installedPlugins", "Installed Plugins"), "extensions", "workbench.view.plugins"),
-                    Action("plugins", T("openUserPluginsFolder", "Open User Plugins Folder"), "folder", "workbench.openPluginsFolder"),
+                    Action("plugins", Localizer.Get("startPage.installedPlugins", "Installed Plugins"), "extensions", "workbench.view.plugins"),
+                    Action("plugins", Localizer.Get("startPage.openUserPluginsFolder", "Open User Plugins Folder"), "folder", "workbench.openPluginsFolder"),
                 ],
             },
-            new("learn", T("learn", "Learn"))
+            new("learn", Localizer.Get("startPage.learn", "Learn"))
             {
                 Children =
                 [
-                    Action("learn", T("documentation", "Documentation"), "book", "workbench.openExternal", StartPageRepository + "#readme"),
-                    Action("learn", T("writingPlugins", "Writing Plugins"), "book", "workbench.openExternal", StartPageRepository + "/blob/master/docs/plugins.md"),
+                    Action("learn", Localizer.Get("startPage.documentation", "Documentation"), "book", "workbench.openExternal", StartPageRepository + "#readme"),
+                    Action("learn", Localizer.Get("startPage.writingPlugins", "Writing Plugins"), "book", "workbench.openExternal", StartPageRepository + "/blob/master/docs/plugins.md"),
                 ],
             },
-            new("showOnStartup", T("showStartPageOnStartup", "Show Start Page on Startup"), showOnStartup ? "check" : "circle", showOnStartup ? T("on", "On") : T("off", "Off"),
-                T("toggleWhetherThisPageOpens", "Toggle whether this page opens when Codalus IDE starts."), Command("welcome.toggleShowOnStartup")),
+            new("showOnStartup", Localizer.Get("startPage.showStartPageOnStartup", "Show Start Page on Startup"), showOnStartup ? "check" : "circle", showOnStartup ? Localizer.Get("startPage.on", "On") : Localizer.Get("startPage.off", "Off"),
+                Localizer.Get("startPage.toggleWhetherThisPageOpens", "Toggle whether this page opens when Codalus IDE starts."), Command("welcome.toggleShowOnStartup")),
         ];
     }
 }
