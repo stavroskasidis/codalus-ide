@@ -127,7 +127,8 @@ internal sealed partial class UiStallMonitor : IDisposable
     internal long FirstSent => Interlocked.Read(ref _firstSent);
 
     /// <summary>
-    /// When the probe now waiting for the UI thread was posted (a <see cref="Stopwatch"/> timestamp; 0 while none waits):
+    /// When the probe now waiting for the UI thread was posted (a <see cref="Stopwatch"/> timestamp; 0 while none waits, from
+    /// the moment the UI thread runs the probe):
     /// a test that holds the UI thread holds it until a probe has waited as long as it means to measure, whenever the
     /// monitor's thread got to post it (Windows CI, run 43178619011: 154 ms measured of a 300 ms block).
     /// </summary>
@@ -200,14 +201,19 @@ internal sealed partial class UiStallMonitor : IDisposable
             var gcMark = GcReport.Mark();
             var pausedAtSend = PauseDuration();
             long ran = 0;
+            // The probe reads as waiting from before it's posted until the UI thread runs it, not until this thread wakes
+            // to record it: a test that waited for a probe to wait took one already answered, before its reset, and the
+            // probe after it counted none of the pause it stood in ("304 ms (and 0 ms of GC pauses)", macOS CI, PR 617's
+            // run 46388433078).
+            Interlocked.Exchange(ref _waitingPausedTicks, pausedAtSend.Ticks); // before the probe reads as waiting
+            Interlocked.Exchange(ref _waitingSince, sent);
             Dispatcher.UIThread.Post(() =>
             {
                 ran = Stopwatch.GetTimestamp();
+                Interlocked.CompareExchange(ref _waitingSince, 0, sent);
                 answered.Set();
             }, DispatcherPriority.Input);
             Interlocked.CompareExchange(ref _firstSent, sent, 0);
-            Interlocked.Exchange(ref _waitingPausedTicks, pausedAtSend.Ticks); // before the probe reads as waiting
-            Interlocked.Exchange(ref _waitingSince, sent);
 
             jobs.Clear();
             steps.Clear();
