@@ -2,7 +2,7 @@
 
 Plugins extend Codalus IDE with commands, menus, key bindings, settings, tool windows, notifications, output channels and status bar items. This guide walks through the sample in [`samples/plugins/HelloWorld`](../samples/plugins/HelloWorld). The design and its reasons are in [ADR 0003](adr/0003-plugin-api.md), and the wire protocol is in [plugin-protocol.md](plugin-protocol.md).
 
-**API version 1.2.0** ([ADR 0058](adr/0058-plugin-api-1-0.md)). The API is frozen: minor releases (1.x) only add, and a member goes away only in a major release, after it has been marked obsolete (warning `CODALUS0001`) for at least two minor releases. Ask for `^1.0.0`, or `^1.1.0` or `^1.2.0` when you use what that version added. See the [changelog](#changelog).
+**API version 1.3.0** ([ADR 0058](adr/0058-plugin-api-1-0.md)). The API is frozen: minor releases (1.x) only add, and a member goes away only in a major release, after it has been marked obsolete (warning `CODALUS0001`) for at least two minor releases. Ask for `^1.0.0`, or `^1.1.0`, `^1.2.0` or `^1.3.0` when you use what that version added. See the [changelog](#changelog).
 
 ## How plugins run
 
@@ -20,7 +20,7 @@ dotnet new install Codalus.Templates
 dotnet new codalus-plugin -n Contoso.Greeter --publisher contoso
 ```
 
-It makes `Contoso.Greeter.slnx` with the plugin (`src/Contoso.Greeter`: the manifest, a command, a setting and a status bar item) and its unit tests (`tests/Contoso.Greeter.Tests`, on [`Codalus.Plugins.Testing`](#testing-plugins); `--skipTests` leaves them out). The plugin's id is `<publisher>.<name>` in lower case. `Codalus.Templates`, `Codalus.Plugins.Abstractions` and `Codalus.Plugins.Testing` are on nuget.org, pushed by each stable release whose version of them is new (from 0.10.0). To build against an API that isn't released yet, install the template from a clone (`dotnet new install src/Codalus.Templates/content/CodalusPlugin`), pack the two API packages into a local feed (`dotnet pack src/Codalus.Plugins.Abstractions -o feed`, and `Codalus.Plugins.Testing`) and pass their version as `--codalusVersion`.
+It makes `Contoso.Greeter.slnx` with the plugin (`src/Contoso.Greeter`: the manifest, a command, a setting and a status bar item) and its unit tests (`tests/Contoso.Greeter.Tests`, on [`Codalus.Plugins.Testing`](#testing-plugins); `--skipTests` leaves them out); its `global.json` sets `dotnet test`'s runner to Microsoft.Testing.Platform, which the tests are built on, so `dotnet test` runs them on the .NET 10 SDK or newer. The plugin's id is `<publisher>.<name>` in lower case. `Codalus.Templates`, `Codalus.Plugins.Abstractions` and `Codalus.Plugins.Testing` are on nuget.org, pushed by each stable release whose version of them is new (from 0.10.0). To build against an API that isn't released yet, install the template from a clone (`dotnet new install src/Codalus.Templates/content/CodalusPlugin`), pack the two API packages into a local feed (`dotnet pack src/Codalus.Plugins.Abstractions -o feed`, and `Codalus.Plugins.Testing`) and pass their version as `--codalusVersion`.
 
 By hand, a plugin project is:
 
@@ -93,7 +93,7 @@ A manifest string that is a whole `%key%` (VS Code's convention) is replaced whe
 ### Contribution points
 
 - **commands:** `id`, `title`, `category` (shown as "Category: Title"), `enablement` (a when-clause; disabled commands are hidden from the palette and greyed in menus).
-- **menus:** locations `commandPalette` (only to restrict visibility with `when`; every command is in the palette by default), `menuBar/file|edit|view|git|project|build|debug|test|analyze|tools|window|help` and, since M34a, their submenus (`menuBar/edit/goTo`, `menuBar/edit/find`, `menuBar/edit/advanced`, `menuBar/edit/intelliSense`, `menuBar/edit/refactor`, `menuBar/file/new`, `menuBar/git/branches`, `menuBar/debug/windows` and the rest named in `BuiltIns.Menus.cs`), `toolWindow/title` (buttons above a tool window), `solutionExplorer/context` (the Solution Explorer's context menu; use the `explorerItemKind` context key; submenus `solutionExplorer/context/add`, `/git` and `/entityFramework` since M34a) `documentTab/context` (a document tab's context menu, since M34e), `gitChanges/context` (the Git Changes window's menu for a file, a folder or the repository node; its commands get the node's path, its section, `changes`, `staged` or `conflicts`, and the paths of the files the window shows under it; context keys `gitChangeKind`, `gitChangeSection`, `gitChangeAllUntracked`, `gitChangeExists`; since 0.6; `gitChangeRepository`, the node's repository folder, since 0.9), `gitChanges/branch` (a branch's menu in the Git Changes window's branch drop-down; its commands get the branch's full ref, `refs/heads/main` or `refs/remotes/origin/main`; context keys `gitBranchKind`, `gitBranchIsCurrent`, `gitBranchHasUpstream`, `gitBranchInOtherWorktree`, `gitBranchHasLocal`, `gitBranchUpdateBlocked`, `gitHasRemote`, `gitHeadDetached`, `gitHeadUnborn`; since 0.6; `gitBranchIsCommon` and `gitBranchRepository` since 0.9, when Git Changes shows all of a solution's repositories) and `editor/context` (submenus `editor/context/git`, `/snippets`, `/outlining` and `/breakpoint` since M34a) (the code editor's context menu; its commands get the document URI and the zero-based caret line and column as arguments; since 0.2.1). Entries take `command`, `group`, `order` and `when`. Groups are separated in menus.
+- **menus:** locations `commandPalette` (only to restrict visibility with `when`; every command is in the palette by default), `menuBar/file|edit|view|git|project|build|debug|test|analyze|tools|window|help` and, since M34a, their submenus (`menuBar/edit/goTo`, `menuBar/edit/find`, `menuBar/edit/advanced`, `menuBar/edit/intelliSense`, `menuBar/edit/refactor`, `menuBar/file/new`, `menuBar/git/branches`, `menuBar/debug/windows` and the rest named in `BuiltIns.Menus.cs`), `toolWindow/title` (buttons above a tool window), `solutionExplorer/context` (the Solution Explorer's context menu; use the `explorerItemKind` context key; submenus `solutionExplorer/context/add`, `/git` and `/entityFramework` since M34a) `documentTab/context` (a document tab's context menu, since M34e), `gitChanges/context` (the Git Changes window's menu for a file, a folder or the repository node; its commands get the node's path, its section, `changes`, `staged` or `conflicts`, and the paths of the files the window shows under it; context keys `gitChangeKind`, `gitChangeSection`, `gitChangeAllUntracked`, `gitChangeExists`; since 0.6; `gitChangeRepository`, the node's repository folder, since 0.9), `gitChanges/branch` (a branch's menu in the Git Changes window's branch drop-down; its commands get the branch's full ref, `refs/heads/main` or `refs/remotes/origin/main`; context keys `gitBranchKind`, `gitBranchIsCurrent`, `gitBranchHasUpstream`, `gitBranchInOtherWorktree`, `gitBranchHasLocal`, `gitBranchUpdateBlocked`, `gitHasRemote`, `gitHeadDetached`, `gitHeadUnborn`; since 0.6; `gitBranchIsCommon` and `gitBranchRepository` since 0.9, when Git Changes shows all of a solution's repositories), `sourceControl/resource` (since 1.3.0: a file's menu in the Source Control Providers window, for a plugin's [source control provider](#source-control); its commands get the file's path, its group's id and the provider's id; context keys `scmProvider`, `scmResourceGroup` and `scmResourceStatus`, the file's status as the provider gives it) and `editor/context` (submenus `editor/context/git`, `/snippets`, `/outlining` and `/breakpoint` since M34a) (the code editor's context menu; its commands get the document URI and the zero-based caret line and column as arguments; since 0.2.1). Entries take `command`, `group`, `order` and `when`. Groups are separated in menus.
 - **keybindings:** `key` plus optional `mac`, `linux` and `win` overrides, `command`, `when` and `args`. Chords are space-separated (`ctrl+k ctrl+h`). `primary` means ⌘ on macOS and Ctrl elsewhere. Users override bindings in the Keyboard Shortcuts editor; user bindings win over plugin bindings, which win over defaults.
 - **toolWindows:** `id`, `title`, `location` (`left`, `right`, `bottom`), `kind` (`tree`, `markdown`, or since 1.0 `view`, a [declarative view](#declarative-views-and-custom-editors)) and `icon`.
 - **settings:** `title` (the Settings UI category) and `properties`, each with `type` (`string`, `boolean`, `integer`, `number`, `string[]`), `default`, `description`, `enum` and `enumDescriptions`, `minimum`/`maximum`, `scope` (`user`, or `workspace` to allow per-workspace overrides) and `order`. Invalid values in settings.json fall back to the default and are reported in the Settings UI.
@@ -167,7 +167,7 @@ context.Subscriptions.Add(context.Window.OnViewEvent("todoboard.summary", async 
 - Elements: `Stack`, `Row`, `Heading`, `Label` (plain, `muted`, `code`), `Button`, `TextBox`, `CheckBox`, `Dropdown`, `Table`, `Toolbar` and `Separator`.
 - Events: `click`; `change` with the value (a text box when the user presses Enter or leaves it); `select` and `activate` (double-click or Enter) with a table's row.
 - Call `SetView` again to update the view. Elements keep the user's input across updates by their `Id`.
-- A table's selected row (since 1.1): set its `Value` to the row's index (`ViewNode.Table(…) with { Value = "2" }`), so a view set again keeps showing it.
+- A table's selected row (since Codalus IDE 1.1): set its `Value` to the row's index (`ViewNode.Table(…) with { Value = "2" }`), so a view set again keeps showing it.
 
 A **custom editor** opens files in such a view. Declare it (`contributes.customEditors`), then `Window.RegisterCustomEditor(viewType, provider)`. The provider's `OpenAsync` gets a `CustomEditorDocument` (a view id, the path and the text) and fills the view; `SetCustomEditorText(viewId, text)` gives the file's new text, which marks the document modified, and the user saves it with Ctrl+S. `samples/plugins/TodoBoard` is a board for `*.todos.json` files and a summary tool window.
 
@@ -194,7 +194,7 @@ Icons are names from the shell's set, so they follow the theme, including high c
 | `build.buildSolution`, `build.rebuildSolution`, `build.cleanSolution`, `build.cancel`, `run.stop`, `run.selectStartupProject` | none |
 | `build.buildProject`, `build.rebuildProject`, `build.cleanProject`, `run.startWithoutDebugging`, `run.setStartupProject`, `run.selectLaunchProfile` | optional project path (default: the selected or active document's project; for run commands, the startup project) |
 | `debug.start`, `debug.continue`, `debug.stop`, `debug.restart`, `debug.stepOver`, `debug.stepInto`, `debug.stepOut`, `debug.pause`, `debug.toggleBreakpoint`, `debug.toggleBreakpointEnabled`, `debug.editBreakpoint`, `debug.deleteAllBreakpoints`, `debug.exceptionSettings` | none (`debug.start` takes an optional project path) |
-| `debug.startNewInstance`, `debug.stepIntoNewInstance`, `run.startProjectWithoutDebugging` | optional project path (default: the selected or active document's project). Start New Instance and Step Into New Instance add the project to the running debug session (the second stops at its entry point), or start one; Start Without Debugging runs that project, not the startup project. Since 1.1.0. |
+| `debug.startNewInstance`, `debug.stepIntoNewInstance`, `run.startProjectWithoutDebugging` | optional project path (default: the selected or active document's project). Start New Instance and Step Into New Instance add the project to the running debug session (the second stops at its entry point), or start one; Start Without Debugging runs that project, not the startup project. Since Codalus IDE 1.1. |
 | `debug.attach` | optional process id |
 | `debug.addWatch` | optional expression (default: the selection or the expression at the caret) |
 | `git.commit`, `git.refresh`, `git.switchBranch`, `git.createBranch`, `git.merge`, `git.abortMerge`, `git.fetch`, `git.pull`, `git.push`, `git.showDiff`, `git.stageFile`, `git.toggleBlame` | none (file commands act on the active editor) |
@@ -300,7 +300,17 @@ A plugin can sign users in to a service for itself and for other plugins (`contr
 
 ### Source control
 
-`SourceControl.RegisterProvider(id, label, root, provider)` adds a source control system for a folder (Mercurial, Perforce, Subversion); Git is built in. `Update(id, state)` shows its `SourceControlState`: groups of files (`Changes`, `Staged`…) with statuses, a commit box's placeholder and button label, and a short status. The Source Control Providers window (View → Other Windows) shows each provider; the commit button calls `AcceptAsync(message)`, and opening a file compares it with `GetOriginalAsync(path)`.
+`SourceControl.RegisterProvider(id, label, root, provider)` adds a source control system for a folder (Mercurial, Perforce, Subversion); Git is built in. `Update(id, state)` shows its `SourceControlState`: groups of files (`Changes`, `Staged`…) with statuses, a commit box's placeholder and button label, and a short status. The Source Control Providers window (View → Other Windows) shows each provider; the commit button calls `AcceptAsync(message)`, and opening a file compares it with `GetOriginalAsync(path)`. Since 1.3.0 a file's right-click menu there is the menu location `sourceControl/resource`:
+
+```json
+"menus": {
+  "sourceControl/resource": [
+    { "command": "contoso.scm.undo", "group": "changes", "when": "scmProvider == contoso-scm && scmResourceGroup == pending" }
+  ]
+}
+```
+
+The command gets the file's path, its group's id and the provider's id (`invocation.Arg<string>(0)`, `(1)`, `(2)`).
 
 ## Proposed APIs
 
@@ -392,6 +402,10 @@ Plugins are NuGet packages of type `CodalusPlugin` ([ADR 0060](adr/0060-plugin-d
 - An update is a new version: installed copies update at their next start.
 
 ## Changelog
+
+### 1.3.0 (Codalus IDE 1.2)
+
+Added: the menu location `sourceControl/resource`, a file's menu in the Source Control Providers window. A [source control provider](#source-control)'s plugin puts its per-file commands there (undo, exclude, history): they get the file's path, its group's id and the provider's id, and their when-clauses read `scmProvider`, `scmResourceGroup` and `scmResourceStatus`. Plugins that contribute to it ask for `^1.3.0`, so an older Codalus IDE says it needs a newer one instead of loading the plugin without the menu; plugins built for 1.0 to 1.2 keep working. `PublicAPI.txt` changes only in the version.
 
 ### The editor's Git menu (Codalus IDE 1.1, no API version change)
 

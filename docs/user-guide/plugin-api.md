@@ -1,6 +1,6 @@
 # Plugin API reference
 
-The plugin API, version 1.2.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
+The plugin API, version 1.3.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
 
 ## Codalus.Plugins
 
@@ -678,7 +678,7 @@ Source control providers (API 1.0, M22a).
 
 `interface Codalus.Plugins.ISourceControlProvider`
 
-A source control system a plugin provides (API 1.0, M22a): Mercurial, Perforce, Subversion. The Source Control Providers window shows its state (`ISourceControl.Update`); its commit box calls `ISourceControlProvider.AcceptAsync`, and opening a file compares it with `ISourceControlProvider.GetOriginalAsync`. Git is built in.
+A source control system a plugin provides (API 1.0, M22a): Mercurial, Perforce, Subversion. The Source Control Providers window shows its state (`ISourceControl.Update`); its commit box calls `ISourceControlProvider.AcceptAsync`, and opening a file compares it with `ISourceControlProvider.GetOriginalAsync`. Git is built in. Since API 1.3.0 a file's menu there is the manifest's menu location `sourceControl/resource`: its commands get the file's path, its group's id and the provider's id, and its when-clauses read `scmProvider`, `scmResourceGroup` and `scmResourceStatus`.
 
 | Member | Description |
 |---|---|
@@ -970,7 +970,7 @@ Constants of this version of the plugin API.
 | Member | Description |
 |---|---|
 | `const string DeprecationDiagnostic = "CODALUS0001"` | The diagnostic id of deprecated API members (`[Obsolete(..., DiagnosticId = "CODALUS0001")]`). |
-| `const string Version = "1.2.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
+| `const string Version = "1.3.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
 
 ### `PluginInfo`
 

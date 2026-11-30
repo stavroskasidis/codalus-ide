@@ -9,6 +9,7 @@ namespace HelloWorld;
 public sealed class HelloPlugin : ICodalusPlugin
 {
     private int _greetings;
+    private FolderScm? _scm;
 
     public Task ActivateAsync(IPluginContext context, CancellationToken cancellationToken)
     {
@@ -86,8 +87,18 @@ public sealed class HelloPlugin : ICodalusPlugin
         {
             var scm = new FolderScm(invocation.Arg<string>(0)!, context.SourceControl);
             context.Subscriptions.Add(context.SourceControl.RegisterProvider("hello-scm", "Hello Source Control", scm.Root, scm));
+            _scm = scm;
             scm.Publish();
             return Task.FromResult<object?>(null);
+        }));
+
+        // A file's menu in the Source Control Providers window (API 1.3.0, sourceControl/resource): the file's path, its
+        // group's id and the provider's id. Forget leaves the file out of the list until the next commit.
+        context.Subscriptions.Add(context.Commands.Register("hello.forgetScmFile", (invocation, _) =>
+        {
+            var path = invocation.Arg<string>(0)!;
+            _scm?.Forget(path);
+            return Task.FromResult<object?>($"{invocation.Arg<string>(2)}/{invocation.Arg<string>(1)}: {Path.GetFileName(path)}");
         }));
 
         // Prompts (API 1.1): a quick pick, then input boxes for a folder and a file, each with a Browse button that opens
@@ -275,12 +286,13 @@ internal sealed class MemoryAccounts : IAuthenticationProvider
 internal sealed class FolderScm(string root, ISourceControl sourceControl) : ISourceControlProvider
 {
     private readonly List<string> _commits = [];
+    private readonly HashSet<string> _forgotten = new(StringComparer.Ordinal);
 
     public string Root { get; } = root;
 
     public void Publish() => sourceControl.Update("hello-scm", new SourceControlState(
     [
-        new SourceControlGroup("changes", "Changes", [.. Directory.EnumerateFiles(Root).Order(StringComparer.Ordinal).Select(f => new SourceControlResource(f, "M"))]),
+        new SourceControlGroup("changes", "Changes", [.. Directory.EnumerateFiles(Root).Where(f => !_forgotten.Contains(f)).Order(StringComparer.Ordinal).Select(f => new SourceControlResource(f, "M"))]),
     ])
     {
         InputPlaceholder = "Message",
@@ -288,9 +300,17 @@ internal sealed class FolderScm(string root, ISourceControl sourceControl) : ISo
         Status = _commits.Count == 0 ? "no commits" : $"{_commits.Count} commit(s), last: {_commits[^1]}",
     });
 
+    /// <summary>Leaves a file out of the list until the next commit (the sample's sourceControl/resource command).</summary>
+    public void Forget(string path)
+    {
+        _forgotten.Add(path);
+        Publish();
+    }
+
     public Task AcceptAsync(string message, CancellationToken cancellationToken)
     {
         _commits.Add(message);
+        _forgotten.Clear();
         Publish();
         return Task.CompletedTask;
     }

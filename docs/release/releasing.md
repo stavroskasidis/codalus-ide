@@ -13,6 +13,11 @@ and it is never force-pushed.
 
 - The milestone's checkpoint is validated (`docs/checkpoints/`), and `CHANGELOG.md` has the release's section,
   `## X.Y.Z`: the release notes come from it.
+- The user guide agrees with that section: for each of its entries, no page still says the old behavior. Check the
+  summaries (`docs/user-guide/whats-new.md`'s Known limits, `docs/user-guide/README.md`, `getting-started.md`, the
+  repository's `README.md`, the website's Home, Features and Download pages) and every page's *Limits*, *Known
+  limitations*, *Not available yet* and *Not supported* lists, and drop promises pinned to a version line that
+  passes (CLAUDE.md, "Keep the docs true").
 - `develop`'s head is green: its own run passed (the nightly, or a dispatch). A push to `develop` starts no run.
 - `VERSION` on `develop` is `X.Y.Z`, the version to release.
 

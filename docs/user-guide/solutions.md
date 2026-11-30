@@ -1,6 +1,6 @@
 # Solutions and projects
 
-Codalus IDE opens `.sln` and `.slnx` solutions and SDK-style projects (`.csproj`, and the structure of `.fsproj` and `.vbproj`). Legacy, non-SDK-style project files are shown but not loaded.
+Codalus IDE opens `.sln` and `.slnx` solutions and C#, F# and Visual Basic projects (`.csproj`, `.fsproj`, `.vbproj`), SDK-style and non-SDK-style ([.NET Framework](net-framework.md)).
 
 ## Solution Explorer
 
