@@ -103,7 +103,9 @@ internal sealed partial class SolutionSession
             {
                 foreach (var file in files)
                 {
-                    items.IncludeInProject(System.IO.Path.Combine(target, System.IO.Path.GetFileName(file)));
+                    var destination = System.IO.Path.Combine(target, System.IO.Path.GetFileName(file));
+                    items.IncludeInProject(destination);
+                    items.Arrived(destination);
                 }
             }
         }).ConfigureAwait(false);
@@ -128,6 +130,32 @@ internal sealed partial class SolutionSession
 
         return new ItemEditResult(changed, changed ? [project] : []);
     }
+
+    /// <summary>
+    /// An item edit of the project that owns <paramref name="path"/> after a file operation, in a trusted solution (a
+    /// folder workspace lists its folders from disk). Returns the project files that changed. A project file MSBuild
+    /// can't read is left alone: the file operation itself is done.
+    /// </summary>
+    private async Task<string[]> EditOwningProjectAsync(string path, Action<ProjectItems> edit, Func<string, bool>? worthOpening = null)
+    {
+        if (IsFolder || !Trusted || OwningProject(path) is not { } project || !File.Exists(project) || (worthOpening is not null && !worthOpening(project)))
+        {
+            return [];
+        }
+
+        try
+        {
+            return (await EditItemsAsync(project, edit).ConfigureAwait(false)).UpdatedFiles;
+        }
+        catch (Microsoft.Build.Exceptions.InvalidProjectFileException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Whether the project file names a <c>Folder</c> item (a created file may take one away), without evaluating it.</summary>
+    private static bool HasFolderItems(string project) =>
+        File.ReadAllText(project).Contains("<Folder ", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The loaded project whose folder holds <paramref name="path"/> (the innermost), or null.</summary>
     private string? OwningProject(string path) =>
