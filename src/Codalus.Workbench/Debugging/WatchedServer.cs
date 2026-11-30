@@ -97,7 +97,8 @@ public static class WatchedServer
                 if (app.Observed is { } observed)
                 {
                     var now = FormattableString.Invariant(
-                        $"candidate {(pid is { } p ? p.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none")} (the agent's {app.HotReload.AppProcessId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}); \"Now listening on\" {count}, waiting for more than {listening}; previous {previousPid?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"} {(previousAlive ? "alive" : "gone")}; {(app.Address is { } probed ? $"{probed.Authority} {(accepts ? "accepts" : pid is null || previousAlive ? "not probed" : "refuses")}" : "no address to probe")}");
+                        $"candidate {(pid is { } p ? p.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none")} (the agent's {app.HotReload.AppProcessId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}); \"Now listening on\" {count}, waiting for more than {listening}; previous {previousPid?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"} {(previousAlive ? "alive" : "gone")}; {(app.Address is { } probed ? $"{probed.Authority} {(accepts ? "accepts" : pid is null || previousAlive ? "not probed" : "refuses")}" : "no address to probe")}")
+                        + (pid is null ? "; under dotnet watch: " + Tree(app) : string.Empty);
                     if (now != seen)
                     {
                         seen = now;
@@ -114,6 +115,30 @@ public static class WatchedServer
         {
             app.HotReload.AppEnded -= OnEnded;
         }
+    }
+
+    /// <summary>
+    /// The processes under <c>dotnet watch</c>, by id and name, for a wait that finds no candidate: Windows CI's smoke (run
+    /// 46524659498) waited 300 s for the server a rude edit restarted, with "Now listening on" logged again, the agent's
+    /// id still the old server's and that server still alive, and nothing said what <c>dotnet watch</c> ran then.
+    /// </summary>
+    private static string Tree(WatchedApp app)
+    {
+        var found = new List<string>();
+        var level = new List<int> { app.WatchProcessId };
+        for (var depth = 0; depth < 4 && level.Count > 0; depth++)
+        {
+            var next = new List<int>();
+            foreach (var child in level.SelectMany(app.Children))
+            {
+                found.Add(FormattableString.Invariant($"{child} {app.NameOf(child) ?? "(gone)"}"));
+                next.Add(child);
+            }
+
+            level = next;
+        }
+
+        return found.Count == 0 ? "nothing" : string.Join(", ", found);
     }
 
     /// <summary>The new app's id: the agent's (SDK 11 on), else the first process named as the app under <c>dotnet watch</c>.</summary>
