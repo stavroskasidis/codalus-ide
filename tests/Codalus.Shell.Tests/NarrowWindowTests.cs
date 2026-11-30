@@ -94,8 +94,8 @@ public class NarrowWindowTests
                 }
 
                 // The solution's name trims with an ellipsis rather than pushing the rest out.
-                var chip = window.TitleBar.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("solutionName"));
-                var nameText = (TextBlock)chip.Child!;
+                var chip = window.TitleBar.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("solutionName"));
+                var nameText = chip.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "SolutionNameText");
                 Assert.True(chip.IsEffectivelyVisible, at);
                 Assert.Equal(TextTrimming.CharacterEllipsis, nameText.TextTrimming);
                 fullName ??= chip.Bounds.Width;
@@ -370,7 +370,7 @@ public class NarrowWindowTests
         }
 
         yield return ("the search box", Rect(window.SearchBox, window));
-        foreach (var chip in window.TitleBar.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("solutionName") && b.IsEffectivelyVisible))
+        foreach (var chip in window.TitleBar.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("solutionName") && b.IsEffectivelyVisible))
         {
             yield return ("the solution's name", Rect(chip, window));
         }

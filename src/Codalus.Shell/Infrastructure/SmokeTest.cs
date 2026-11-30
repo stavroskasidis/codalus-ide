@@ -527,7 +527,9 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await shell.Workbench.Settings.SetAsync(ThemeService.SettingKey, before, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
         }, "language.ready").ConfigureAwait(true);
 
-        await StepAsync("shell.narrowWindow", "0.6.0", "A narrow window: the title row keeps the caption buttons clear and wraps the menu, the toolbar folds its groups into \"…\" drop-downs", NarrowWindowStepAsync).ConfigureAwait(true);
+        await StepAsync("shell.solutionSwitcher", "Solution switcher", "The solution's name in the title bar lists the recent solutions without the open one; picking one asks This Window, New Window or Cancel, and Cancel leaves the open solution", SolutionSwitcherStepAsync, "projects.open").ConfigureAwait(true);
+
+        await StepAsync("shell.narrowWindow", "0.6.0","A narrow window: the title row keeps the caption buttons clear and wraps the menu, the toolbar folds its groups into \"…\" drop-downs", NarrowWindowStepAsync).ConfigureAwait(true);
 
         await StepAsync("shell.themeFamilies", "M45", "Harbor, Graphite, Daylight and Ember, each Light, Dark and High contrast, over the open solution; Harbor follows the system; the family picker in Options", ThemeFamiliesStepAsync, "language.ready").ConfigureAwait(true);
         await StepAsync("shell.roundedCorners", "D46", "Classic's rounded cards, tabs and toolbar, and menus whose 6 px corners keep the theme's color on X11 without a compositor", RoundedCornersStepAsync).ConfigureAwait(true);

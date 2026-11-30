@@ -134,10 +134,14 @@ public sealed partial class ShellHost
     /// and one that doesn't answer within <see cref="PathProbe.Timeout"/> (a share that is offline) counts as missing, so
     /// the click says so instead of waiting for the network's timeout, or for good on a dead mount.
     /// </summary>
-    internal async Task OpenRecentEntryAsync(string path)
+    internal async Task OpenRecentEntryAsync(string path, bool newWindow = false)
     {
         var kind = await RecentProbe.KindAsync(path).ConfigureAwait(true);
-        if (kind == PathState.Folder)
+        if (newWindow && kind is PathState.Folder or PathState.File)
+        {
+            OpenRecentInNewWindow(path);
+        }
+        else if (kind == PathState.Folder)
         {
             await OpenFolderAsync(path).ConfigureAwait(true);
         }
@@ -152,5 +156,18 @@ public sealed partial class ShellHost
     }
 
     /// <summary>Starts another <c>codalus</c> on a recent entry (Open in New Window).</summary>
-    internal void OpenRecentInNewWindow(string path) => StartNewWindow(path);
+    internal void OpenRecentInNewWindow(string path)
+    {
+        if (NewWindowStarter is { } start)
+        {
+            start(path);
+        }
+        else
+        {
+            StartNewWindow(path);
+        }
+    }
+
+    /// <summary>For tests: starts a new window on a path in place of another <c>codalus</c> process.</summary>
+    internal Action<string>? NewWindowStarter { get; set; }
 }

@@ -52,10 +52,15 @@
             <TextBlock Grid.Column="1" Classes="searchText" Text="{l:T main.searchCtrlQ}" Margin="6,0,0,0" VerticalAlignment="Center" />
           </Grid>
         </Button>
-        <Border controls:TitleBarPanel.Role="Name" Classes="solutionName" IsVisible="{Binding Toolbar.HasSolution}" VerticalAlignment="Center"
-                ToolTip.Tip="{Binding Toolbar.SolutionName}">
-          <TextBlock Text="{Binding Toolbar.SolutionName}" TextTrimming="CharacterEllipsis" AutomationProperties.Name="{l:T main.solutionName}" />
-        </Border>
+        <!-- The solution switcher: the solution's name opens the recent solutions (ShellHost.SolutionSwitcher). -->
+        <Button x:Name="SolutionSwitcher" controls:TitleBarPanel.Role="Name" Classes="solutionName" IsVisible="{Binding Toolbar.HasSolution}" VerticalAlignment="Center"
+                ToolTip.Tip="{Binding Toolbar.SolutionName}" AutomationProperties.Name="{l:T main.switchSolution}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="SolutionNameText" Text="{Binding Toolbar.SolutionName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                       AutomationProperties.Name="{l:T main.solutionName}" />
+            <controls:Icon Grid.Column="1" Kind="chevron-down" Width="12" Height="12" Margin="6,0,0,0" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
         <Panel x:Name="TitleDragArea" controls:TitleBarPanel.Role="DragArea" Background="Transparent" ZIndex="-1" />
         <Panel x:Name="CaptionButtonsSpace" controls:TitleBarPanel.Role="Caption" Width="0" />
       </controls:TitleBarPanel>
