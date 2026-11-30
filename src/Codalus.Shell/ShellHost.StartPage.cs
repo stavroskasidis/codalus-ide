@@ -22,7 +22,7 @@ public sealed partial class ShellHost
     internal const string StartPageViewId = "welcome.view";
     internal const string StartPageShowOnStartupSetting = "welcome.showOnStartup";
     internal const string StartPageOnboardedSetting = "welcome.onboarded";
-    private const string StartPageRepository = "https://github.com/stavroskasidis/codalus-ide";
+    private const string StartPageRepository = "https://github.com/codalus-dev/codalus-ide";
 
     /// <summary>The keyboard schemes the shell offers (its <c>keyboard.scheme</c> setting).</summary>
     private static readonly (string Id, string Title, string Description)[] s_keyboardSchemes =

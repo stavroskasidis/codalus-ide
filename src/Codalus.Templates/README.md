@@ -1,6 +1,6 @@
 # Codalus.Templates
 
-`dotnet new` templates for [Codalus IDE](https://github.com/stavroskasidis/codalus-ide), a free, open-source IDE for .NET on Windows, macOS and Linux.
+`dotnet new` templates for [Codalus IDE](https://github.com/codalus-dev/codalus-ide), a free, open-source IDE for .NET on Windows, macOS and Linux.
 
 ```bash
 dotnet new install Codalus.Templates
@@ -20,6 +20,6 @@ dotnet new codalus-plugin -n Contoso.Greeter --publisher contoso
 
 In Codalus IDE, make the plugin the startup project and use **Debug → Debug Plugin in Development Instance**.
 
-- [Writing plugins](https://github.com/stavroskasidis/codalus-ide/blob/develop/docs/plugins.md)
+- [Writing plugins](https://github.com/codalus-dev/codalus-ide/blob/develop/docs/plugins.md)
 
 MIT licensed.

@@ -27,7 +27,7 @@ if [ "$kind" = stable ] && [ -f "$assets/codalus-$version-linux-x64.tar.gz" ] &&
   (cd "$work/aur" && zip -q "$assets/aur-codalus-bin-$version.zip" PKGBUILD .SRCINFO)
 fi
 
-dotnet run --project "$repo/eng/Codalus.Release" -- notes "$kind" "$version" --repo "${GITHUB_REPOSITORY:-stavroskasidis/codalus-ide}" --to "$ref" > "$work/notes.md"
+dotnet run --project "$repo/eng/Codalus.Release" -- notes "$kind" "$version" --repo "${GITHUB_REPOSITORY:-codalus-dev/codalus-ide}" --to "$ref" > "$work/notes.md"
 # The workflow tagged the commit when it started (see pipeline.yml): the release goes on that tag.
 flags=(--verify-tag --title "Codalus IDE $version" --notes-file "$work/notes.md")
 if [ "$kind" = nightly ]; then flags+=(--prerelease); else flags+=(--latest); fi

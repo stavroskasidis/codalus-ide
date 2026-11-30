@@ -8,4 +8,4 @@ A plugin for Codalus IDE.
 
 Run it: open `MyPlugin.slnx` in Codalus IDE and choose **Debug → Run Plugin in Development Instance**, or build it and start `codalus --plugin-dir src/MyPlugin/bin/Debug/net10.0`.
 
-The plugin guide: https://github.com/stavroskasidis/codalus-ide/blob/develop/docs/plugins.md
+The plugin guide: https://github.com/codalus-dev/codalus-ide/blob/develop/docs/plugins.md

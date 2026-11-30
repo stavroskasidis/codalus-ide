@@ -131,7 +131,7 @@ public sealed class IssueReportTests : IDisposable
         var link = IssueReport.Build(Problem(), "codalus-log.txt");
 
         Assert.False(link.LogsInFile);
-        Assert.StartsWith("https://github.com/stavroskasidis/codalus-ide/issues/new?template=bug_report.yml&labels=bug&title=", link.Url.AbsoluteUri, StringComparison.Ordinal);
+        Assert.StartsWith("https://github.com/codalus-dev/codalus-ide/issues/new?template=bug_report.yml&labels=bug&title=", link.Url.AbsoluteUri, StringComparison.Ordinal);
         var query = Query(link.Url);
         Assert.Equal(s_problemFields, query.Keys);
         Assert.Equal("Build hangs", query["title"]);

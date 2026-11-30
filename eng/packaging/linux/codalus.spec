@@ -11,7 +11,7 @@ Version:        {{VERSION}}
 Release:        1
 Summary:        Cross-platform, open-source IDE for .NET
 License:        MIT
-URL:            https://github.com/stavroskasidis/codalus-ide
+URL:            https://github.com/codalus-dev/codalus-ide
 AutoReqProv:    no
 Requires:       git
 Requires:       libicu

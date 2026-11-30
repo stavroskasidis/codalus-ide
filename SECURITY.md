@@ -7,7 +7,7 @@ Codalus IDE is pre-1.0. Security fixes go into the latest release only.
 ## Reporting a vulnerability
 
 **Please don't open a public issue for a security problem.** Report it privately through GitHub's
-[private vulnerability reporting](https://github.com/stavroskasidis/codalus-ide/security/advisories/new)
+[private vulnerability reporting](https://github.com/codalus-dev/codalus-ide/security/advisories/new)
 (Security → Report a vulnerability). Include what you found, how to reproduce it, and the version and OS.
 
 You can expect:

@@ -26,7 +26,7 @@ The debugger is included in the packages: the Codalus debugger, Codalus IDE's ow
 
 ## Installing
 
-Every release on the [releases page](https://github.com/stavroskasidis/codalus-ide/releases) has installers for each platform, and `SHA256SUMS.txt` to check them against. Stable releases come from `master`; nightly builds (`0.2.0-nightly.20261011.1`) come from `develop` once a night, when it changed and passes the tests on every platform, and are marked as prereleases.
+Every release on the [releases page](https://github.com/codalus-dev/codalus-ide/releases) has installers for each platform, and `SHA256SUMS.txt` to check them against. Stable releases come from `master`; nightly builds (`0.2.0-nightly.20261011.1`) come from `develop` once a night, when it changed and passes the tests on every platform, and are marked as prereleases.
 
 | OS | Download | How |
 |---|---|---|
@@ -70,7 +70,7 @@ The package isn't on the AUR yet, while the AUR's registrations are closed; the 
 The AppImage of a nightly build updates itself to the next ones. The `.deb` and `.rpm` don't follow nightly builds by themselves:
 
 - **Update Channel** set to nightly tells you when a nightly build is out; it doesn't change what `apt`, `dnf` or `zypper` installs. The notice's **Copy Command** copies the command that downloads that build's package and installs it.
-- **By hand**: download the package from the nightly build's page on the [releases page](https://github.com/stavroskasidis/codalus-ide/releases), and run `sudo apt install ./<file>.deb`, `sudo dnf install ./<file>.rpm` or `sudo zypper install ./<file>.rpm` in its folder.
+- **By hand**: download the package from the nightly build's page on the [releases page](https://github.com/codalus-dev/codalus-ide/releases), and run `sudo apt install ./<file>.deb`, `sudo dnf install ./<file>.rpm` or `sudo zypper install ./<file>.rpm` in its folder.
 - **Keep the repository on `stable`**: its next stable release updates a nightly build that came before it. The repositories' own `nightly` channel changes only with each stable release, so it doesn't have the newest nightly builds, and it can be older than the stable one.
 - **Back to the stable release**: set Update Channel to stable and confirm; the notice's command installs the older package.
 
