@@ -438,20 +438,28 @@ internal sealed class ProjectItems : IDisposable
     }
 
     /// <summary>
-    /// A file arrived and is an item: the <c>Folder</c> items of the folders it is in go, as the classic IDE takes them
-    /// away, since the file shows those folders now.
+    /// A file or folder arrived (created, added, moved or copied in) and the project has it: a file that is an item, or a
+    /// folder with an item in it. The <c>Folder</c> items of the folders it is in go, as the classic IDE takes them away,
+    /// since it shows those folders now. A folder's own <c>Folder</c> item stays, and a folder with no item in it gets one,
+    /// as New Folder's (<see cref="AddFolder"/>), so it shows where it was put.
     /// </summary>
-    public void FileAdded(string file)
+    public void Arrived(string path)
     {
-        file = Normalize(file);
-        if (!ItemsFor(file).Any())
+        path = Normalize(path);
+        if (Directory.Exists(path) && !HoldsItems(path))
+        {
+            AddFolder(path);
+            return;
+        }
+
+        if (!Directory.Exists(path) && !ItemsFor(path).Any())
         {
             return;
         }
 
         var folders = TopLevelItems(Xml)
             .Where(e => e.ItemType.Equals("Folder", StringComparison.OrdinalIgnoreCase) && e.Include.Length > 0 && e.Condition.Length == 0 && e.Parent.Condition.Length == 0
-                        && SinglePath(e) is { } value && IsUnder(file, Full(value)))
+                        && SinglePath(e) is { } value && IsUnder(path, Full(value)))
             .ToList();
         foreach (var element in folders)
         {

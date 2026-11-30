@@ -105,7 +105,7 @@ internal sealed partial class SolutionSession
                 {
                     var destination = System.IO.Path.Combine(target, System.IO.Path.GetFileName(file));
                     items.IncludeInProject(destination);
-                    items.FileAdded(destination);
+                    items.Arrived(destination);
                 }
             }
         }).ConfigureAwait(false);
