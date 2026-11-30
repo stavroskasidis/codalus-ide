@@ -102,17 +102,44 @@ public sealed partial class ShellHost
                 return null;
             }
 
-            using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-            return document.RootElement.ValueKind == JsonValueKind.Object
-                   && document.RootElement.TryGetProperty("language.name", out var name)
-                   && name.ValueKind == JsonValueKind.String && name.GetString() is { Length: > 0 } text
-                ? text
-                : null;
+            // Read at every start for each catalogue (the setting's values), so the catalogue isn't parsed whole: the reader
+            // stops at the name, which the catalogues have first.
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            return NameIn(bytes);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or IOException)
         {
             return null;
         }
+    }
+
+    /// <summary>A catalogue's <c>language.name</c>, read up to it (null when it has none, or it's empty).</summary>
+    internal static string? NameIn(ReadOnlySpan<byte> catalogue)
+    {
+        var reader = new Utf8JsonReader(catalogue, new JsonReaderOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject)
+        {
+            return null;
+        }
+
+        while (reader.Read() && reader.TokenType == JsonTokenType.PropertyName)
+        {
+            var isName = reader.ValueTextEquals("language.name"u8);
+            if (!reader.Read())
+            {
+                return null;
+            }
+
+            if (isName)
+            {
+                return reader.TokenType == JsonTokenType.String && reader.GetString() is { Length: > 0 } name ? name : null;
+            }
+
+            reader.Skip(); // a value that isn't a string (an object or an array) as a whole
+        }
+
+        return null;
     }
 
     /// <summary>
