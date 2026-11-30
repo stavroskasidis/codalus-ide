@@ -322,6 +322,15 @@ public interface IEditorServices
     /// <summary>Gutter change markers and blame (ADR 0008).</summary>
     Codalus.Workbench.Git.GitService Git { get; }
 
+    /// <summary>
+    /// The working-tree diff of a file for the editor's change peek (ADR 0008), set up as diff documents are (layout,
+    /// staging controls, shortcuts, the shell's services) with Undo for Discard; null where there is none.
+    /// </summary>
+    ViewModels.DiffViewModel? NewChangePeekDiff(string path) => null;
+
+    /// <summary>Opens a file's working-tree diff as a document (the change peek's Open).</summary>
+    Task OpenWorkingTreeDiffAsync(string path) => Task.CompletedTask;
+
     /// <summary>Tests and their outcomes, for the test margin (ADR 0010).</summary>
     Codalus.Workbench.Testing.TestService Tests { get; }
 

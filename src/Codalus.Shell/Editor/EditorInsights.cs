@@ -66,6 +66,11 @@ public sealed class EditorInsights : IDisposable
     private CancellationTokenSource? _blameCts;
     private Dictionary<int, string> _gitLenses = [];
     private Dictionary<int, string> _testLenses = [];
+
+    // The room kept under a line for the change peek: the line's end, the room's height, and the line it was drawn on.
+    private TextAnchor? _roomLine;
+    private double _roomHeight;
+    private DocumentLine? _roomDrawnOn;
     private bool _testLensesQueued;
     private long _testLensVersion = -1; // the document's version (TestService.DocumentVersion) the test lenses show
     private bool _testsChangedWhileHidden;
@@ -620,10 +625,84 @@ public sealed class EditorInsights : IDisposable
     }
 
     /// <summary>
-    /// A visual line's height without the CodeLens row that may end it (the next line's): what a line background covers.
+    /// A visual line's height without the rows that may end it (the room kept for the change peek, the next line's CodeLens
+    /// row): what a line background covers.
     /// </summary>
     public static double CodeHeight(VisualLine line) =>
-        line.TextLines.Count > 1 && line.Elements.Count > 0 && line.Elements[^1] is LensRowElement ? line.Height - line.TextLines[^1].Height : line.Height;
+        line.Elements.Count > 0 && line.Elements[^1] is LensRowElement { Rows: > 0 } element && line.TextLines.Count > element.Rows
+            ? line.Height - line.TextLines.TakeLast(element.Rows).Sum(l => l.Height)
+            : line.Height;
+
+    // ------------------------------------------------------------------ the room under a line
+
+    /// <summary>
+    /// Keeps <paramref name="height"/> of room under a 1-based line, on a row of its own after the line's end (before the
+    /// next line's CodeLens row): the change peek (ADR 0008) is drawn over it. The room follows the line as the text
+    /// changes; one at a time.
+    /// </summary>
+    internal void KeepRoomBelow(int line, double height)
+    {
+        var document = _editor.Document;
+        if (line < 1 || line > document.LineCount)
+        {
+            return;
+        }
+
+        var under = document.GetLineByNumber(line);
+        _roomLine = document.CreateAnchor(under.EndOffset);
+        _roomLine.MovementType = AnchorMovementType.AfterInsertion;
+        _roomLine.SurviveDeletion = true;
+        _roomHeight = Math.Max(1, height);
+        _roomDrawnOn = under;
+        _editor.TextArea.TextView.Redraw();
+    }
+
+    /// <summary>Gives the room back: the lines below close up.</summary>
+    internal void ReleaseRoom()
+    {
+        if (_roomLine is null)
+        {
+            return;
+        }
+
+        _roomLine = null;
+        _roomDrawnOn = null;
+        _editor.TextArea.TextView.Redraw();
+    }
+
+    /// <summary>The 1-based line the room is under, or null.</summary>
+    internal int? RoomLine => _roomLine is { IsDeleted: false } anchor ? anchor.Line : null;
+
+    /// <summary>
+    /// The room's top and height in the text view's document coordinates (as a visual line's top), or null while its line
+    /// isn't laid out (scrolled far away, or folded).
+    /// </summary>
+    internal (double Top, double Height)? RoomBounds()
+    {
+        var view = _editor.TextArea.TextView;
+        if (RoomLine is not { } number || !view.VisualLinesValid)
+        {
+            return null;
+        }
+
+        foreach (var visual in view.VisualLines)
+        {
+            if (visual.LastDocumentLine.LineNumber == number)
+            {
+                if (visual.Elements.Count == 0 || visual.Elements[^1] is not LensRowElement { HasRoom: true } element)
+                {
+                    return null;
+                }
+
+                var row = visual.GetTextLine(element.RoomColumn);
+                return (visual.GetTextLineVisualYPosition(row, VisualYPosition.LineTop), row.Height);
+            }
+        }
+
+        return null;
+    }
+
+    private bool RoomOn(DocumentLine line) => _roomLine is not null && RoomLine == line.LineNumber;
 
     /// <summary>Whether a document offset is inside a folded section (set by the controller, which owns the foldings).</summary>
     internal Func<int, bool>? IsFoldedAway { get; set; }
@@ -795,6 +874,14 @@ public sealed class EditorInsights : IDisposable
     {
         _hintRange = (-1, -1);
         _emptyHints = 0;
+        if (_roomLine is { IsDeleted: false } room && _editor.Document.GetLineByOffset(room.Offset) is var roomLine && roomLine != _roomDrawnOn)
+        {
+            // The room's line went, or was split (the room follows its end): drawn under its line now. Lines inserted
+            // above it leave it on its line, which keeps its room.
+            _roomDrawnOn = roomLine;
+            _editor.TextArea.TextView.Redraw();
+        }
+
         Margin.Invalidate();
         Restart(_hintTimer);
         Restart(_lensTimer);
@@ -1379,7 +1466,7 @@ public sealed class EditorInsights : IDisposable
             var line = CurrentContext.VisualLine.LastDocumentLine;
             var hint = owner._hints.FindFirstSegmentWithStartAfter(startOffset);
             var hintOffset = hint is not null && hint.StartOffset <= line.EndOffset ? hint.StartOffset : -1;
-            var eolOffset = startOffset <= line.EndOffset && (EndOfLine(line) is not null || line.NextLine is { } next && LensAbove(next) is not null) ? line.EndOffset : -1;
+            var eolOffset = startOffset <= line.EndOffset && (EndOfLine(line) is not null || owner.RoomOn(line) || line.NextLine is { } next && LensAbove(next) is not null) ? line.EndOffset : -1;
             return hintOffset < 0 ? eolOffset : eolOffset < 0 ? hintOffset : Math.Min(hintOffset, eolOffset);
         }
 
@@ -1391,12 +1478,13 @@ public sealed class EditorInsights : IDisposable
             var atEnd = offset == line.EndOffset;
             var eol = atEnd ? EndOfLine(line) : null;
             var below = atEnd && line.NextLine is { } next ? LensAbove(next) : null;
-            if (hintText is null && eol is null && below is null)
+            double? room = atEnd && owner.RoomOn(line) ? owner._roomHeight : null;
+            if (hintText is null && eol is null && below is null && room is null)
             {
                 return null;
             }
 
-            if (hintText is not null && eol is null && below is null)
+            if (hintText is not null && eol is null && below is null && room is null)
             {
                 return new InlineTextElement(hintText, owner.Brush("Shell.Editor.InlayHint.Foreground"), owner.Brush("Shell.Editor.InlayHint.Background"), null);
             }
@@ -1409,21 +1497,36 @@ public sealed class EditorInsights : IDisposable
             Action? click = eol?.Review is { } review ? () => owner._services.ShowReviewThreads(review.Threads, owner._editor.TextArea)
                 : eol?.Lens is { } lens ? () => owner.RunLens(lens, null)
                 : null;
-            if (below is null)
+            if (below is null && room is null)
             {
                 return new InlineTextElement(text, color, null, click);
             }
 
-            return new LensRowElement(owner, text, color, click, below);
+            return new LensRowElement(owner, text, color, click, below, room, CurrentContext.TextView.DefaultBaseline);
+        }
+    }
+
+    /// <summary>The room kept under a line (the change peek is drawn over it): nothing drawn, as tall as asked.</summary>
+    private sealed class RoomRun(TextRunProperties properties, double height, double baseline) : DrawableTextRun
+    {
+        public override TextRunProperties? Properties => properties;
+
+        public override Size Size => new(1, Math.Max(height, baseline));
+
+        public override double Baseline => Math.Min(baseline, height);
+
+        public override void Draw(DrawingContext drawingContext, Point origin)
+        {
         }
     }
 
     /// <summary>
-    /// The end of a line's text and the next line's CodeLens row: the line's own end-of-line text (if any), a line break,
-    /// the next line's indentation and its CodeLens, smaller, muted and in the UI's proportional font (compact, as in the
-    /// classic IDE). None of it is part of the document or takes the caret; the next line itself keeps its height (no
-    /// taller caret or selection), and a click on a title runs that title's lens. A row without titles yet holds a space in
-    /// the titles' font, so it is exactly as tall as the row they fill.
+    /// The end of a line's text and the rows under it: the line's own end-of-line text (if any), a line break, then the room
+    /// kept for the change peek (when it is under this line) and the next line's CodeLens row: its indentation and its
+    /// CodeLens, smaller, muted and in the UI's proportional font (compact, as in the classic IDE). None of it is part of
+    /// the document or takes the caret; the next line itself keeps its height (no taller caret or selection), and a click on
+    /// a title runs that title's lens. A row without titles yet holds a space in the titles' font, so it is exactly as tall
+    /// as the row they fill.
     /// </summary>
     private sealed class LensRowElement : VisualLineElement
     {
@@ -1431,22 +1534,35 @@ public sealed class EditorInsights : IDisposable
         private readonly string _text;
         private readonly IBrush _color;
         private readonly Action? _click;
-        private readonly LensRow _row;
+        private readonly LensRow? _row;
+        private readonly double? _room;
+        private readonly double _baseline;
         private readonly string _titles;
 
-        public LensRowElement(EditorInsights owner, string text, IBrush color, Action? click, LensRow row)
-            : base(text.Length + 1 + row.Indent.Length + Math.Max(1, row.Text.Length), 0)
+        public LensRowElement(EditorInsights owner, string text, IBrush color, Action? click, LensRow? row, double? room, double baseline)
+            : base(text.Length + 1 + (room is null ? 0 : row is null ? 1 : 2) + (row is null ? 0 : row.Indent.Length + Math.Max(1, row.Text.Length)), 0)
         {
             _owner = owner;
             _text = text;
             _color = color;
             _click = click;
             _row = row;
-            _titles = row.Text.Length > 0 ? row.Text : " ";
+            _room = room;
+            _baseline = baseline;
+            _titles = row is { Text.Length: > 0 } ? row.Text : " ";
         }
 
-        /// <summary>The visual column where the row's titles start.</summary>
-        public int TitlesColumn => VisualColumn + _text.Length + 1 + _row.Indent.Length;
+        /// <summary>Whether the room for the change peek is one of the rows.</summary>
+        public bool HasRoom => _room is not null;
+
+        /// <summary>How many rows follow the line's own: the room, the CodeLens row.</summary>
+        public int Rows => (_room is null ? 0 : 1) + (_row is null ? 0 : 1);
+
+        /// <summary>The visual column of the room's row.</summary>
+        public int RoomColumn => VisualColumn + _text.Length + 1;
+
+        /// <summary>The visual column where the CodeLens row's titles start.</summary>
+        public int TitlesColumn => VisualColumn + _text.Length + 1 + (_room is null ? 0 : 2) + (_row?.Indent.Length ?? 0);
 
         public override TextRun CreateTextRun(int startVisualColumn, ITextRunConstructionContext context)
         {
@@ -1462,9 +1578,25 @@ public sealed class EditorInsights : IDisposable
             }
 
             at -= _text.Length + 1;
-            return at < _row.Indent.Length
-                ? Run(_row.Indent[at..], _color, small: false, ui: false)
-                : Run(_titles[(at - _row.Indent.Length)..], _owner.Brush("Shell.Editor.CodeLens.Foreground"), small: true, ui: true);
+            if (_room is { } room)
+            {
+                if (at == 0)
+                {
+                    return new RoomRun(TextRunProperties, room, _baseline);
+                }
+
+                if (at == 1)
+                {
+                    return new TextEndOfLine(1);
+                }
+
+                at -= 2;
+            }
+
+            var row = _row!;
+            return at < row.Indent.Length
+                ? Run(row.Indent[at..], _color, small: false, ui: false)
+                : Run(_titles[(at - row.Indent.Length)..], _owner.Brush("Shell.Editor.CodeLens.Foreground"), small: true, ui: true);
         }
 
         private TextCharacters Run(string text, IBrush foreground, bool small, bool ui)
@@ -1510,14 +1642,14 @@ public sealed class EditorInsights : IDisposable
                 return _click;
             }
 
-            if (_row.Text.Length == 0)
+            if (_row is not { Text.Length: > 0 } row || index < visualLine.TextLines.Count - 1)
             {
-                return null; // an empty row isn't a link
+                return null; // an empty row isn't a link, nor the room (the change peek is over it)
             }
 
             var column = visualLine.GetVisualColumnFloor(new Point(pointer.X + view.ScrollOffset.X, y));
             var at = column - TitlesColumn;
-            if (at < 0 || at >= _row.Text.Length || _row.LensAt(at) is not { } lens)
+            if (at < 0 || at >= row.Text.Length || row.LensAt(at) is not { } lens)
             {
                 return null;
             }

@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.2.0
+
+**New since 1.1.0:**
+- **Stage or undo a change from the editor, as in the classic IDE** ([user guide](docs/user-guide/git.md#in-the-editor)): click a change marker in the gutter, or right-click its line → Git → **Peek Change**, and the file's diff opens between the lines, under the change, the lines below moving down to make room. **Stage Lines** stages the change at its caret, or the lines you select (the file is saved first, as from the diff); **Undo Lines** puts the staged version's lines back in the editor, as an edit that Undo takes back. Either one closes the peek, as `Esc` does.
+
 ## 1.1.1
 
 - **Fixed: debugging a .NET 11 app on an Android device or emulator from Windows** ([user guide](docs/user-guide/maui.md#net-11-apps)): F5 built and deployed the app, which then waited for a debugger that never attached. adb on Windows changes the line endings of what the debugger on the device writes, and the IDE never read its first answer. The IDE now reads it as the debugger wrote it.

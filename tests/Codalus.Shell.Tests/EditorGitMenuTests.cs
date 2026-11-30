@@ -5,9 +5,9 @@ namespace Codalus.Shell.Tests;
 
 /// <summary>
 /// The code editor's Git ▸ (<c>editor/context/git</c>), as the classic IDE's: Commit or Stash…, Undo Changes, View
-/// History, Compare with Unmodified…, Blame (Annotate), Ignore and Untrack item, then the line's history and other
-/// comparisons. Undo Changes shows only while the file has changes, and Ignore and Untrack only while git doesn't ignore
-/// it. On a plain folder made into a repository, so no build or language host starts.
+/// History, Compare with Unmodified…, Blame (Annotate), Ignore and Untrack item, then the line's change peek, its history
+/// and other comparisons. Undo Changes shows only while the file has changes, and Ignore and Untrack only while git
+/// doesn't ignore it. On a plain folder made into a repository, so no build or language host starts.
 /// </summary>
 public sealed class EditorGitMenuTests
 {
@@ -49,12 +49,12 @@ public sealed class EditorGitMenuTests
         Assert.NotNull(document);
         var context = f.Shell.Workbench.Context;
         string[] Items() => [.. f.Shell.Workbench.Menus.GetItems(BuiltIns.EditorGitMenu).Select(i => i.Title)];
-        string[] more = ["View Line History", "Show Commit for Line", "Compare with Branch or Commit…"];
+        string[] more = ["Peek Change", "View Line History", "Show Commit for Line", "Compare with Branch or Commit…"];
 
         // Unchanged and tracked: no Undo Changes.
         await ShellFixture.PumpUntil(() => Equals(context.GetValue("gitActiveFileChanged"), false) && Equals(context.GetValue("gitActiveFileIgnored"), false));
         Assert.Equal(["Commit or Stash…", "View History", "Compare with Unmodified…", "Blame (Annotate)", "Ignore and Untrack item", .. more], Items());
-        Assert.Equal(["1-commit", "2-history", "2-history", "2-history", "3-ignore", "4-more", "4-more", "4-more"], f.Shell.Workbench.Menus.GetItems(BuiltIns.EditorGitMenu).Select(i => i.Group));
+        Assert.Equal(["1-commit", "2-history", "2-history", "2-history", "3-ignore", "4-more", "4-more", "4-more", "4-more"], f.Shell.Workbench.Menus.GetItems(BuiltIns.EditorGitMenu).Select(i => i.Group));
 
         // Changed, staged and not: Undo Changes asks, Cancel the default, then takes it back to the last commit.
         File.WriteAllText(file, "staged\n");

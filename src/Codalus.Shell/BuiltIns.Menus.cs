@@ -537,7 +537,7 @@ internal static partial class BuiltIns
             Sub(Context, EditorSnippetsMenu, "Snippet", "6-more"),
             Item(EditorSnippetsMenu, "editor.action.insertSnippet", "1-snippets"),
             Item(EditorSnippetsMenu, "editor.action.surroundWithSnippet", "1-snippets"),
-            // The classic IDE's Git ▸, in its order; then the line's history and other comparisons.
+            // The classic IDE's Git ▸, in its order; then the line's change peek, its history and other comparisons.
             Sub(Context, EditorGitMenu, "Git", "6-more", "gitRepository"),
             Item(EditorGitMenu, "git.commit", "1-commit", "Commit or Stash…", "gitRepository"),
             Item(EditorGitMenu, "git.undoFileChanges", "1-commit", "Undo Changes", "gitRepository && gitActiveFileChanged"),
@@ -545,6 +545,7 @@ internal static partial class BuiltIns
             Item(EditorGitMenu, "git.showDiff", "2-history", "Compare with Unmodified…", "gitRepository"),
             Item(EditorGitMenu, "git.toggleBlame", "2-history", "Blame (Annotate)", "gitRepository"),
             Item(EditorGitMenu, "git.ignoreAndUntrack", "3-ignore", "Ignore and Untrack item", "gitRepository && !gitActiveFileIgnored"),
+            Item(EditorGitMenu, "git.peekChange", "4-more", when: "gitRepository"),
             Item(EditorGitMenu, "git.lineHistory", "4-more", when: "gitRepository"),
             Item(EditorGitMenu, "git.showCommit", "4-more", when: "gitRepository"),
             Item(EditorGitMenu, "git.compareWith", "4-more", when: "gitRepository"),
