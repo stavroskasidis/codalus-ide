@@ -154,6 +154,16 @@ public partial class PolishTests
             ShellFixture.Pump();
             ShellFixture.Pump();
             problems.AddRange(Clipped(window).Select(p => $"{descriptor.Id}: {p}"));
+            if (descriptor.Id == ShellHost.DotnetSdksWindow)
+            {
+                // Read as well as while reading: whichever the check met depended on how soon the folders and the release
+                // information were read, and only a read window cut its text (Linux CI, PR 617's run 46419421073).
+                await ShellFixture.PumpUntil(() => f.Shell.DotnetSdksLoaded && !f.Shell.DotnetSdksBusy && !f.Shell.DotnetSdksModel.IsLoading);
+                ShellFixture.Pump();
+                ShellFixture.Pump();
+                problems.AddRange(Clipped(window).Select(p => $"{descriptor.Id} (read): {p}"));
+            }
+
             window.Close();
             ShellFixture.Pump();
         }
