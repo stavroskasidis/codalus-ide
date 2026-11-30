@@ -11,7 +11,8 @@ and the request to send.
 - The organization **[`codalus-dev`](https://www.nuget.org/organization/codalus-dev)** (created 2026-11-30, the same
   name as the GitHub organization that owns the repository) owns the three packages, and the trusted publishing
   policy the `nuget` job uses is its own (steps 1 and 2, done 2026-11-30), so the project doesn't depend on one
-  person's account. The prefix is to be the organization's too: step 3 is what's left.
+  person's account. The request to reserve the prefix for the organization (step 3) was sent on 2026-11-30: what's
+  left is nuget.org's answer, and step 4 after a grant.
 - nuget.org has no other package that starts with `Codalus`: a search for `codalus` lists only these three.
 - Plugins don't use the prefix: their IDs are `<publisher>.<name>` ([plugins.md](../plugins.md#publishing)), so the
   prefix can be private (only the organization publishes under it).
@@ -76,7 +77,7 @@ the packages its owner owns.
 > Thank you,
 > `<name>`
 
-## Before sending
+## Before sending (sent 2026-11-30)
 
 - [x] The organization account, `codalus-dev` (2026-11-30).
 - [x] The repository is public (2026-10-11).
