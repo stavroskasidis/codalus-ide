@@ -4,6 +4,9 @@ Codalus IDE's text is in JSON catalogues (M23b): `src/Codalus.Shell/Localization
 
 ## For translators
 
+**The languages so far**: German (`de`), Greek (`el`), French (`fr`) and Italian (`it`), first versions made by machine translation in November 2026 with a glossary of the classic IDE's terms in each language. A native speaker's corrections, however small, are welcome: a pull request that changes some strings of a file is enough.
+
+
 A translation is a pull request into `develop` (D11), reviewed like any other change; native speakers reviewing one, whoever made it, are as welcome as translators:
 1. Copy `en.json` to `<locale>.json`, named by its BCP 47 name: `de`, `pt-BR`, `zh-Hans`.
 2. Translate the values; leave the keys.
@@ -29,6 +32,8 @@ Plugins carry their own translations next to their manifests (`codalus-plugin.nl
 - **Code**: `Localizer.Get("<key>", "English")` for a string, and `Localizer.Format("<key>", "English {0}", value)` for one with placeholders.
 
 **Tests.** `LocalizationCatalogTests` keeps `en.json` equal to what the code and the views have, and stops any view gaining a hard-coded string (`tests/Codalus.Shell.Tests/localization-literals.txt`, the count left in each view, may only go down). After changing UI text, run the shell tests with `CODALUS_UPDATE_LOCALIZATION=1` to regenerate both files, and commit them.
+
+**Translations stay complete.** The languages that ship (German, Greek, French and Italian so far) have every string of `en.json`. A change that adds UI text, or changes the English of an existing key, adds or updates that key in each translation in the same pull request, with the words each file already uses for the same terms, rather than leaving the English to show until someone notices. `TranslationCatalogTests` fails for a language that's offered (it has a `language.name`) and lacks a string of `en.json`; a translation still in progress, without its name, may have gaps. An English string rewritten under the same key isn't caught: update its translations by hand.
 
 `TranslationCatalogTests` checks every translation against its English: the shell's `<locale>.json` against `en.json`, and each built-in plugin's `codalus-plugin.nls.<locale>.json` against its `codalus-plugin.nls.json`. A translation has only keys the English has, keeps each string's placeholders, `$(…)` tokens and underscores, is valid JSON without a key twice, and is named by a BCP 47 locale. When a key leaves the English, `CODALUS_UPDATE_LOCALIZATION=1` also removes it from every translation; commit those too. A translation whose English changed under the same key isn't caught here: a pull request that rewrites an English string should mention it, so the translations can follow.
 

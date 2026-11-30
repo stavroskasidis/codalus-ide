@@ -116,7 +116,9 @@ public sealed class FirstRunSetupTests
         Assert.False(model.CanGoBack);
         Assert.Equal(["Visual Studio", "VS Code", "Rider or ReSharper", "Somewhere else"], model.Origins.Select(o => o.Title));
         Assert.Null(model.SelectedOrigin);
-        Assert.Equal(["English"], model.Languages.Select(l => l.Title)); // the picker shows while English is the only language (#620)
+        // Every language that ships, each named in itself, English first and chosen (#620).
+        Assert.Equal(ShellHost.Offered(ShellHost.AvailableLocales, ShellHost.LanguageName).Select(l => l.Name), model.Languages.Select(l => l.Title));
+        Assert.Equal(["English", "Deutsch", "Ελληνικά", "Français", "Italiano"], model.Languages.Select(l => l.Title));
         Assert.Equal(0, model.SelectedLanguageIndex);
         Assert.False(model.LanguageChanged);
         Assert.All(model.Steps, s => Assert.False(s.IsCurrent));
@@ -1189,6 +1191,14 @@ public sealed class FirstRunSetupTests
         Assert.Equal(
             [new("en", "English"), new("it", "Italiano"), new("pt-BR", "Português (Brasil)")],
             ShellHost.Offered(["en", "de", "it", "pt-BR"], l => names[l]));
+        // The name is read up to it, wherever it is (the catalogues have it first), and only a string counts.
+        Assert.Equal("Italiano", ShellHost.NameIn("""{ "language.name": "Italiano", "a": "b" }"""u8));
+        Assert.Equal("Italiano", ShellHost.NameIn("""{ "a": "b", "n": { "language.name": "x" }, "language.name": "Italiano" }"""u8));
+        Assert.Null(ShellHost.NameIn("""{ "a": "b" }"""u8));
+        Assert.Null(ShellHost.NameIn("""{ "language.name": "" }"""u8));
+        Assert.Null(ShellHost.NameIn("""{ "language.name": 3 }"""u8));
+        Assert.Null(ShellHost.NameIn("""[ "language.name" ]"""u8));
+
         // The shipped catalogues: English first, and every one offered named in itself.
         var shipped = ShellHost.Offered(ShellHost.AvailableLocales, ShellHost.LanguageName);
         Assert.Equal(new DisplayLanguage("en", "English"), shipped[0]);
