@@ -604,7 +604,8 @@ public sealed partial class ShellHost
             return null;
         }
 
-        SetupLog.AppendLine($"[{DateTime.Now:T}] {plan.Summary}: {plan.Command}");
+        // "Running:" first: a summary such as "removing X" read as done before the command had run (issue 611).
+        SetupLog.AppendLine($"[{DateTime.Now:T}] Running: {plan.Command} ({plan.Summary})");
         int code;
         switch (plan.Kind)
         {
@@ -640,6 +641,7 @@ public sealed partial class ShellHost
                     SetupLog.Append(output);
                 }
 
+                SetupLog.AppendLine($"[{DateTime.Now:T}] It ended with exit code {code}.");
                 break;
         }
 

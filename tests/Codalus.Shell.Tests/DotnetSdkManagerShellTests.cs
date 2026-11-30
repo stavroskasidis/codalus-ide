@@ -326,6 +326,10 @@ public sealed class DotnetSdkManagerShellTests
 
         public Task RefreshAsync() => Task.CompletedTask;
 
+        public void OpenPage(InstallPlan page)
+        {
+        }
+
         public void FiltersChanged()
         {
         }

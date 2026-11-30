@@ -2,6 +2,7 @@
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Codalus.Shell.ViewModels"
+             xmlns:setup="using:Codalus.Workbench.Setup"
              xmlns:controls="using:Codalus.Shell.Controls"
              x:Class="Codalus.Shell.Views.DotnetSdksView"
              x:DataType="vm:DotnetSdksViewModel">
@@ -268,6 +269,19 @@
 
           <!-- What Remove does, or why it isn't offered. -->
           <TextBlock Classes="muted" Text="{Binding RemoveRefused}" TextWrapping="Wrap" IsVisible="{Binding HasRemoveRefused}" />
+          <ItemsControl x:Name="RemoveOffers" ItemsSource="{Binding RemoveOffers}" IsVisible="{Binding HasRemoveOffers}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="setup:InstallPlan">
+                <Button Classes="iconText" controls:ButtonIcon.Kind="globe" Content="{Binding Title}" AutomationProperties.Name="{Binding Title}" CommandParameter="{Binding}"
+                        Command="{Binding $parent[ItemsControl].((vm:DotnetSdkDetailsViewModel)DataContext).OpenOfferCommand}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
           <Expander x:Name="RemovalExpander" IsVisible="{Binding HasRemovalText}" HorizontalAlignment="Stretch">
             <!-- Wraps in a narrow window: a header given as text is drawn on one line and was cut off at 280 px. -->
             <Expander.Header><TextBlock Text="{l:T dotnetSdks.whatRemoveDoes}" TextWrapping="Wrap" /></Expander.Header>
