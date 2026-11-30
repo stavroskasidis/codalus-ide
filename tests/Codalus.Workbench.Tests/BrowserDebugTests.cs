@@ -109,6 +109,70 @@ public sealed class BrowserDebugTests : IDisposable
     }
 
     [Fact]
+    public async Task A_second_page_in_the_session_opens_in_a_browser_of_its_own_while_the_first_holds_the_profile()
+    {
+        // #622: a web app debugged while another one's page was open started a second browser on the same profile, which
+        // handed the page to the first and exited; js-debug timed out waiting for it. The running browser holds its
+        // profile, the next page gets the next free one, and both pages debug in the one session.
+        Assert.SkipWhen(NodeRuntime.Platform is null, "No Node.js build for this platform.");
+        var browser = Browsers.Find();
+        Assert.SkipWhen(browser is null && Environment.GetEnvironmentVariable("CI") != "true", "No Chrome, Edge or Chromium is installed.");
+        Assert.NotNull(browser);
+
+        using var node = new NodeRuntime(SharedCache);
+        using var jsDebug = new JsDebug(node, SharedCache);
+        await jsDebug.EnsureAsync(null, Timeout());
+
+        Directory.CreateDirectory(_site);
+        await File.WriteAllTextAsync(Path.Combine(_site, "index.html"), "<!DOCTYPE html>\n<html><body><h1>x</h1></body></html>\n", TestContext.Current.CancellationToken);
+        var url = new Uri(Path.Combine(_site, "index.html")).AbsoluteUri;
+
+        var debug = new DebugService(() => null);
+        var console = new System.Text.StringBuilder();
+        debug.Output += (_, output) =>
+        {
+            lock (console)
+            {
+                console.Append(output.Text);
+            }
+        };
+
+        string Describe()
+        {
+            lock (console)
+            {
+                return $"The session: {debug.Describe()}. Debug Console:\n{console}";
+            }
+        }
+
+        BrowserLaunchArguments On(string profile) =>
+            new(browser.LaunchType, url, _site, RuntimeExecutable: browser.Executable(profile, pageFolder: _site), RuntimeArgs: ["--user-data-dir=" + profile, "--remote-debugging-port=0", "--headless=new"], UserDataDir: false);
+
+        var first = Browsers.FreeProfile(Profile, _ => false);
+        Assert.Equal(Profile, first);
+        Assert.Equal(0, await debug.LaunchBrowserAsync(ct => JsDebugAdapter.StartAsync(jsDebug.NodePath, jsDebug.ServerScript, browser.LaunchType, ct), On(first), Timeout()));
+        try
+        {
+            // Another IDE's page: only the lock tells.
+            Assert.True(Browsers.ProfileInUse(Profile), "The running browser doesn't hold its profile. " + Describe());
+            var second = Browsers.FreeProfile(Profile, _ => false);
+            Assert.Equal(Profile + "-2", second);
+
+            Assert.Equal(1, await debug.LaunchBrowserAsync(ct => JsDebugAdapter.StartAsync(jsDebug.NodePath, jsDebug.ServerScript, browser.LaunchType, ct), On(second), Timeout()));
+            Assert.True(debug.IsActive, Describe());
+            Assert.All(debug.Processes, p => Assert.False(p.Ended, Describe()));
+            Assert.True(Browsers.ProfileInUse(second), "The second browser doesn't hold its profile. " + Describe());
+        }
+        finally
+        {
+            await debug.StopAsync();
+        }
+
+        Assert.Equal(DebugState.Idle, debug.State);
+        await WaitAsync(() => !Browsers.ProfileInUse(Profile) && !Browsers.ProfileInUse(Profile + "-2"), () => "The browsers still hold their profiles after the session ended. " + Describe());
+    }
+
+    [Fact]
     public async Task Behind_the_webassembly_debugging_proxy_the_page_opens_once_the_proxy_has_attached_to_it()
     {
         // The Blazor WebAssembly debugging proxy sets globalThis.dotnetDebugger for the page's next document when the
