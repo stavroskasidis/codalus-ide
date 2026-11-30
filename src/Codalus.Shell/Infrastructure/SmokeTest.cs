@@ -292,9 +292,6 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await WaitAsync(() => tree.Roots.Count > 0, "the Start page has items").ConfigureAwait(true);
         }).ConfigureAwait(true);
 
-        // ADR 0091 (2026-11-30): the Plugins page on its Installed tab, in the main document group (the website's picture).
-        await StepAsync("plugins.page", "ADR 0091", "The Plugins page opens in the main document group on Installed: the built-in plugins under their heading, the selected one's details with what it contributes and Turn Off", PluginsPageStepAsync, "plugins.host").ConfigureAwait(true);
-
         // M49: the shipped hosts' runtime requirement, resolved by the check as hostfxr resolves it: the plugin host ran
         // above, so the check must agree that its runtime is installed (a check that misjudged would block every host).
         await StepAsync("setup.hostRuntime", "M49", "The IDE's .NET runtime: what the shipped hosts ask for is found under their root, as their start shows", () =>
@@ -480,6 +477,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         }, "language.ready").ConfigureAwait(true);
 
         await StepAsync("navigation.codeSearch", "M47", "Code Search: the index saved next to the solution, a type found with its container and project, the editable preview on its file, prefixes, Enter, and Feature Search", CodeSearchStepAsync, "language.ready").ConfigureAwait(true);
+
+        // ADR 0091 (2026-11-30): the Plugins page on its Installed tab, in the main document group, with the solution open
+        // and the references below it as in the other pictures (the website's picture).
+        await StepAsync("plugins.page", "ADR 0091", "The Plugins page opens in the main document group on Installed: the built-in plugins under their heading, the selected one's details with what it contributes and Turn Off", PluginsPageStepAsync, "plugins.host").ConfigureAwait(true);
 
         await StepAsync("editor.intelliSense", "0.5.0", "IntelliSense: signature help in the editor's colors with the overloads' chevrons, completion below it with kind icons, filters and the description, and Quick Info with a diagnostic's link and Fix", IntelliSenseStepAsync, "language.ready").ConfigureAwait(true);
 
