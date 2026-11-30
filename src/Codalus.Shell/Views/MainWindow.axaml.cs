@@ -123,9 +123,19 @@ public sealed partial class MainWindow : Window, IShellWindow
                 _focusBeforeTerminalCard = null;
             }
         };
+        // The in-window dialogs move the focus into themselves when they open; when the last one closes, it goes back to
+        // where it was (#597: F2's Rename, cancelled, left the focus nowhere, and the editor's keys with it).
+        shell.Dialogs.PropertyChanged += OnModalChanged;
+        shell.ConnectAgent.PropertyChanged += OnModalChanged;
+        shell.Feedback.PropertyChanged += OnModalChanged;
+
         // The setup and the start window stay above this window (it owns them): while one is open, it draws the
         // notifications, the palette and the in-window dialogs, which here would be under it.
-        shell.OverlayWindowChanged += (_, _) => ShowOverlaysHere(shell.OverlayWindow is null);
+        shell.OverlayWindowChanged += (_, _) =>
+        {
+            ShowOverlaysHere(shell.OverlayWindow is null);
+            TrackModalFocus();
+        };
         SetUpTitleBar();
 
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
@@ -260,6 +270,55 @@ public sealed partial class MainWindow : Window, IShellWindow
     /// <summary>Shows this window's notifications, palette and in-window dialogs, or hides them while a window over it draws them.</summary>
     /// <summary>Where the focus was when the terminal card opened over a dialog here.</summary>
     private IInputElement? _focusBeforeTerminalCard;
+
+    /// <summary>Where the focus was when the first in-window dialog here opened (the dialog, Connect, Feedback).</summary>
+    private IInputElement? _focusBeforeModal;
+
+    /// <summary>Whether an in-window dialog was open here at the last change.</summary>
+    private bool _modalWasOpen;
+
+    private void OnModalChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ViewModels.DialogViewModel.IsOpen))
+        {
+            TrackModalFocus();
+        }
+    }
+
+    /// <summary>
+    /// Remembers the focus when the first in-window dialog opens here and puts it back when the last one closes (a dialog
+    /// that opens another, Rename's name then its preview, keeps the first focus). The focus stays where it is if the
+    /// dialog's action moved it elsewhere (a document opened) or the element it was on is gone. While a window over this
+    /// one draws the dialogs, it does this itself (CompanionOverlays).
+    /// </summary>
+    private void TrackModalFocus()
+    {
+        if (_shell.OverlayWindow is not null)
+        {
+            _focusBeforeModal = null;
+            _modalWasOpen = false;
+            return;
+        }
+
+        var modal = _shell.Dialogs.IsOpen || _shell.ConnectAgent.IsOpen || _shell.Feedback.IsOpen;
+        if (modal && !_modalWasOpen)
+        {
+            _focusBeforeModal = FocusManager?.GetFocusedElement() is Visual focused && !ModalLayers.IsVisualAncestorOf(focused) ? focused as IInputElement : null;
+        }
+        else if (!modal && _modalWasOpen)
+        {
+            var now = FocusManager?.GetFocusedElement() as Visual;
+            if (_focusBeforeModal is Visual previous && TopLevel.GetTopLevel(previous) == this && previous.IsEffectivelyVisible
+                && (now is null || now == this || !now.IsEffectivelyVisible || ModalLayers.IsVisualAncestorOf(now)))
+            {
+                _focusBeforeModal.Focus();
+            }
+
+            _focusBeforeModal = null;
+        }
+
+        _modalWasOpen = modal;
+    }
 
     private void ShowOverlaysHere(bool here)
     {
