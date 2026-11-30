@@ -4,7 +4,7 @@ namespace Codalus.Website.Site;
 /// <c>--ref</c>, <c>--base-url</c> and <c>--repo</c> on the command line).</summary>
 internal sealed record SiteOptions
 {
-    public const string DefaultRepository = "stavroskasidis/codalus-ide";
+    public const string DefaultRepository = "codalus-dev/codalus-ide";
     public const string DefaultBaseUrl = "https://codalus.dev/";
 
     /// <summary>The repository checkout: <c>website/wwwroot</c> and <c>docs/user-guide</c> are read from it.</summary>

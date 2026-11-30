@@ -25,7 +25,7 @@ sed -e "s/{{VERSION}}/$version/g" \
 # .SRCINFO as makepkg --printsrcinfo writes it (the AUR reads it; this way no Arch machine is needed to publish).
 field() { sed -n "s/^$1=//p" "$out/PKGBUILD" | head -n 1 | tr -d "'"; }
 list() { sed -n "s/^$1=(\(.*\))$/\1/p" "$out/PKGBUILD" | head -n 1 | tr -d "'" | tr ' ' '\n' | sed '/^$/d'; }
-raw="https://raw.githubusercontent.com/stavroskasidis/codalus-ide/v$version"
+raw="https://raw.githubusercontent.com/codalus-dev/codalus-ide/v$version"
 url="$(field url)"
 {
   echo "pkgbase = codalus-bin"

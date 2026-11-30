@@ -88,7 +88,7 @@ public sealed class WebsiteTests : IDisposable
     {
         var html = await Get(Options(stable: "v0.1.0", nightly: "v0.2.0-nightly.20261020.1"), "download/");
 
-        Assert.Contains("https://github.com/stavroskasidis/codalus-ide/releases/download/v0.1.0/codalus-0.1.0-win-x64-setup.exe", html, StringComparison.Ordinal);
+        Assert.Contains("https://github.com/codalus-dev/codalus-ide/releases/download/v0.1.0/codalus-0.1.0-win-x64-setup.exe", html, StringComparison.Ordinal);
         Assert.Contains("releases/download/v0.1.0/codalus-0.1.0-linux-arm64.AppImage", html, StringComparison.Ordinal);
         Assert.Contains("releases/tag/v0.2.0-nightly.20261020.1", html, StringComparison.Ordinal);
         Assert.DoesNotContain("No stable release yet", html, StringComparison.Ordinal);
@@ -100,8 +100,8 @@ public sealed class WebsiteTests : IDisposable
         var html = await Get(Options(stable: "v0.2.0"), "");
 
         // site.js points the buttons at the visitor's file; without script they lead to the Download page.
-        Assert.Contains("data-windows=\"https://github.com/stavroskasidis/codalus-ide/releases/download/v0.2.0/codalus-0.2.0-win-x64-setup.exe\"", html, StringComparison.Ordinal);
-        Assert.Contains("data-macos=\"https://github.com/stavroskasidis/codalus-ide/releases/download/v0.2.0/codalus-0.2.0-osx-arm64.pkg\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-windows=\"https://github.com/codalus-dev/codalus-ide/releases/download/v0.2.0/codalus-0.2.0-win-x64-setup.exe\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-macos=\"https://github.com/codalus-dev/codalus-ide/releases/download/v0.2.0/codalus-0.2.0-osx-arm64.pkg\"", html, StringComparison.Ordinal);
         Assert.Contains("href=\"download/\" data-download-os", html, StringComparison.Ordinal);
 
         // Linux has no one file: the button leads to the Download page's Linux tab, which asks for the distribution.
@@ -181,7 +181,7 @@ public sealed class WebsiteTests : IDisposable
     {
         var html = await Get(Options(), "download/");
 
-        Assert.Contains("href=\"https://github.com/stavroskasidis/codalus-ide/releases\"", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"https://github.com/codalus-dev/codalus-ide/releases\"", html, StringComparison.Ordinal);
         Assert.DoesNotContain("/releases/download/", html, StringComparison.Ordinal);
         Assert.Contains("codalus-&lt;version&gt;-win-x64-setup.exe", html, StringComparison.Ordinal);
     }
@@ -192,7 +192,7 @@ public sealed class WebsiteTests : IDisposable
         var html = await Get(Options() with { Ref = "develop" }, "docs/");
 
         Assert.Contains("href=\"docs/getting-started/\"", html, StringComparison.Ordinal);
-        Assert.Contains("href=\"https://github.com/stavroskasidis/codalus-ide/blob/develop/docs/plugins.md\"", html, StringComparison.Ordinal);
+        Assert.Contains("href=\"https://github.com/codalus-dev/codalus-ide/blob/develop/docs/plugins.md\"", html, StringComparison.Ordinal);
         Assert.DoesNotMatch(@"href=""(?!https?:)[^""]*\.md(#[^""]*)?""", html);
     }
 
@@ -257,7 +257,7 @@ public sealed class WebsiteTests : IDisposable
             Assert.Equal("Codalus IDE", app.GetProperty("name").GetString());
             Assert.Equal("0.6.0", app.GetProperty("softwareVersion").GetString());
             Assert.Equal("0", app.GetProperty("offers").GetProperty("price").GetString());
-            Assert.Equal("https://github.com/stavroskasidis/codalus-ide", app.GetProperty("sameAs")[0].GetString());
+            Assert.Equal("https://github.com/codalus-dev/codalus-ide", app.GetProperty("sameAs")[0].GetString());
         }
 
         Assert.DoesNotContain("application/ld+json", await Get(options, "features/"), StringComparison.Ordinal);

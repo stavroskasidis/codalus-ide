@@ -12,12 +12,12 @@
 # Options (after `bash -s --`):
 #   --version <x.y.z>   that release instead of the newest
 #   --noconfirm         don't ask before installing (pacman's and makepkg's own --noconfirm)
-#   --releases <url>    where the releases are (https://github.com/stavroskasidis/codalus-ide/releases; tests serve a copy)
+#   --releases <url>    where the releases are (https://github.com/codalus-dev/codalus-ide/releases; tests serve a copy)
 set -euo pipefail
 
 # Everything is in a function that runs on the last line: a download cut short runs nothing.
 main() {
-  local releases="https://github.com/stavroskasidis/codalus-ide/releases" version="" noconfirm=()
+  local releases="https://github.com/codalus-dev/codalus-ide/releases" version="" noconfirm=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --version) version="${2:?--version needs a version}"; version="${version#v}"; shift 2 ;;

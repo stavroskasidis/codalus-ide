@@ -70,7 +70,7 @@ public sealed record IssueLink(Uri Url, bool LogsInFile)
 /// </summary>
 public static class IssueReport
 {
-    public const string Repository = "stavroskasidis/codalus-ide";
+    public const string Repository = "codalus-dev/codalus-ide";
 
     public const string NewIssueUrl = "https://github.com/" + Repository + "/issues/new";
 

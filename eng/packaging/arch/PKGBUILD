@@ -7,14 +7,14 @@ pkgver={{VERSION}}
 pkgrel=1
 pkgdesc='Cross-platform, open-source IDE for .NET'
 arch=('x86_64' 'aarch64')
-url='https://github.com/stavroskasidis/codalus-ide'
+url='https://github.com/codalus-dev/codalus-ide'
 license=('MIT')
 depends=('git' 'icu' 'fontconfig')
 optdepends=('dotnet-sdk: open, build and run solutions (required for any solution; .NET 11 or later runs the hosts)')
 provides=('codalus')
 conflicts=('codalus')
 options=('!strip' '!debug')
-_raw="https://raw.githubusercontent.com/stavroskasidis/codalus-ide/v${pkgver}"
+_raw="https://raw.githubusercontent.com/codalus-dev/codalus-ide/v${pkgver}"
 source=("codalus.desktop::${_raw}/eng/packaging/linux/codalus.desktop"
         "codalus.png::${_raw}/assets/logo/png/codalus-256.png"
         "LICENSE::${_raw}/LICENSE")

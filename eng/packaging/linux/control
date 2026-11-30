@@ -5,8 +5,8 @@ Priority: optional
 Architecture: {{ARCH}}
 Depends: git, libicu-dev | libicu74 | libicu72 | libicu70, libfontconfig1
 Recommends: dotnet-sdk-11.0
-Maintainer: Codalus IDE contributors <https://github.com/stavroskasidis/codalus-ide>
-Homepage: https://github.com/stavroskasidis/codalus-ide
+Maintainer: Codalus IDE contributors <https://github.com/codalus-dev/codalus-ide>
+Homepage: https://github.com/codalus-dev/codalus-ide
 Description: Cross-platform, open-source IDE for .NET
  Codalus IDE is an MIT-licensed .NET IDE with solutions, C# language
  services, build and run, debugging on netcoredbg, and Git. It needs the

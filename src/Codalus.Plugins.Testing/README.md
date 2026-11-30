@@ -1,6 +1,6 @@
 # Codalus.Plugins.Testing
 
-Headless tests for [Codalus IDE](https://github.com/stavroskasidis/codalus-ide) plugins. `TestPluginContext` is an in-memory `IPluginContext`: it runs a plugin with no IDE and no plugin host, records what the plugin registers and shows, and drives its commands, views, trees and providers. So a plugin's tests are ordinary unit tests, with any test framework.
+Headless tests for [Codalus IDE](https://github.com/codalus-dev/codalus-ide) plugins. `TestPluginContext` is an in-memory `IPluginContext`: it runs a plugin with no IDE and no plugin host, records what the plugin registers and shows, and drives its commands, views, trees and providers. So a plugin's tests are ordinary unit tests, with any test framework.
 
 ```csharp
 var context = new TestPluginContext("contoso.greeter");
@@ -19,6 +19,6 @@ Assert.Equal("Ahoy!", Assert.Single(context.Window.Notifications).Message);
 
 `dotnet new codalus-plugin` (from [Codalus.Templates](https://www.nuget.org/packages/Codalus.Templates)) makes a plugin with tests on this package. The package's version follows the plugin API's ([Codalus.Plugins.Abstractions](https://www.nuget.org/packages/Codalus.Plugins.Abstractions)) and targets `net10.0`.
 
-- [Testing plugins](https://github.com/stavroskasidis/codalus-ide/blob/develop/docs/plugins.md#testing-plugins)
+- [Testing plugins](https://github.com/codalus-dev/codalus-ide/blob/develop/docs/plugins.md#testing-plugins)
 
 MIT licensed.
