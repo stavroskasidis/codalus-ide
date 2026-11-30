@@ -44,6 +44,9 @@ public sealed partial class ShellHost
     private TaskCompletionSource<string>? _serverListening;
     private string? _lastWebPage;
 
+    /// <summary>The profiles the session's pages were given (#622): each page's browser has one of its own until the session ends.</summary>
+    private readonly HashSet<string> _debugBrowserProfiles = new(StringComparer.Ordinal);
+
     /// <summary>vscode-js-debug on the on-demand Node.js runtime.</summary>
     public JsDebug JsDebug { get; private set; } = null!;
 
@@ -77,6 +80,12 @@ public sealed partial class ShellHost
             Volatile.Read(ref _watchedServer)?.OnDebugEnded(Debugger.StopRequested);
 
             Interlocked.Exchange(ref _serverListening, null)?.TrySetCanceled();
+
+            // The session's browsers closed with it.
+            lock (_debugBrowserProfiles)
+            {
+                _debugBrowserProfiles.Clear();
+            }
         };
     }
 
@@ -121,7 +130,21 @@ public sealed partial class ShellHost
         // A profile of its own in the state folder, and the DevTools Protocol on a loopback port besides js-debug's
         // connection (js-debug keeps a port the arguments give), so an agent's browser tools drive the very page being
         // debugged and its breakpoints stop (ADR 0092, 2026-11-05). The port is the first line of DevToolsActivePort.
-        var profile = DebugBrowserProfile;
+        // A page that joins a session with a page (#547), or another IDE's page, has a browser on the profile already: a
+        // second browser started on it hands the page to the first and exits, and js-debug times out waiting for it
+        // (#622). That page gets a profile of its own, the next one free; the first keeps the sign-ins.
+        string profile;
+        lock (_debugBrowserProfiles)
+        {
+            profile = Browsers.FreeProfile(DebugBrowserProfile, _debugBrowserProfiles.Contains);
+            _debugBrowserProfiles.Add(profile);
+        }
+
+        if (profile != DebugBrowserProfile)
+        {
+            DebugLog.AppendLine(Localizer.Format("msg.browserDebug.ownProfile", "Another debugging browser has the profile: this page opens in a browser of its own ({0}).", profile));
+        }
+
         Directory.CreateDirectory(profile);
         try
         {
@@ -129,7 +152,7 @@ public sealed partial class ShellHost
         }
         catch (IOException)
         {
-            // A browser still running on that profile: the new one opens in it, as before.
+            // A browser of another program holding it after all: the new one opens in it, as before.
         }
 
         _debugBrowserProfile = profile;
@@ -141,7 +164,10 @@ public sealed partial class ShellHost
     private static string? PageFolder(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.IsFile ? Path.GetDirectoryName(uri.LocalPath) : null;
 
-    /// <summary>The profile of the browser pages are debugged in (it keeps the page's sign-ins between sessions).</summary>
+    /// <summary>
+    /// The profile of the browser pages are debugged in (it keeps the page's sign-ins between sessions); a page opened
+    /// while another browser holds it gets the next one free, <c>debug-browser-2</c> and on (#622).
+    /// </summary>
     internal string DebugBrowserProfile => Path.Combine(Paths.State, "debug-browser");
 
     private Func<CancellationToken, Task<JsDebugAdapter>> StartJsDebug(Browser browser) =>
