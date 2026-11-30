@@ -66,7 +66,7 @@ public sealed partial class ShellHost
         var locale = Options.Locale ?? (Environment.GetEnvironmentVariable("CODALUS_LOCALE") is { Length: > 0 } variable ? variable : null);
         Localizer.Load(locale ?? ChosenLocale, Catalog);
         Workbench.Context.Set("locale", Localizer.Locale);
-        // A translation is offered once it names its language (language.name): one Weblate has only started isn't.
+        // A translation is offered once it names its language (language.name): one merged while still in progress isn't.
         // --locale and CODALUS_LOCALE still show any catalogue.
         DisplayLanguages = Offered(AvailableLocales, LanguageName);
 

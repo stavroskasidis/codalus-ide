@@ -6,7 +6,7 @@ namespace Codalus.Workbench.Localization;
 
 /// <summary>
 /// The UI's strings by key (M23b) in one display language: JSON catalogues of <c>"key": "text"</c>, English
-/// (<c>en</c>) being the source that translations (on hosted Weblate, D11) follow. Code passes its English as the
+/// (<c>en</c>) being the source that translations (pull requests into the repository, D11) follow. Code passes its English as the
 /// fallback, so a string missing from a translation shows in English. Two pseudo-locales make untranslated and clipped
 /// text visible: <see cref="Localizer.PseudoLocale"/> accents and pads every string, and
 /// <see cref="Localizer.PseudoMirroredLocale"/> also lays the UI out right to left.

@@ -1179,8 +1179,8 @@ public sealed class FirstRunSetupTests
     }
 
     /// <summary>
-    /// A translation is offered once it names its language: one Weblate has only started (no <c>language.name</c>) isn't,
-    /// and doesn't hold the others back.
+    /// A translation is offered once it names its language: one merged while still in progress (no <c>language.name</c>)
+    /// isn't.
     /// </summary>
     [Fact]
     public void A_language_is_offered_once_its_catalogue_names_it()
