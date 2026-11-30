@@ -76,6 +76,9 @@ public sealed record ViewNodeDto(string Kind)
     public string[]? Options { get; init; }
     public string[]? Columns { get; init; }
     public string[][]? Rows { get; init; }
+    public string[]? RowIds { get; init; }
+    public string[]? RowContexts { get; init; }
+    public bool MultiSelect { get; init; }
     public ViewNodeDto[]? Children { get; init; }
     public string? Orientation { get; init; }
 }

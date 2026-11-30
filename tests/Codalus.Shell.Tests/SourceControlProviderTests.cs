@@ -94,4 +94,25 @@ public sealed class SourceControlProviderTests
         Assert.Equal("hello-scm/changes: b.txt", result!.Value.GetString());
         await ShellFixture.PumpUntil(() => f.Shell.Plugins.SourceControls.Single().Groups[0].Resources.Length == 0, seconds: 30);
     }
+
+    [AvaloniaFact]
+    public async Task A_plugin_opens_a_providers_file_compared_with_its_original()
+    {
+        await using var f = ShellFixture.Create(builtInPlugins: Path.Combine(ShellFixture.RepoRoot, "samples", "plugins", "HelloWorld", "bin", ShellFixture.Configuration, "net10.0"));
+        var folder = Path.Combine(f.UserData, "tracked");
+        Directory.CreateDirectory(folder);
+        var a = Path.Combine(folder, "a.txt");
+        File.WriteAllText(a, "the new a\n");
+        await f.WhenEnabledAsync("hello.startScm", seconds: 60);
+        _ = f.Shell.Workbench.Commands.ExecuteAsync("hello.startScm", [JsonSerializer.SerializeToElement(folder)], CancellationToken.None);
+        await ShellFixture.PumpUntil(() => f.Shell.Plugins.SourceControls.Any(s => s.Groups.Count == 1), seconds: 60);
+
+        // sourceControl.openChange (plugin API 1.4.0): the provider's id and the path, as a plugin's own window calls it.
+        await f.Shell.Workbench.Commands.ExecuteAsync(ShellHost.OpenSourceControlChangeCommand, [JsonSerializer.SerializeToElement("hello-scm"), JsonSerializer.SerializeToElement(a)], CancellationToken.None);
+        await ShellFixture.PumpUntil(() => f.Shell.Layout.ActiveDocument is DiffDocument, seconds: 30);
+        Assert.Contains("a.txt", f.Shell.Layout.ActiveDocument!.Title, StringComparison.Ordinal);
+
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => f.Shell.Workbench.Commands.ExecuteAsync(ShellHost.OpenSourceControlChangeCommand, [JsonSerializer.SerializeToElement("other-scm"), JsonSerializer.SerializeToElement(a)], CancellationToken.None));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => f.Shell.Workbench.Commands.ExecuteAsync(ShellHost.OpenSourceControlChangeCommand, [], CancellationToken.None));
+    }
 }

@@ -72,7 +72,10 @@ public sealed partial class ShellHost
         {
             var text = await File.ReadAllTextAsync(path).ConfigureAwait(true);
             var viewId = await Plugins.OpenCustomEditorAsync(editor, path, text, CancellationToken.None).ConfigureAwait(true);
-            var document = new CustomEditorDocument(path, viewId, editor, Plugins);
+            var document = new CustomEditorDocument(path, viewId, editor, Plugins)
+            {
+                RowMenu = (table, rows) => PluginViewRowMenu(editor.ViewType, viewId, table, rows), // when-clauses see its view type
+            };
             document.CloseRequested += (_, _) => _ = ConfirmCloseAsync(document);
             Layout.OpenDocument(document, preview, focus: !preview, activate);
             return true;

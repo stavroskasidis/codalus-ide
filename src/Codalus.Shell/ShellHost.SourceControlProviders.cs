@@ -32,8 +32,31 @@ public sealed partial class ShellHost
 
     private SourceControlProvidersContent? _scmContent;
 
-    private void InitializeSourceControlProviders() =>
+    private void InitializeSourceControlProviders()
+    {
         Workbench.ToolWindows.Register(new ToolWindowDescriptor(SourceControlProvidersWindow, "Source Control Providers", ToolWindowLocation.Right, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "branch" });
+
+        // For plugins (API 1.4.0): a provider's file compared with its original, as opening it in the window does, so a
+        // plugin's own window (TFVC's Pending Changes) can show it.
+        Workbench.Commands.Register(
+            new CommandDescriptor(OpenSourceControlChangeCommand, "Compare with Original", ContributionSource.Shell) { ShowInPalette = false },
+            async (args, _) =>
+            {
+                if (args.Count < 2 || args[0].ValueKind != System.Text.Json.JsonValueKind.String || args[1].ValueKind != System.Text.Json.JsonValueKind.String)
+                {
+                    throw new ArgumentException($"{OpenSourceControlChangeCommand} expects the provider's id and the file's path.");
+                }
+
+                var (providerId, path) = (args[0].GetString()!, args[1].GetString()!);
+                var provider = Plugins.SourceControls.FirstOrDefault(p => p.Id == providerId)
+                    ?? throw new ArgumentException($"No source control provider '{providerId}' is registered.");
+                await Ui.RunAsync(() => OpenSourceControlDiffAsync(provider, path)).ConfigureAwait(false);
+                return null;
+            });
+    }
+
+    /// <summary>Opens a provider's file compared with its original: the provider's id, then the path (plugin API 1.4.0).</summary>
+    public const string OpenSourceControlChangeCommand = "sourceControl.openChange";
 
     private SourceControlProvidersContent SourceControlProviders() => _scmContent ??= new SourceControlProvidersContent(this);
 
@@ -203,7 +226,7 @@ public sealed partial class ShellHost
             shell.Plugins.SourceControlsChanged += (_, _) => Refresh();
             shell._scmViewChanged = Refresh;
             _view.Raised += (id, kind, value, row) => _ = shell.OnSourceControlEventAsync(id, kind, value, row);
-            _view.RowMenu = shell.SourceControlResourceMenu; // a file's menu, sourceControl/resource (plugin API 1.3.0)
+            _view.RowMenu = (table, rows) => shell.SourceControlResourceMenu(table, rows[0]); // a file's menu, sourceControl/resource (plugin API 1.3.0)
             _view.Root = shell.SourceControlView();
         }
 
