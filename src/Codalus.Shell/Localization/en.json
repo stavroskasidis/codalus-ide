@@ -849,6 +849,7 @@
   "command.solution.sdks": ".NET SDKs…",
   "command.solution.selectConfiguration": "Select Configuration…",
   "command.solution.trust": "Trust Solution Folder",
+  "command.sourceControl.openChange": "Compare with Original",
   "command.tasks.configure": "Configure Tasks",
   "command.tasks.run": "Run Task…",
   "command.templates.newProject": "New Project…",

@@ -1,4 +1,5 @@
 using System.Reflection;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Codalus.Platform;
@@ -32,16 +33,18 @@ public sealed class DotnetSdkManagerShellTests
 
     private sealed class Machine : IAsyncDisposable
     {
-        public Machine()
+        private static readonly string[] s_folders =
+        [
+            "sdk/10.0.110", "sdk/11.0.100",
+            "shared/Microsoft.NETCore.App/10.0.10", "shared/Microsoft.NETCore.App/11.0.0",
+            "packs/Microsoft.NETCore.App.Ref/10.0.10", "templates/10.0.10",
+            "shared/Microsoft.AspNetCore.App/11.0.0",
+        ];
+
+        public Machine(params string[] more)
         {
             Root = Directory.CreateTempSubdirectory("codalus-sdks-").FullName;
-            foreach (var folder in new[]
-            {
-                "sdk/10.0.110", "sdk/11.0.100",
-                "shared/Microsoft.NETCore.App/10.0.10", "shared/Microsoft.NETCore.App/11.0.0",
-                "packs/Microsoft.NETCore.App.Ref/10.0.10", "templates/10.0.10",
-                "shared/Microsoft.AspNetCore.App/11.0.0",
-            })
+            foreach (var folder in s_folders.Concat(more))
             {
                 Directory.CreateDirectory(Path.Combine(Root, folder));
             }
@@ -103,6 +106,27 @@ public sealed class DotnetSdkManagerShellTests
 
         model.Search = "9.0.3";
         Assert.Equal([".NET SDK 9.0.308"], model.Rows.Where(r => r.Title.Contains("SDK", StringComparison.Ordinal)).Select(r => r.Title));
+    }
+
+    [AvaloniaFact]
+    public async Task At_the_tool_windows_minimum_width_a_read_window_cuts_no_text()
+    {
+        // Out-of-support SDKs and runtimes carry a chip in an Auto column, which took its whole width past the list's
+        // edge at 280 px on a machine that has them (Windows CI, PR 617's run 46424221340: "Out of support" needs 74 px,
+        // 53 px shown). The samples' 8.0 and 9.0 are out of support.
+        await using var machine = new Machine("sdk/8.0.416", "sdk/9.0.308", "shared/Microsoft.NETCore.App/8.0.22", "shared/Microsoft.NETCore.App/9.0.11");
+        await using var f = await OpenAsync(machine);
+        Assert.Contains(f.Shell.DotnetSdksModel.Rows, r => r.Chips.Any(c => c.Text == "Out of support"));
+
+        var tool = f.Shell.Layout.ShowToolWindow(ShellHost.DotnetSdksWindow, focus: false)!;
+        ShellFixture.Pump();
+        var window = new Window { Width = PolishTests.ToolWindowMinWidth, Height = 420, Content = new ContentControl { Content = tool } };
+        window.Show();
+        ShellFixture.Pump();
+        ShellFixture.Pump();
+        var problems = PolishTests.Clipped(window).ToList();
+        window.Close();
+        Assert.True(problems.Count == 0, string.Join('\n', problems));
     }
 
     [AvaloniaFact]

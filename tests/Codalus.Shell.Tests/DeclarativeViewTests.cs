@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using Codalus.Plugins.Protocol;
 using Codalus.Shell.Views;
@@ -60,6 +61,60 @@ public sealed class DeclarativeViewTests
         await ShellFixture.PumpUntil(() => f.Shell.Plugins.GetView(document.ViewId) is null);
         await ShellFixture.PumpUntil(() => !Text(f, "todoboard.summary").Contains("chores.todos.json", StringComparison.Ordinal));
     }
+
+    [AvaloniaFact]
+    public async Task A_plugin_views_rows_have_the_plugins_menu_on_one_row_or_several()
+    {
+        await using var f = ShellFixture.Create(builtInPlugins: Path.Combine(ShellFixture.RepoRoot, "samples", "plugins", "TodoBoard", "bin", ShellFixture.Configuration, "net10.0"));
+        var file = Path.Combine(f.UserData, "chores.todos.json");
+        File.WriteAllText(file, """[ { "title": "Water the plants", "done": false }, { "title": "Buy milk", "done": true }, { "title": "Call the vet", "done": false } ]""");
+        Assert.Null(await f.Shell.OpenFileAsync(file));
+        await ShellFixture.PumpUntil(() => f.Shell.Layout.ActiveDocument is CustomEditorDocument, seconds: 60);
+        var document = (CustomEditorDocument)f.Shell.Layout.ActiveDocument!;
+        await ShellFixture.PumpUntil(() => f.Shell.Plugins.GetView(document.ViewId) is not null, seconds: 60);
+
+        // The table's row ids and contexts reach the shell; when-clauses see the custom editor's view type, the table and
+        // the row's context: an open item can be marked done, a done one not done, and both removed.
+        var rows = ShellHost.PluginViewRows(f.Shell.Plugins.GetView(document.ViewId), "items", [0, 2]);
+        Assert.NotNull(rows);
+        Assert.Equal(["0", "2"], rows.Value.Ids);
+        Assert.Equal("open", rows.Value.Context);
+        Assert.Equal(["todoboard.markDone", "todoboard.remove"], Commands(f.Shell.PluginViewRowMenuItems("todoboard.board", document.ViewId, "items", [0])));
+        Assert.Equal(["todoboard.markOpen", "todoboard.remove"], Commands(f.Shell.PluginViewRowMenuItems("todoboard.board", document.ViewId, "items", [1])));
+        Assert.Empty(f.Shell.PluginViewRowMenuItems("todoboard.summary", document.ViewId, "items", [0])); // another view
+        Assert.Empty(f.Shell.PluginViewRowMenuItems("todoboard.board", document.ViewId, "items", [3])); // no such row
+        Assert.Null(ShellHost.PluginViewRows(f.Shell.Plugins.GetView(document.ViewId), "boards", [0])); // no such table
+
+        // Two rows selected (the table is multi-select), then right-clicking one of them keeps both and opens the menu.
+        await ShellFixture.PumpUntil(() => Items(f)?.ContainerFromIndex(2) is not null);
+        var list = Items(f)!;
+        Assert.Equal(SelectionMode.Multiple, list.SelectionMode);
+        list.Selection.Select(0);
+        list.Selection.Select(2);
+        var request = new ContextRequestedEventArgs();
+        list.ContainerFromIndex(2)!.RaiseEvent(request);
+        Assert.True(request.Handled);
+        Assert.Equal([0, 2], list.Selection.SelectedIndexes.Order());
+
+        // Its Mark Done marks both: the command gets the view, the table and both rows' ids.
+        var args = ShellHost.PluginViewRowArguments(document.ViewId, "items", ["2", "0"]);
+        Assert.Equal([document.ViewId, "items"], args[..2].Select(a => a.GetString()));
+        Assert.Equal(["2", "0"], args[2].EnumerateArray().Select(a => a.GetString()));
+        var menu = f.Shell.PluginViewRowMenu("todoboard.board", document.ViewId, "items", [2, 0]);
+        Assert.NotNull(menu);
+        var markDone = menu.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Avalonia.Automation.AutomationProperties.GetName(i)?.Contains("Mark Done", StringComparison.Ordinal) == true);
+        markDone.Command!.Execute(null);
+        await ShellFixture.PumpUntil(() => Text(f, document.ViewId).Contains("3 of 3 done", StringComparison.Ordinal), seconds: 30);
+        Assert.True(document.IsModified);
+
+        // The selection the plugin keeps comes back with the view: both rows are still selected.
+        await ShellFixture.PumpUntil(() => Items(f)?.Selection.SelectedIndexes.Count == 2);
+    }
+
+    private static ListBox? Items(ShellFixture f) =>
+        f.Window.GetVisualDescendants().OfType<ListBox>().FirstOrDefault(l => Avalonia.Automation.AutomationProperties.GetName(l) == "items");
+
+    private static string[] Commands(IReadOnlyList<Codalus.Workbench.Menus.MenuItem> items) => [.. items.Select(i => i.Command)];
 
     /// <summary>A view's texts, its table cells included, in one string.</summary>
     private static string Text(ShellFixture f, string viewId)
