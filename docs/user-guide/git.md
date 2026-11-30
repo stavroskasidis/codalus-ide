@@ -201,7 +201,7 @@ The diff refreshes by itself after edits, saves and changes to the index, and ke
 
 ## In Solution Explorer
 
-Each file, project and the solution show their state at the bottom left of their icon, as in the classic IDE: a blue lock when committed and unchanged, a red check mark when changed, a green plus when new, a red exclamation mark on a conflict. A project's is its project file's. See [Solution Explorer](solutions.md#solution-explorer).
+Each file, project and the solution show their state in a column just left of their icon, as in the classic IDE: a blue lock when committed and unchanged, a red check mark when changed, a green plus when new, a red exclamation mark on a conflict. A project's is its project file's. See [Solution Explorer](solutions.md#solution-explorer).
 
 ## In the editor
 

@@ -68,8 +68,8 @@ A `.resx` file opens in the **resource editor**, a table of its resources:
 
 **Debug → Start Without Debugging** (`Ctrl+F5`) builds the startup project, then starts it:
 
-- **The startup project** is the first executable project in the solution, unless you chose another with **Set as Startup Project** (Solution Explorer) or Debug → Select Startup Project. Your choice is remembered per solution.
-- **Launch profiles** come from `Properties/launchSettings.json`. Pick one from the arrow beside the toolbar's Start button, or with Debug → Select Launch Profile. The choice is saved with the solution. The Start button's drop-down, as in the classic IDE:
+- **The startup project** is the first executable project in the solution, unless you chose another with **Set as Startup Project** (Solution Explorer) or Debug → Startup and Launch → **Select Startup Project…**, which also lists your [sets of startup projects](debugging.md#launch-profiles-of-several-projects). Your choice is remembered per solution.
+- **Launch profiles** come from `Properties/launchSettings.json`. Pick one from the arrow beside the toolbar's Start button, or with Debug → Startup and Launch → **Select Launch Profile…**. The choice is saved with the solution. The Start button's drop-down, as in the classic IDE:
   - **Start**, with the startup project and its profile;
   - the startup project's **launch profiles**, the one Start uses checked. A profile Codalus can't run (`IISExpress`) is listed dimmed, and its tooltip says why;
   - for a web app (a profile with an `applicationUrl`): **Web Browser**, the browser `F5` debugs the page in (the `debug.browser` setting: Automatic, Chrome, Edge or Chromium; a browser that isn't installed is dimmed), and **Script Debugging** (the `debug.javaScript` setting, [JavaScript debugging](web.md#debugging-the-server-and-the-page-together));

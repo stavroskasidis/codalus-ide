@@ -11,7 +11,7 @@ Codalus IDE 1.0 is the first stable release. Since the first preview, 0.1.0, it 
 - **Compose and Aspire under the debugger**: every .NET service of a compose app on your Debug build, debugged in one session, and every project of an Aspire AppHost ([containers.md](containers.md#compose)).
 
 **App models and languages**
-- **WPF, Windows Forms and WinUI 3** open, edit and build on every OS, and run, debug and test on Windows: the Windows Forms designer with its Toolbox, the WPF XAML Previewer, the Live Visual Tree, and packaged apps ([windows-desktop.md](windows-desktop.md)).
+- **WPF and Windows Forms** open, edit and build on every OS, **WinUI 3** opens and edits on every OS, and all three run, debug and test on Windows: the Windows Forms designer with its Toolbox, the WPF XAML Previewer, the Live Visual Tree, and packaged apps ([windows-desktop.md](windows-desktop.md)).
 - **.NET Framework** projects, old-style ones and `packages.config` included, build on every OS and debug on Windows with a .NET Framework debugger of Codalus IDE's own ([net-framework.md](net-framework.md)). **WCF**: Add Service Reference, CoreWCF, and a WCF Test Client ([wcf.md](wcf.md)).
 - **Visual Basic** ([visual-basic.md](visual-basic.md)) and **F#** ([fsharp.md](fsharp.md)), each with editing, tests and debugging.
 - **.NET MAUI** on Android, iOS simulators, Mac Catalyst and Windows, with the devices, emulators and Android SDK tools built in ([maui.md](maui.md)).
@@ -50,7 +50,7 @@ A 1.x version only adds, or changes what you keep the first time it starts, with
 The pages say more, and list the smaller ones:
 - **Debugging** ([known limitations](debugging.md#known-limitations)): no data breakpoints and no mixed-mode (native) debugging; the Codalus debugger reads sources from your disk, not from embedded sources or Source Link; F# expressions are read as C#'s subset; the async call stack is for state machines only; a macOS remote machine is debugged by netcoredbg.
 - **Windows desktop apps** ([limits](windows-desktop.md#limits), [not available yet](windows-desktop.md#not-available-yet)): they run, debug, preview and design on Windows only. The Windows Forms designer has no Data Sources window or component designer, and a control library's own designers get clicks on the form but not drags ([#461](https://github.com/codalus-dev/codalus-ide/issues/461)). There's no design surface for WPF, and no previewer or XAML Hot Reload for WinUI 3.
-- **.NET MAUI** ([not available yet](maui.md#not-available-yet)): no debugging on an iPhone or iPad, and no MAUI XAML previewer or XAML Hot Reload.
+- **.NET MAUI** ([not available yet](maui.md#not-available-yet), [.NET 11 apps](maui.md#net-11-apps)): .NET 11 apps debug on iPhones and iPads (from 1.1), Mono apps don't; a .NET 11 app on Mac Catalyst isn't debugged, and .NET 11 debug sessions have no Hot Reload. There's no MAUI XAML previewer or XAML Hot Reload.
 - **.NET Framework** ([not supported](net-framework.md#not-supported)): no Mono, mixed-mode debugging, Edit and Continue or test coverage; COM references, ClickOnce, Web Forms, C++/CLI and VSTO aren't supported.
 - **Containers** ([limits](containers.md#limits)): Linux containers only, no HTTPS inside them, and profiling a compose service on Linux engines only.
 - **Testing** ([known limitations](testing.md#known-limitations)): tests that start child processes can't be debugged, and tests run in WSL, containers or over SSH aren't debugged or covered there.
@@ -59,4 +59,4 @@ The pages say more, and list the smaller ones:
 
 ## Windows signing
 
-The Windows installer isn't code-signed yet: signing follows in a 1.0.x update. Until then, its first start shows SmartScreen's "Windows protected your PC": choose **More info**, then **Run anyway** ([installing](getting-started.md#installing)). Windows asks only once. The macOS installer and app are signed and notarized, and the Linux repositories and `.rpm` packages are signed with the project's key.
+The Windows installer isn't code-signed yet: signing follows in a 1.x update. Until then, its first start shows SmartScreen's "Windows protected your PC": choose **More info**, then **Run anyway** ([installing](getting-started.md#installing)). Windows asks only once. The macOS installer and app are signed and notarized, and the Linux repositories and `.rpm` packages are signed with the project's key.

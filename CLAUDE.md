@@ -75,6 +75,16 @@ dotnet run --project benchmarks/Codalus.Benchmarks.FixtureGen -- all samples
 - Every icon is colored in the classic IDE's palette (`docs/ui-guidelines.md`): new icon kinds get a color in `CommandIcons.s_kindColors`. Icons are compiled at build time from committed SVGs (`eng/get-*-icons.sh`, `eng/icons/`); never parse SVG at runtime.
 - UI text is localized (`docs/translating.md`); views use `{l:T key}`.
 
+## Keep the docs true
+
+The user guide says things in more than one place on purpose (a feature's page, the summaries, other areas' limit lists), so a change users can see updates **every page that states the old behavior**, in the same change, not only its own feature page. Search for the feature, its setting and its limit before pushing (`rg -i '<feature>|<setting>' docs/user-guide docs/plugins.md README.md website/Components/Pages`), and check:
+
+- the summaries: `docs/user-guide/whats-new.md` (its **Known limits**), `docs/user-guide/README.md`, `getting-started.md`, `troubleshooting.md`, `compatibility.md`, `dotnet-versions.md`'s table, the repository's `README.md`, and the website's Home, Features and Download pages;
+- every *Limits*, *Known limitations*, *Not available yet* and *Not supported* list that names the area, on any page: a feature that ships comes off each of them; a new limit goes on its area's list, and in whats-new's **Known limits** when it's one of the headline ones;
+- the other areas it reaches (a debugger change is also in `maui.md`, `remote.md`, `containers.md`, `net-framework.md`, `testing.md`; a designer change in `visual-basic.md`).
+
+No promises pinned to a version line that will pass ("in a 1.0.x update", "after 1.0"): write "a 1.x update", or link the issue. `CHANGELOG.md`'s released sections and old checkpoints are history: never edit them to match. Before a release is cut, its `CHANGELOG.md` section is checked against the summaries and limit lists (`docs/release/releasing.md`).
+
 ## Website
 
 `website/` is a static-SSR Blazor app exported to GitHub Pages (`--export <dir>` fails on broken links). Links are relative to the site, never rooted; in-page links carry their path (`docs/git/#stash`); page links end with `/`.

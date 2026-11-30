@@ -4,7 +4,7 @@ A **remote window** works on code that lives somewhere else: on another machine,
 
 ## Opening a remote window
 
-**File → Open Remote Window…** lists **SSH…**, your WSL distributions on Windows, and your running containers (with the docker or podman of Containers → Container Tool). Then give the folder, solution or project to open, as an absolute path on that machine, or `~` for your home folder there. A window with nothing open connects itself; otherwise another window opens.
+**File → Open Remote Window…** lists **SSH…**, your WSL distributions on Windows, and your running containers (with the engine of Containers → Container Engine, `containers.tool`). Then give the folder, solution or project to open, as an absolute path on that machine, or `~` for your home folder there. A window with nothing open connects itself; otherwise another window opens.
 
 From the command line:
 
