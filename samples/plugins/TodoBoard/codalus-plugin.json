@@ -3,10 +3,27 @@
   "version": "1.0.0",
   "displayName": "Todo Board",
   "publisher": "codalus-samples",
-  "description": "A sample plugin with declarative views (API 1.0): a custom editor for *.todos.json files and a summary tool window.",
-  "engines": { "codalus": "^1.0.0" },
+  "description": "A sample plugin with declarative views (API 1.0): a custom editor for *.todos.json files and a summary tool window; since API 1.4.0, a row menu on the board's items.",
+  "engines": { "codalus": "^1.4.0" },
   "entry": { "runtime": "dotnet", "assembly": "TodoBoard.dll", "type": "TodoBoard.TodoBoardPlugin" },
   "contributes": {
+    "commands": [
+      { "id": "todoboard.markDone", "title": "Mark Done", "category": "Todo Board" },
+      { "id": "todoboard.markOpen", "title": "Mark Not Done", "category": "Todo Board" },
+      { "id": "todoboard.remove", "title": "Remove", "category": "Todo Board" }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "todoboard.markDone", "when": "false" },
+        { "command": "todoboard.markOpen", "when": "false" },
+        { "command": "todoboard.remove", "when": "false" }
+      ],
+      "view/row": [
+        { "command": "todoboard.markDone", "group": "1_state", "when": "view == todoboard.board && viewTable == items && viewRowContext == open" },
+        { "command": "todoboard.markOpen", "group": "1_state", "when": "view == todoboard.board && viewTable == items && viewRowContext == done" },
+        { "command": "todoboard.remove", "group": "2_remove", "when": "view == todoboard.board && viewTable == items" }
+      ]
+    },
     "customEditors": [
       { "viewType": "todoboard.board", "displayName": "Todo Board", "filenamePatterns": [ "*.todos.json" ] }
     ],

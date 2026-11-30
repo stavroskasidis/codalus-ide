@@ -1,6 +1,6 @@
 # Plugin API reference
 
-The plugin API, version 1.3.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
+The plugin API, version 1.4.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
 
 ## Codalus.Plugins
 
@@ -970,7 +970,7 @@ Constants of this version of the plugin API.
 | Member | Description |
 |---|---|
 | `const string DeprecationDiagnostic = "CODALUS0001"` | The diagnostic id of deprecated API members (`[Obsolete(..., DiagnosticId = "CODALUS0001")]`). |
-| `const string Version = "1.3.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
+| `const string Version = "1.4.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
 
 ### `PluginInfo`
 
@@ -1508,8 +1508,8 @@ What the user did in a declarative view: `click` (a button), `change` (a text bo
 | `ViewEvent(string ElementId, string Kind, string? Value = null, int? Row = null)` | What the user did in a declarative view: `click` (a button), `change` (a text box's text when confirmed, a check box, a dropdown: `ViewEvent.Value`), `select` (a table row, `ViewEvent.Row`) or `activate` (a table row double-clicked or Enter). |
 | `string ElementId { get; init; }` | The element's id. |
 | `string Kind { get; init; }` | What happened. |
-| `int? Row { get; init; }` | The table row, for a select or an activate. |
-| `string? Value { get; init; }` | The new value, for a change. |
+| `int? Row { get; init; }` | The table row, for a select (the first selected) or an activate. |
+| `string? Value { get; init; }` | The new value, for a change; for a select in a `ViewNode.MultiSelect` table, the selected rows' indexes, comma-separated. |
 
 ### `ViewNode`
 
@@ -1526,13 +1526,16 @@ An element of a declarative view (D2, API 1.0, M22a). A plugin describes its vie
 | `bool Disabled { get; init; }` | The element is shown but can't be used. |
 | `string? Id { get; init; }` | The element's id within its view: events name it, and input survives updates by it. |
 | `string Kind { get; init; }` | What the element is. |
+| `bool MultiSelect { get; init; }` | Whether several of a table's rows can be selected (Ctrl and Shift, since API 1.4.0): its row menu's commands get every selected row, and its `select` event the selected rows' indexes, comma-separated, as the value. |
 | `IReadOnlyList<string>? Options { get; init; }` | A dropdown's options. |
 | `string? Orientation { get; init; }` | A stack's direction: `vertical` (default) or `horizontal`. |
 | `string? Placeholder { get; init; }` | A text box's hint while it's empty. |
+| `IReadOnlyList<string>? RowContexts { get; init; }` | A table's short value per row that the when-clauses of its row menu read as `viewRowContext` (since API 1.4.0), `pending` or `excluded`, so a menu offers what applies to the row. |
+| `IReadOnlyList<string>? RowIds { get; init; }` | A table's id per row, in the order of `ViewNode.Rows` (since API 1.4.0): what the commands of its row menu (the manifest's menu location `view/row`) get for the chosen rows, a path or a key that stays the row's when the view is set again. Without it, a row's id is its index. |
 | `IReadOnlyList<IReadOnlyList<string>>? Rows { get; init; }` | A table's rows, one string per column. |
 | `string? Style { get; init; }` | Text: `heading`, `muted` or `code`; button: `primary`. |
 | `string? Text { get; init; }` | A text's text, a button's or a check box's label. |
-| `string? Value { get; init; }` | A text box's text, or a dropdown's selected option. |
+| `string? Value { get; init; }` | A text box's text, or a dropdown's selected option. A table's selected row's index (since 1.1), or with `ViewNode.MultiSelect` its selected rows' indexes, comma-separated (since 1.4.0). |
 | `static ViewNode Button(string id, string text, bool primary = false)` | A button: a `click` event. |
 | `static ViewNode CheckBox(string id, string text, bool isChecked)` | A check box: a `change` event with `true` or `false`. |
 | `static ViewNode Dropdown(string id, IReadOnlyList<string> options, string? selected = null)` | A dropdown: a `change` event with the chosen option. |

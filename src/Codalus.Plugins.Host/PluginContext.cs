@@ -263,6 +263,9 @@ internal sealed class PluginContext : IPluginContext, ICommands, IWindow, IPlugi
         Options = node.Options is { } options ? [.. options] : null,
         Columns = node.Columns is { } columns ? [.. columns] : null,
         Rows = node.Rows is { } rows ? [.. rows.Select(r => r.ToArray())] : null,
+        RowIds = node.RowIds is { } ids ? [.. ids] : null,
+        RowContexts = node.RowContexts is { } contexts ? [.. contexts] : null,
+        MultiSelect = node.MultiSelect,
         Children = node.Children is { } children ? [.. children.Select(ToDto)] : null,
         Orientation = node.Orientation,
     };

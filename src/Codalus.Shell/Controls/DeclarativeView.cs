@@ -29,10 +29,11 @@ public sealed class DeclarativeView : UserControl
     public event Action<string, string, string?, int?>? Raised;
 
     /// <summary>
-    /// A table row's menu, for the shell's own views (the Source Control Providers window): the table's id and the row,
-    /// selected first. Null, or a null menu, leaves the row without one. Plugins' views have none.
+    /// A table row's menu: the table's id and the selected rows (the row the menu opened on first), selected before. The
+    /// shell's own views (the Source Control Providers window) and, since plugin API 1.4.0, plugins' views (<c>view/row</c>).
+    /// Null, or a null menu, leaves the row without one.
     /// </summary>
-    public Func<string, int, ContextMenu?>? RowMenu { get; set; }
+    public Func<string, IReadOnlyList<int>, ContextMenu?>? RowMenu { get; set; }
 
     /// <summary>The empty state while the plugin hasn't set its view yet.</summary>
     public string EmptyText { get; set; } = "Loading…";
@@ -238,11 +239,20 @@ public sealed class DeclarativeView : UserControl
             return grid;
         }
 
-        var list = new ListBox { ItemsSource = rows.Select(r => Row(r, header: false)).ToList(), MaxHeight = 480 };
-        // A table's value is its selected row's index (ADR 0113): a view drawn again keeps showing what's selected.
-        if (int.TryParse(node.Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var selected) && selected < rows.Length)
+        var list = new ListBox
         {
-            list.SelectedIndex = selected;
+            ItemsSource = rows.Select(r => Row(r, header: false)).ToList(),
+            MaxHeight = 480,
+            SelectionMode = node.MultiSelect ? SelectionMode.Multiple : SelectionMode.Single,
+        };
+        // A table's value is its selected row's index (ADR 0113), or a multi-select table's indexes, comma-separated (plugin
+        // API 1.4.0): a view drawn again keeps showing what's selected.
+        foreach (var part in (node.Value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(node.MultiSelect ? int.MaxValue : 1))
+        {
+            if (int.TryParse(part, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var selected) && selected < rows.Length)
+            {
+                list.Selection.Select(selected);
+            }
         }
 
         Avalonia.Automation.AutomationProperties.SetName(list, id);
@@ -250,7 +260,7 @@ public sealed class DeclarativeView : UserControl
         {
             if (list.SelectedIndex >= 0)
             {
-                Raise(id, "select", null, list.SelectedIndex);
+                Raise(id, "select", node.MultiSelect ? string.Join(',', SelectedRows(list)) : null, list.SelectedIndex);
             }
         };
         list.DoubleTapped += (_, _) =>
@@ -293,8 +303,13 @@ public sealed class DeclarativeView : UserControl
             return;
         }
 
-        list.SelectedIndex = index;
-        if (rowMenu(id, index) is not { } menu)
+        // A row outside the selection becomes the selection; one in it keeps the others (several files' menu).
+        if (!SelectedRows(list).Contains(index))
+        {
+            list.SelectedIndex = index;
+        }
+
+        if (rowMenu(id, [index, .. SelectedRows(list).Where(r => r != index)]) is not { } menu)
         {
             return;
         }
@@ -309,6 +324,10 @@ public sealed class DeclarativeView : UserControl
 
         menu.Open(list);
     }
+
+    /// <summary>A table's selected rows, in order.</summary>
+    private static List<int> SelectedRows(ListBox list) =>
+        [.. (list.Selection.SelectedIndexes ?? []).Where(i => i >= 0).Order()];
 
     /// <summary>A row of buttons that wraps onto a new line in a narrow pane, rather than cutting a button off.</summary>
     private WrapPanel Toolbar(ViewNodeDto node)
