@@ -2673,6 +2673,7 @@
   "msg.browserDebug.didntRestart": "dotnet watch didn't start {0} again after a restart, so debugging stopped (see Output → Run: {0}).",
   "msg.browserDebug.isntAUrlOrAnHtml": "'{0}' isn't a URL or an HTML file.",
   "msg.browserDebug.joinedWithoutHotReload": "{0} joined the session without Hot Reload: edits to it take effect after a restart.",
+  "msg.browserDebug.ownProfile": "Another debugging browser has the profile: this page opens in a browser of its own ({0}).",
   "msg.browserDebug.restart": "Restart",
   "msg.browserDebug.restartingWithTheApp": "Restarting with {0}…",
   "msg.browserDebug.serverComponentsKeepTheirCode": "Components that run on the server (InteractiveServer, or InteractiveAuto before WebAssembly loads) keep their old code too.",
