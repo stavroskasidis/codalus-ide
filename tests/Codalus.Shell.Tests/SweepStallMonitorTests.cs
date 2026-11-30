@@ -109,13 +109,9 @@ public sealed class SweepStallMonitorTests
             // The UI thread busy for 700 ms (layout, a command's own work): it ran on a core for most of the wait.
             Assert.Null(BlockUntilMeasured(stall, 700, spin: true));
             await PumpUntilRecordedAsync(stall);
-            if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
-            {
-                Assert.Null(stall.CpuOfMax); // macOS: not read
-                return;
-            }
-
-            var match = System.Text.RegularExpressions.Regex.Match(stall.CpuOfMax ?? string.Empty, @"^the UI thread ran (\d+) ms of it, the machine's cores were (\d+)% busy, \d+ (page fault\(s\) in the process|major page fault\(s\) on the UI thread)$");
+            // macOS reads no page faults (Mach's thread_info and host_statistics give the rest, macOS CI run 46511221495).
+            var faults = OperatingSystem.IsMacOS() ? string.Empty : @", \d+ (page fault\(s\) in the process|major page fault\(s\) on the UI thread)";
+            var match = System.Text.RegularExpressions.Regex.Match(stall.CpuOfMax ?? string.Empty, @"^the UI thread ran (\d+) ms of it, the machine's cores were (\d+)% busy" + faults + "$");
             Assert.True(match.Success, $"The stall of {stall.MaxMilliseconds:0} ms said: {stall.CpuOfMax ?? "nothing"}.");
             var ran = int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
             var busy = int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
@@ -162,6 +158,14 @@ public sealed class SweepStallMonitorTests
             release.Wait(TimeSpan.FromSeconds(70));
             Assert.Null(await sampled);
             await PumpUntilRecordedAsync(stall);
+
+            if (OperatingSystem.IsMacOS())
+            {
+                // Mach's run state: the UI thread waiting on the lock (S), as Linux's kernel says; no stack on macOS.
+                Assert.Contains("; in the kernel S", stall.JobOfMax ?? $"nothing (a stall of {stall.MaxMilliseconds:0} ms)", StringComparison.Ordinal);
+                Assert.Null(stall.StackOfMax);
+                return;
+            }
 
             if (!OperatingSystem.IsLinux())
             {
