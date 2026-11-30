@@ -47,7 +47,7 @@ public static class WindowsUninstallEntries
                 foreach (var name in uninstall.GetSubKeyNames())
                 {
                     using var key = uninstall.OpenSubKey(name);
-                    if (key?.GetValue("DisplayName") is not string display || !display.Contains(".NET", StringComparison.Ordinal)
+                    if (key?.GetValue("DisplayName") is not string display || !IsDotnet(display)
                         || key.GetValue("SystemComponent") is int and 1)
                     {
                         continue;
@@ -67,6 +67,13 @@ public static class WindowsUninstallEntries
 
         return [.. entries.DistinctBy(e => (e.DisplayName, e.Installer))];
     }
+
+    /// <summary>
+    /// Whether an entry's name is .NET's: <c>.NET</c> in it, or the Windows Desktop Runtime's, whose name has none
+    /// (<c>Microsoft Windows Desktop Runtime - 8.0.34 (x64)</c>, found missing on a Windows machine).
+    /// </summary>
+    public static bool IsDotnet(string displayName) =>
+        displayName.Contains(".NET", StringComparison.Ordinal) || displayName.StartsWith("Microsoft Windows Desktop Runtime", StringComparison.Ordinal);
 
     /// <summary>
     /// The program an uninstall command line runs, when it's an installer of its own: <c>"C:\…\dotnet-sdk-10.0.104-win-x64.exe"

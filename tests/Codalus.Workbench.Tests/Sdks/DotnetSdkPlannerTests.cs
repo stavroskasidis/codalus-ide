@@ -253,6 +253,28 @@ public sealed class DotnetSdkPlannerTests
     }
 
     [Fact]
+    public void Windows_reads_the_names_of_old_sdks_and_of_the_desktop_runtime()
+    {
+        // Names a Windows machine has (issue 611's validation): the dash of SDKs before 2.1.300, and the Windows Desktop
+        // Runtime's own installer, whose name has no ".NET".
+        var (facts, installation) = WindowsFacts(["2.1.202", "10.0.112"], [(DotnetFrameworks.NetCore, "10.0.12"), (DotnetFrameworks.WindowsDesktop, "9.0.23")],
+            Entry("Microsoft .NET Core SDK - 2.1.202 (x64)", "dotnet-sdk-2.1.202-win-x64.exe"),
+            Entry("Microsoft Windows Desktop Runtime - 9.0.23 (x64)", "windowsdesktop-runtime-9.0.23-win-x64.exe"));
+
+        Assert.EndsWith(@"dotnet-sdk-2.1.202-win-x64.exe"" /uninstall /quiet /norestart", Assert.Single(DotnetSdkPlanner.RemoveSdk(facts, installation, "2.1.202").Commands).Command, StringComparison.Ordinal);
+        Assert.EndsWith(@"windowsdesktop-runtime-9.0.23-win-x64.exe"" /uninstall /quiet /norestart",
+            Assert.Single(DotnetSdkPlanner.RemoveRuntime(facts, installation, new DotnetRuntime(DotnetFrameworks.WindowsDesktop, "9.0.23")).Commands).Command, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Microsoft .NET SDK 10.0.303 (x64)", true)]
+    [InlineData("Microsoft Windows Desktop Runtime - 8.0.34 (x64)", true)]
+    [InlineData("Microsoft ASP.NET Core 7.0.20 - Shared Framework (x86)", true)]
+    [InlineData("Contoso Tools 3.1", false)]
+    public void Windows_lists_the_entries_that_are_dotnets(string name, bool dotnet) =>
+        Assert.Equal(dotnet, WindowsUninstallEntries.IsDotnet(name));
+
+    [Fact]
     public void Windows_matches_the_entry_of_the_folders_architecture()
     {
         var machine = new FakeDotnetMachine(PlatformKind.Windows, @"C:\Users\u").WithRoot(@"C:\Program Files (x86)\dotnet", ["10.0.110", "10.0.112"], (DotnetFrameworks.NetCore, "10.0.10"));

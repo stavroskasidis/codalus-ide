@@ -850,9 +850,10 @@ public static partial class DotnetSdkPlanner
     /// <summary>
     /// The names .NET's installers give their entries: <c>Microsoft .NET SDK 10.0.104 (x64)</c>, <c>Microsoft .NET Runtime -
     /// 10.0.4 (x64)</c>, <c>Microsoft ASP.NET Core 10.0.4 - Shared Framework (x64)</c>, <c>Microsoft Windows Desktop Runtime
-    /// - 10.0.4 (x64)</c> (with <c>.NET Core</c> before .NET 5); the classic IDE's installer adds <c>from</c> and its name.
+    /// - 10.0.4 (x64)</c> (with <c>.NET Core</c> before .NET 5, and a dash after <c>SDK</c> before 2.1.300: <c>Microsoft .NET
+    /// Core SDK - 2.1.202 (x64)</c>); the classic IDE's installer adds <c>from</c> and its name.
     /// </summary>
-    [GeneratedRegex(@"^Microsoft (?:(?<sdk>\.NET(?: Core)? SDK) (?<version>\S+)|(?<core>\.NET(?: Core)? Runtime) - (?<version>\S+)|(?<asp>ASP\.NET Core) (?<version>\S+) - Shared Framework|(?<desktop>Windows Desktop Runtime) - (?<version>\S+)) \((?<arch>x64|x86|arm64)\)(?: from (?<owner>.+))?$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^Microsoft (?:(?<sdk>\.NET(?: Core)? SDK)(?: -)? (?<version>\S+)|(?<core>\.NET(?: Core)? Runtime) - (?<version>\S+)|(?<asp>ASP\.NET Core) (?<version>\S+) - Shared Framework|(?<desktop>Windows Desktop Runtime) - (?<version>\S+)) \((?<arch>x64|x86|arm64)\)(?: from (?<owner>.+))?$", RegexOptions.CultureInvariant)]
     private static partial Regex EntryName();
 
     /// <summary>The user's own .NET folder: <c>~/.dotnet</c>, or <c>%LOCALAPPDATA%\Microsoft\dotnet</c> (dotnet-install.ps1's).</summary>
