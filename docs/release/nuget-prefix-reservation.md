@@ -8,10 +8,11 @@ and the request to send.
 
 ## Where things stand (2026-11-30)
 
-- The packages' owner on nuget.org is the maintainer's personal account.
 - The organization **[`codalus-dev`](https://www.nuget.org/organization/codalus-dev)** (created 2026-11-30, the same
-  name as the GitHub organization that owns the repository) is to own the packages and the prefix, so the project
-  doesn't depend on one person's account.
+  name as the GitHub organization that owns the repository) owns the three packages, and the trusted publishing
+  policy the `nuget` job uses is its own (steps 1 and 2, done 2026-11-30), so the project doesn't depend on one
+  person's account. The request to reserve the prefix for the organization (step 3) was sent on 2026-11-30: what's
+  left is nuget.org's answer, and step 4 after a grant.
 - nuget.org has no other package that starts with `Codalus`: a search for `codalus` lists only these three.
 - Plugins don't use the prefix: their IDs are `<publisher>.<name>` ([plugins.md](../plugins.md#publishing)), so the
   prefix can be private (only the organization publishes under it).
@@ -76,7 +77,7 @@ the packages its owner owns.
 > Thank you,
 > `<name>`
 
-## Before sending
+## Before sending (sent 2026-11-30)
 
 - [x] The organization account, `codalus-dev` (2026-11-30).
 - [x] The repository is public (2026-10-11).
@@ -85,8 +86,8 @@ the packages its owner owns.
       versions on nuget.org now were packed before the author was set and show the package ID as their author; each
       package's next version (a release pushes only a version that changed) shows `Codalus IDE contributors`.
 - [ ] Two-factor authentication on the account that administers the organization.
-- [ ] Step 1: the organization owns the three packages.
-- [ ] Step 2: the trusted publishing policy is the organization's.
+- [x] Step 1: the organization owns the three packages (2026-11-30).
+- [x] Step 2: the trusted publishing policy is the organization's (2026-11-30).
 
 ## History
 
