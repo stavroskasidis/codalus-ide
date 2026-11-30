@@ -11,7 +11,9 @@ namespace Codalus.Shell.Tests;
 /// <c>codalus-plugin.nls.json</c>). A translation keeps its English's <c>{0}</c> placeholders (in any order),
 /// <c>$(name)</c> tokens and underscores (a menu's access key, or a name such as <c>JAVA_HOME</c>), has only keys the
 /// English has, and is named by a BCP 47 locale. An empty string is untranslated and shows the English. With
-/// <c>CODALUS_UPDATE_LOCALIZATION=1</c>, keys the English no longer has are removed from every translation.
+/// <c>CODALUS_UPDATE_LOCALIZATION=1</c>, keys the English no longer has are removed from every translation. A shell
+/// catalogue that names its language (<c>language.name</c>), and so is offered in the setup and Options, is complete: it
+/// translates every string of <c>en.json</c>, so new UI text is translated in the change that adds it (CLAUDE.md).
 /// </summary>
 public sealed partial class TranslationCatalogTests
 {
@@ -76,6 +78,42 @@ public sealed partial class TranslationCatalogTests
         }
 
         Assert.True(problems.Count == 0, $"{problems.Count} translation problems (docs/translating.md):\n" + string.Join("\n", problems.Take(50)));
+    }
+
+    [Fact]
+    public async Task Every_offered_translation_has_every_string_of_the_english()
+    {
+        var folder = Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Shell", "Localization");
+        var english = Strings(await File.ReadAllTextAsync(Path.Combine(folder, "en.json"), TestContext.Current.CancellationToken), out _);
+        var gaps = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(folder, "*.json").Where(f => Path.GetFileName(f) != "en.json").Order(StringComparer.Ordinal))
+        {
+            var missing = Missing(Strings(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken), out _), english);
+            if (missing.Count > 0)
+            {
+                gaps.Add($"{Relative(path)}: {missing.Count} strings untranslated: {string.Join(", ", missing.Take(15))}{(missing.Count > 15 ? ", …" : "")}");
+            }
+        }
+
+        Assert.True(gaps.Count == 0, "Translate new or changed UI text into every language that ships, in the same change (CLAUDE.md, docs/translating.md):\n" + string.Join("\n", gaps));
+    }
+
+    /// <summary>
+    /// The strings of <paramref name="english"/> an offered translation leaves out or empty; none for one still in progress
+    /// (no <c>language.name</c>: it isn't offered, and its gaps show in English).
+    /// </summary>
+    internal static List<string> Missing(Dictionary<string, string> translation, Dictionary<string, string> english) =>
+        translation.GetValueOrDefault("language.name") is not { Length: > 0 }
+            ? []
+            : [.. english.Keys.Where(k => translation.GetValueOrDefault(k) is not { Length: > 0 })];
+
+    [Fact]
+    public void An_offered_translation_must_be_complete_and_one_in_progress_needn_t()
+    {
+        Assert.Empty(Missing(new() { ["language.name"] = "Italiano", ["saved"] = "Salvati", ["size"] = "{0:N0} byte" }, new() { ["language.name"] = "English", ["saved"] = "Saved", ["size"] = "{0:N0} bytes" }));
+        Assert.Equal(["size"], Missing(new() { ["language.name"] = "Italiano", ["saved"] = "Salvati" }, new() { ["language.name"] = "English", ["saved"] = "Saved", ["size"] = "{0:N0} bytes" }));
+        Assert.Equal(["saved"], Missing(new() { ["language.name"] = "Italiano", ["saved"] = "", ["size"] = "x" }, new() { ["language.name"] = "English", ["saved"] = "Saved", ["size"] = "{0:N0} bytes" })); // empty is untranslated
+        Assert.Empty(Missing(new() { ["saved"] = "Salvati" }, new() { ["language.name"] = "English", ["saved"] = "Saved", ["size"] = "{0:N0} bytes" })); // in progress
     }
 
     /// <summary>What's wrong with the translation <paramref name="json"/> for <paramref name="locale"/> against its English.</summary>
