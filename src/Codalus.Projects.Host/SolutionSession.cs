@@ -1296,7 +1296,8 @@ internal sealed partial class SolutionSession : IAsyncDisposable
 
     // ------------------------------------------------------------------ file operations
 
-    public FileOperationResult CreateFile(CreateFileParams parameters)
+    /// <summary>Creates the file; the owning project's <c>Folder</c> items for the folders it is in go (<see cref="ProjectItems.FileAdded"/>).</summary>
+    public async Task<FileOperationResult> CreateFileAsync(CreateFileParams parameters)
     {
         var path = System.IO.Path.GetFullPath(parameters.Path);
         if (File.Exists(path) || Directory.Exists(path))
@@ -1306,19 +1307,25 @@ internal sealed partial class SolutionSession : IAsyncDisposable
 
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
         File.WriteAllText(path, parameters.Contents ?? string.Empty);
-        return new FileOperationResult([], [path]);
+        var updated = await EditOwningProjectAsync(path, items => items.FileAdded(path), HasFolderItems).ConfigureAwait(false);
+        return new FileOperationResult(updated, [path]);
     }
 
-    public FileOperationResult CreateFolder(CreateFolderParams parameters)
+    /// <summary>
+    /// Creates the folder and, as the classic IDE does, a <c>Folder</c> item for it in the owning project, so it shows
+    /// in the project while empty, not only with Show All Files (#614).
+    /// </summary>
+    public async Task<FileOperationResult> CreateFolderAsync(CreateFolderParams parameters)
     {
-        var path = System.IO.Path.GetFullPath(parameters.Path);
+        var path = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(parameters.Path));
         if (File.Exists(path) || Directory.Exists(path))
         {
             throw new IOException($"'{System.IO.Path.GetFileName(path)}' already exists.");
         }
 
         Directory.CreateDirectory(path);
-        return new FileOperationResult([], [path]);
+        var updated = await EditOwningProjectAsync(path, items => items.AddFolder(path)).ConfigureAwait(false);
+        return new FileOperationResult(updated, [path]);
     }
 
     public async Task<FileOperationResult> RenameAsync(RenameParams parameters, CancellationToken cancellationToken)

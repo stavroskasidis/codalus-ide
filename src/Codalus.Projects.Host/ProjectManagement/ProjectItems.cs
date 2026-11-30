@@ -412,6 +412,64 @@ internal sealed class ProjectItems : IDisposable
         }
     }
 
+    /// <summary>
+    /// New Folder: a <c>Folder</c> item for a folder in the project's folder that holds no item, so the project shows it
+    /// without Show All Files, as the classic IDE writes it (<c>&lt;Folder Include="Models\" /&gt;</c>).
+    /// </summary>
+    public void AddFolder(string folder)
+    {
+        folder = Normalize(folder);
+        if (!IsUnder(folder, _directory) || HoldsItems(folder))
+        {
+            return;
+        }
+
+        var value = Relative(folder) + "\\";
+        if (TopLevelItems(Xml).LastOrDefault(e => e.ItemType.Equals("Folder", StringComparison.OrdinalIgnoreCase) && e.Include.Length > 0 && e.Condition.Length == 0 && e.Parent.Condition.Length == 0) is { } last)
+        {
+            last.Parent.InsertAfterChild(Xml.CreateItemElement("Folder", value), last); // with the others, not sorted in among other items
+        }
+        else
+        {
+            AddElement("Folder", ItemOperations.Include, value);
+        }
+
+        Reevaluate();
+    }
+
+    /// <summary>
+    /// A file arrived and is an item: the <c>Folder</c> items of the folders it is in go, as the classic IDE takes them
+    /// away, since the file shows those folders now.
+    /// </summary>
+    public void FileAdded(string file)
+    {
+        file = Normalize(file);
+        if (!ItemsFor(file).Any())
+        {
+            return;
+        }
+
+        var folders = TopLevelItems(Xml)
+            .Where(e => e.ItemType.Equals("Folder", StringComparison.OrdinalIgnoreCase) && e.Include.Length > 0 && e.Condition.Length == 0 && e.Parent.Condition.Length == 0
+                        && SinglePath(e) is { } value && IsUnder(file, Full(value)))
+            .ToList();
+        foreach (var element in folders)
+        {
+            RemoveElement(element);
+        }
+
+        if (folders.Count > 0)
+        {
+            Reevaluate();
+        }
+    }
+
+    /// <summary>Whether a file item or a <c>Folder</c> item of the project is the folder or under it.</summary>
+    private bool HoldsItems(string folder) =>
+        _project.Items.Any(i => i.EvaluatedInclude.Length > 0
+                                && IsSameOrUnder(Full(i.EvaluatedInclude), folder)
+                                && (i.ItemType.Equals("Folder", StringComparison.OrdinalIgnoreCase) || IsFileItemType(i.ItemType)));
+
     /// <summary>Adds links to files outside the project, shown in <paramref name="folder"/> (files inside are just included).</summary>
     public void AddLinks(IEnumerable<string> files, string folder)
     {

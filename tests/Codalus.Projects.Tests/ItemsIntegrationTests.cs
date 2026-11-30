@@ -284,6 +284,39 @@ public sealed class ItemsIntegrationTests : IAsyncLifetime
         await Assert.ThrowsAsync<JsonRpcRemoteException>(() => _items.AddExistingAsync(App, Path.Combine(AppDir, "Forms"), [outside], asLink: false, Timeout()));
     }
 
+    [Fact]
+    public async Task A_new_folder_is_a_folder_item_until_a_file_fills_it()
+    {
+        // #614: an empty folder that isn't an item shows only with Show All Files, so New Folder writes a Folder item,
+        // as the classic IDE does, and the first file in it takes the item away.
+        await OpenAsync();
+        var original = Text(App);
+        var models = Path.Combine(AppDir, "Models");
+        static bool IsFolderItem(ProjectItemInfo item, string path) =>
+            item.Kind == "Folder" && Path.TrimEndingDirectorySeparator(item.Path) == path;
+
+        var created = await _service.CreateFolderAsync(models, Timeout());
+        Assert.Equal([App], created.UpdatedFiles);
+        Assert.Contains("<Folder Include=\"Empty\\\" />\n    <Folder Include=\"Models\\\" />", Text(App), StringComparison.Ordinal);
+        Assert.Contains(_service.Projects[App].Items, i => IsFolderItem(i, models));
+
+        // A folder in a new folder: its own item; the outer folder's stays until a file is in it.
+        var entities = Path.Combine(models, "Entities");
+        await _service.CreateFolderAsync(entities, Timeout());
+        Assert.Contains("<Folder Include=\"Models\\Entities\\\" />", Text(App), StringComparison.Ordinal);
+
+        var order = Path.Combine(entities, "Order.cs");
+        var file = await _service.CreateFileAsync(order, "namespace App.Models;\n", Timeout());
+        Assert.Equal([App], file.UpdatedFiles);
+        Assert.Equal(original, Text(App));
+        Assert.DoesNotContain(_service.Projects[App].Items, i => IsFolderItem(i, models) || IsFolderItem(i, entities));
+        Assert.Contains(_service.Projects[App].Items, i => i.Path == order);
+
+        // A file where no Folder item is left: the project file stays as it is.
+        Assert.Empty((await _service.CreateFileAsync(Path.Combine(models, "Customer.cs"), "namespace App.Models;\n", Timeout())).UpdatedFiles);
+        Assert.Equal(original, Text(App));
+    }
+
     // ------------------------------------------------------------------ moves between projects
 
     [Fact]

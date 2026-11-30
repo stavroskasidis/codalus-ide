@@ -28,8 +28,8 @@ The build host (`codalus-buildhost`, [ADR 0004](adr/0004-project-system.md)) own
 | `project/reevaluate` | `{path}` | `{}` | |
 | `restore/run` | `{path?}` | `{}` | Starts `dotnet restore` (solution when `path` is null); trusted only. |
 | `fs/list` | `{path}` | `{entries: [{path, isDirectory}]}` | Non-hidden entries of a folder. |
-| `fs/createFile` | `{path, contents?}` | `FileOperationResult` | Fails if the file exists. |
-| `fs/createFolder` | `{path}` | `FileOperationResult` | |
+| `fs/createFile` | `{path, contents?}` | `FileOperationResult` | Fails if the file exists. In a trusted solution, removes the owning project's `Folder` items for the folders the file is in, once it is an item. |
+| `fs/createFolder` | `{path}` | `FileOperationResult` | In a trusted solution (not folder mode), adds `<Folder Include="Path\" />` to the owning project when nothing of the project is in the folder, so the empty folder shows. |
 | `fs/rename` | `{oldPath, newPath}` | `FileOperationResult` | Files, folders and project files; updates explicit items, `DependentUpon`, project references and solution entries. |
 | `fs/move` | `{sources, targetFolder, copy}` | `FileOperationResult` | Same updates as rename (not for copies). |
 | `fs/delete` | `{paths}` | `FileOperationResult` | Moves to the OS trash; removes explicit items and, for project files, the solution entry. |

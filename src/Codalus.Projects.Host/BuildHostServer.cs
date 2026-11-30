@@ -81,8 +81,8 @@ internal sealed class BuildHostServer : IAsyncDisposable, IHostEvents
         });
         OnRequest(ProjectMethods.Restore, json.RestoreParams, json.EmptyResult, (p, _) => Sync(() => Session.StartRestore(p.Path)));
         OnRequest(ProjectMethods.ListDirectory, json.ListDirectoryParams, json.ListDirectoryResult, (p, _) => Guard(() => Task.FromResult(Session.ListDirectory(p))));
-        OnRequest(ProjectMethods.CreateFile, json.CreateFileParams, json.FileOperationResult, (p, _) => Guard(() => Task.FromResult(Session.CreateFile(p))));
-        OnRequest(ProjectMethods.CreateFolder, json.CreateFolderParams, json.FileOperationResult, (p, _) => Guard(() => Task.FromResult(Session.CreateFolder(p))));
+        OnRequest(ProjectMethods.CreateFile, json.CreateFileParams, json.FileOperationResult, (p, _) => Guard(() => Session.CreateFileAsync(p)));
+        OnRequest(ProjectMethods.CreateFolder, json.CreateFolderParams, json.FileOperationResult, (p, _) => Guard(() => Session.CreateFolderAsync(p)));
         OnRequest(ProjectMethods.Rename, json.RenameParams, json.FileOperationResult, (p, ct) => Guard(() => Session.RenameAsync(p, ct)));
         OnRequest(ProjectMethods.Move, json.MoveParams, json.FileOperationResult, (p, ct) => Guard(() => Session.MoveAsync(p, ct)));
         OnRequest(ProjectMethods.Delete, json.DeleteParams, json.FileOperationResult, (p, ct) => Guard(() => Session.DeleteAsync(p, ct)));
