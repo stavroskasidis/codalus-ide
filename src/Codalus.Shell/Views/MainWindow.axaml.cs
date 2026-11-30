@@ -50,6 +50,26 @@ public sealed partial class MainWindow : Window, IShellWindow
     /// <summary>For the XAML runtime loader and designer; the shell attaches through the other constructor.</summary>
     public MainWindow() => InitializeComponent();
 
+    /// <summary>The open solution switcher's menu, under the solution's name (null: closed).</summary>
+    internal ContextMenu? SolutionSwitcherMenu { get; private set; }
+
+    /// <summary>Opens the solution switcher under the solution's name in the title bar.</summary>
+    internal void OpenSolutionSwitcher()
+    {
+        SolutionSwitcherMenu?.Close();
+        var menu = _shell.CreateSolutionSwitcherMenu();
+        menu.Placement = Avalonia.Controls.PlacementMode.BottomEdgeAlignedLeft;
+        menu.Closed += (_, _) =>
+        {
+            if (SolutionSwitcherMenu == menu)
+            {
+                SolutionSwitcherMenu = null;
+            }
+        };
+        SolutionSwitcherMenu = menu;
+        menu.Open(SolutionSwitcher);
+    }
+
     public MainWindow(ShellHost shell)
         : this()
     {
@@ -63,6 +83,7 @@ public sealed partial class MainWindow : Window, IShellWindow
         DataContext = shell;
         ApplyPlacement(shell.InitialPlacement);
         MenuBuilder.Attach(this, MenuBar, shell);
+        SolutionSwitcher.Click += (_, _) => OpenSolutionSwitcher();
         DockDropSizer.Attach(this, shell.Layout.Factory);
 
         // Connect to <agent>'s view is made the first time it opens (M50): hidden, it still cost every start its controls

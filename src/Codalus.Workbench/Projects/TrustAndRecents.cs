@@ -156,6 +156,21 @@ public sealed class RecentSolutions(string file, Func<DateTimeOffset>? clock = n
         }
     });
 
+    /// <summary>How many entries the title bar's solution switcher lists.</summary>
+    public const int SwitcherMax = 10;
+
+    /// <summary>
+    /// The entries the title bar's solution switcher lists: the most recently opened first, without the solution or folder
+    /// open in this window (<paramref name="open"/>), at most <paramref name="max"/>.
+    /// </summary>
+    public static IReadOnlyList<RecentEntry> ForSwitcher(IEnumerable<RecentEntry> entries, string? open, int max = SwitcherMax)
+    {
+        var current = open is null ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(open));
+        return [.. entries
+            .Where(e => current is null || !SolutionService.PathComparer.Equals(Path.TrimEndingDirectorySeparator(e.Path), current))
+            .Take(max)];
+    }
+
     /// <summary>The entries the start window shows, in groups: Pinned, Today, Yesterday, This week, This month, Older.</summary>
     public static IReadOnlyList<(string Group, IReadOnlyList<RecentEntry> Entries)> Group(IEnumerable<RecentEntry> entries, DateTimeOffset now)
     {

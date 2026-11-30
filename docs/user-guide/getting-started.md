@@ -160,6 +160,15 @@ It doesn't show:
 
 File → Start Window brings it back. Environment → On Startup (`workbench.startup`) can open an empty window or the last solution instead (the first recent entry that's there).
 
+### Switching solutions
+
+**The solution's name** in the title bar is a switcher: click it for your ten most recent solutions, projects and folders, newest first (the open one isn't listed; hover an entry for its path). Pick one and Codalus IDE asks where to open it:
+- **This Window** closes the open solution (asking to save changes first) and opens it here.
+- **New Window** opens it in a window of its own and leaves this one as it is.
+- **Cancel** opens nothing.
+
+An entry whose files are gone offers to leave the list instead. The full history (up to 50 entries) stays in the start window and File → Open Recent.
+
 **Started from the Dock, Finder or a desktop menu** on macOS and Linux, Codalus IDE reads your login shell's `PATH` and other variables (Homebrew's tools, `DOTNET_ROOT`, proxies), as a terminal has them. The window shows at once; what starts tools waits for those variables, up to 6 seconds: the environment check, the helper processes, git and the start window.
 
 **Several files at once** (Open with on a selection of files, files dropped on the window, or several `codalus <file>` within a moment) open as tabs behind the active one, and only the last becomes active.

@@ -156,6 +156,29 @@ public sealed class TrustAndRecentsTests : IDisposable
     }
 
     [Fact]
+    public void The_solution_switcher_lists_the_ten_most_recent_entries_without_the_open_one()
+    {
+        var recent = new RecentSolutions(Path.Combine(_dir, "recent.json"));
+        for (var i = 0; i < 15; i++)
+        {
+            recent.Add(Path.Combine(_dir, $"s{i}.sln"));
+        }
+
+        recent.Add(Path.Combine(_dir, "folder"));
+
+        // Nothing open: the ten newest, newest first.
+        Assert.Equal(["folder", .. Enumerable.Range(6, 9).Reverse().Select(i => $"s{i}.sln")], RecentSolutions.ForSwitcher(recent.Entries, null).Select(e => e.Name));
+
+        // The open one, under another spelling (a trailing separator), is left out and the next one takes its place.
+        var open = Path.Combine(_dir, "folder") + Path.DirectorySeparatorChar;
+        Assert.Equal(Enumerable.Range(5, 10).Reverse().Select(i => $"s{i}.sln"), RecentSolutions.ForSwitcher(recent.Entries, open).Select(e => e.Name));
+        Assert.Equal(RecentSolutions.SwitcherMax, RecentSolutions.ForSwitcher(recent.Entries, Path.Combine(_dir, "s3.sln")).Count);
+        Assert.DoesNotContain(RecentSolutions.ForSwitcher(recent.Entries, Path.Combine(_dir, "s14.sln")), e => e.Name == "s14.sln");
+        Assert.Equal(["folder", "s14.sln"], RecentSolutions.ForSwitcher(recent.Entries, null, max: 2).Select(e => e.Name));
+        Assert.Empty(RecentSolutions.ForSwitcher([], null));
+    }
+
+    [Fact]
     public void Recent_entries_keep_their_times_and_pins_group_by_date_and_read_the_older_file()
     {
         // Wednesday 14 October 2026, noon.

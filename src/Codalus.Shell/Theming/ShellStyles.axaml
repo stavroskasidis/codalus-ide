@@ -1531,11 +1531,18 @@
   <Style Selector="Button.searchBox.compact TextBlock.searchText">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <Style Selector="Border.solutionName">
+  <Style Selector="Button.solutionName">
     <Setter Property="Background" Value="{DynamicResource Shell.TitleBar.Chip}" />
+    <Setter Property="Foreground" Value="{DynamicResource Shell.TitleBar.Foreground}" />
+    <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="8,3" />
     <Setter Property="Margin" Value="4,0" />
+    <Setter Property="MinHeight" Value="0" />
+  </Style>
+  <Style Selector="Button.solutionName:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.solutionName:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Shell.TitleBar.Hover}" />
+    <Setter Property="Foreground" Value="{DynamicResource Shell.TitleBar.Foreground}" />
   </Style>
 
   <!-- Status bar entries. -->
