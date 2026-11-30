@@ -37,6 +37,14 @@ public static class MenuLocations
     /// </summary>
     public const string GitChangesBranch = "gitChanges/branch";
 
+    /// <summary>
+    /// A file's menu in the Source Control Providers window (plugin API 1.3.0): the files a plugin's source control
+    /// provider lists. Commands get the file's path, its group's id and the provider's id. Its when-clauses read
+    /// <c>scmProvider</c> (the provider's id), <c>scmResourceGroup</c> (the group's id) and <c>scmResourceStatus</c> (the
+    /// file's status, as the provider gives it), set for that menu only.
+    /// </summary>
+    public const string SourceControlResource = "sourceControl/resource";
+
     public static string MenuBar(string menu) => MenuBarPrefix + menu;
 }
 

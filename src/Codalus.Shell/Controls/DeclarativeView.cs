@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Codalus.Plugins.Protocol;
 
 namespace Codalus.Shell.Controls;
@@ -26,6 +27,12 @@ public sealed class DeclarativeView : UserControl
 
     /// <summary>What the user did: element id, kind, value and row (as the plugin API's <c>ViewEvent</c>).</summary>
     public event Action<string, string, string?, int?>? Raised;
+
+    /// <summary>
+    /// A table row's menu, for the shell's own views (the Source Control Providers window): the table's id and the row,
+    /// selected first. Null, or a null menu, leaves the row without one. Plugins' views have none.
+    /// </summary>
+    public Func<string, int, ContextMenu?>? RowMenu { get; set; }
 
     /// <summary>The empty state while the plugin hasn't set its view yet.</summary>
     public string EmptyText { get; set; } = "Loading…";
@@ -261,10 +268,46 @@ public sealed class DeclarativeView : UserControl
                 e.Handled = true;
             }
         };
+        list.ContextRequested += (_, e) => OnRowContextRequested(list, id, e);
         var panel = new StackPanel { Spacing = 0 };
         panel.Children.Add(new Border { BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = Brush("Shell.Border"), Child = Row(columns, header: true) });
         panel.Children.Add(list);
         return panel;
+    }
+
+    /// <summary>
+    /// A row's menu (<see cref="RowMenu"/>): the row under the pointer, or from the keyboard (Shift+F10, the Menu key) the
+    /// selected one, under it.
+    /// </summary>
+    private void OnRowContextRequested(ListBox list, string id, ContextRequestedEventArgs e)
+    {
+        if (RowMenu is not { } rowMenu)
+        {
+            return;
+        }
+
+        var container = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
+        var index = container is not null ? list.IndexFromContainer(container) : list.SelectedIndex;
+        if (index < 0)
+        {
+            return;
+        }
+
+        list.SelectedIndex = index;
+        if (rowMenu(id, index) is not { } menu)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (!e.TryGetPosition(list, out _) && list.ContainerFromIndex(index) is Control row)
+        {
+            menu.Placement = PlacementMode.BottomEdgeAlignedLeft;
+            menu.Open(row);
+            return;
+        }
+
+        menu.Open(list);
     }
 
     /// <summary>A row of buttons that wraps onto a new line in a narrow pane, rather than cutting a button off.</summary>
