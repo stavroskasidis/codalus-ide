@@ -995,7 +995,7 @@ A plugin's own text in the display language (since API 0.2.9, M23c). The strings
 |---|---|
 | `const string LocaleVariable = "CODALUS_DISPLAY_LOCALE"` | The display language's environment variable (a BCP 47 name, or a pseudo-language). |
 | `static string Localize(IPluginContext context, string key, string english)` | The text for `key` in the display language, else `english`. |
-| `static string Localize(IPluginContext context, string key, string english, params object?[] args)` | `PluginLocalization.Localize` for a pattern with `{0}` placeholders. |
+| `static string Localize(IPluginContext context, string key, string english, params object?[] args)` | `PluginLocalization.Localize` for a pattern with `{0}` placeholders. A translation that isn't a valid pattern for these arguments shows `english` instead of throwing. |
 
 ### `PluginLogExtensions`
 

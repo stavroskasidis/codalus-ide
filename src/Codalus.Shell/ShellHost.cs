@@ -122,6 +122,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         UiFont = new UiFont(app, Workbench.Settings);
         TextRendering = new TextRendering(Workbench.Settings);
         Workbench.Settings.Changed += OfferRestartForUiScale;
+        Workbench.Settings.Changed += OfferRestartForLocale;
         Theme.Changed += (_, _) => UseFamilyDefaults();
         UseFamilyDefaults();
         ListenForOpenedFiles(app);
@@ -1282,6 +1283,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         UiFont.Dispose();
         TextRendering.Dispose(); // its class handler for every top level held the shell
         Workbench.Settings.Changed -= OfferRestartForUiScale;
+        Workbench.Settings.Changed -= OfferRestartForLocale;
         Editor.CodeColors.Release(Languages.LanguageIdOf);
         ReleaseViewCallbacks();
         Views.MenuBuilder.Release(this);
