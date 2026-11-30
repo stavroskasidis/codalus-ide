@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Menus;
@@ -84,7 +85,7 @@ public sealed class SourceControlProviderTests
         // The menu's entry runs the command on that file: the provider leaves it out.
         var menu = f.Shell.SourceControlResourceMenu(Changes, 0);
         Assert.NotNull(menu);
-        var forget = menu.Items.OfType<MenuItem>().Single(i => i.Header?.ToString()?.Contains("Forget", StringComparison.Ordinal) == true);
+        var forget = menu.Items.OfType<Avalonia.Controls.MenuItem>().Single(i => Avalonia.Automation.AutomationProperties.GetName(i)?.Contains("Forget", StringComparison.Ordinal) == true);
         forget.Command!.Execute(null);
         await ShellFixture.PumpUntil(() => f.Shell.Plugins.SourceControls.Single().Groups[0].Resources is [{ Path: var only }] && only == b, seconds: 30);
 
