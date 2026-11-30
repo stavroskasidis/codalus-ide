@@ -114,10 +114,10 @@ public sealed partial class DebugAdapter : IDebugAdapter
     private readonly DapConnection _connection;
     private readonly TaskCompletionSource _initialized = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    private DebugAdapter(IHostProcess process)
+    private DebugAdapter(IHostProcess process, bool translatesLineFeeds = false)
     {
         _process = process;
-        _connection = new DapConnection(process.Output, process.Input);
+        _connection = new DapConnection(translatesLineFeeds ? new LineFeedRestoringStream(process.Output) : process.Output, process.Input);
         _connection.EventReceived += OnEventAsync;
         _connection.HandlerFailed += (_, ex) => Log?.Invoke(this, "Event handler failed: " + ex);
         process.ErrorLine += line =>
@@ -240,7 +240,7 @@ public sealed partial class DebugAdapter : IDebugAdapter
                 : info.WorkingDirectory ?? (Path.IsPathRooted(info.Program) ? Path.GetDirectoryName(info.Program)! : Environment.CurrentDirectory),
         };
         var process = await (info.Launcher ?? LocalProcessLauncher.Instance).StartAsync(launch, cancellationToken).ConfigureAwait(false);
-        var adapter = new DebugAdapter(process)
+        var adapter = new DebugAdapter(process, info.TranslatesLineFeeds)
         {
             Transport = info.Transport,
             _local = info.Transport is null && info.Launcher is null or LocalProcessLauncher,

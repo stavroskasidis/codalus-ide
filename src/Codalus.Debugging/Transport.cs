@@ -22,6 +22,12 @@ public sealed record DebugAdapterStartInfo(
     /// </summary>
     public bool IsCodalus { get; init; }
 
+    /// <summary>
+    /// The program writes each of the adapter's line feeds as a carriage return and a line feed (adb's <c>shell</c> on
+    /// Windows): its output is read through <see cref="LineFeedRestoringStream"/>.
+    /// </summary>
+    public bool TranslatesLineFeeds { get; init; }
+
     /// <summary>A folder for netcoredbg's DAP logs (<c>--engineLogging</c>), to diagnose a session.</summary>
     public const string LogVariable = "CODALUS_NETCOREDBG_LOG";
 

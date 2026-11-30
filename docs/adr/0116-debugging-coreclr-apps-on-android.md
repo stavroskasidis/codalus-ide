@@ -71,6 +71,7 @@ What a spike on the Mac found (Apple silicon, macOS 27.2, .NET 11.0.0, the Andro
    - The two libraries' import of `kill` is redirected (their import slots rewritten) to one that answers the null signal from `/proc`.
    - The process is attached to by its id alone, with no `Process` object to hold.
    - The adapter's streams are its file descriptors.
+   - adb's `shell` on Windows writes each line feed of the adapter's output as `\r\n`, in every mode (`-T`, `-x`); `exec-out` passes the bytes as they are but doesn't forward standard input. On Windows the IDE therefore reads the adapter's output through `LineFeedRestoringStream`, which reads each `\r\n` as `\n`: the exact inverse, as DAP's bodies are JSON without raw line feeds. Without it, DAP's header end arrived as `\r\r\n\r\r\n`, the IDE never read the answer to `initialize`, and the app waited out its 15 minutes. Amended 2026-11-29, the maintainer's report on Windows: the session was first checked on a Mac, whose adb doesn't do this.
 6. **The run holds the app.**
    - The run is `dotnet run --project … -f … -c … --device <serial>` with the IDE's Android SDK and JDK, plus:
      - `-e DOTNET_STARTUP_HOOKS=<the hook>`
@@ -80,6 +81,11 @@ What a spike on the Mac found (Apple silicon, macOS 27.2, .NET 11.0.0, the Andro
    - The IDE asks the device for the folder's `pid` each second (`run-as … cat`). Once the app has reported, it copies the debugger in, starts it, and launches with `waitFolder` (ADR 0115's wait). The hook goes on once the breakpoints are set.
    - The sources are this machine's (`sourcesOnClient`, as for remote targets: the app's PDBs name this machine's paths). The symbol options stay here.
    - A run that ends before the app reported cancels the session. An app that has run for 30 seconds without reporting gets a message: a Release build, or one with startup hooks off, isn't debugged.
+     - Only a process this run started counts. The app's process that runs when the wait starts belongs to an earlier run, and the install ends it.
+     - Amended 2026-11-29: the maintainer's report on Windows. An earlier run's app, still on the emulator, was taken for this run's after 30 seconds of a longer build, and F5 stopped the build (`dotnet` exited with -1).
+   - Before the run, `am set-debug-app <package>` (without `-w`, so no Java debugger is awaited) marks the app's next start as debugged. Android forgets it after that start, and the IDE clears it when the session doesn't start.
+     - Without it, Android takes the held app for hung and kills it about 15 seconds into its start ("bg anr", no dialog). That covers the wait while the debugger is copied in and a breakpoint stopped in startup code.
+     - On the emulator, with this marking, a breakpoint in `MauiProgram.CreateMauiApp` stayed stopped for 75 seconds, then continued. Without it, the app was killed 16 seconds after its start. Amended 2026-11-29, the same report.
    - Stopping the session ends the app, which ends the run.
 
 ## Consequences
@@ -95,10 +101,13 @@ What a spike on the Mac found (Apple silicon, macOS 27.2, .NET 11.0.0, the Andro
   - 32-bit devices.
   - A work profile's or a secondary user's apps (`run-as --user`).
   - Devices whose vendor broke `run-as`.
+  - A breakpoint set from Windows is reported back with its path made absolute on the device (`/D:\…`): the debug host's `Path.GetFullPath` on a Windows path. It binds and stops, the IDE matches breakpoints by id, and stack frames have the right path (2026-11-29).
   - `TODO(issue)`
 - **Tests:**
   - The evaluation is in `CoreClrFrameworksTests`.
-  - The run's arguments, the adapter's command, the ABIs, the copies to the device and into the app, and the wait (with a stand-in adb) are in `MobileTests`.
+  - The run's arguments, the adapter's command, the ABIs, the copies to the device and into the app, the wait (with a stand-in adb; an earlier run's app doesn't count) and the debugged marking are in `MobileTests`.
+  - Reading adb's translated output is in `LineFeedRestoringStreamTests`.
+  - On Windows (1.1.1), F5 in the shell on the maintainer's .NET 11 MAUI app, on an x86_64 emulator with an earlier run's app still running, built, held the app and debugged it. By hand on the same emulator, a breakpoint in `MauiProgram.CreateMauiApp` with a Windows path bound, stopped for 75 seconds and continued.
   - The hook making its folder is in `WaitingLaunchTests`.
   - The maps reader and the ELF import slots, on a library written by the test, are in `AndroidRuntimeTests`.
   - The session on the emulator was checked by hand, as ADR 0065's are. F5 in the shell on a new .NET 11 MAUI app's copy, from a clean tree, stopped in its first page's constructor at the right line, stepped, evaluated `Title`, and Stop ended the app and the run.

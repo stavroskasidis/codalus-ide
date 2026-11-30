@@ -7,6 +7,19 @@ using Codalus.Workbench.Debugging.Remote;
 
 namespace Codalus.Workbench.Mobile;
 
+/// <summary>How the wait for an Android app's report ended (<see cref="AndroidDebugging.WaitForReportAsync"/>).</summary>
+public enum AndroidWait
+{
+    /// <summary>The app reported: it is held for the debugger.</summary>
+    Reported,
+
+    /// <summary>The app this run started runs without having reported.</summary>
+    Unheld,
+
+    /// <summary>The app didn't start in time.</summary>
+    TimedOut,
+}
+
 /// <summary>Runs adb with <c>arguments</c> to its end within a time limit: its exit code, and its output and errors together.</summary>
 public delegate Task<(int ExitCode, string Output)> AdbRunner(IReadOnlyList<string> arguments, TimeSpan limit, CancellationToken cancellationToken);
 
@@ -67,15 +80,17 @@ public sealed class AndroidDebugging(AdbRunner adb, string cacheFolder)
     /// The debugger's start through adb: <c>codalus-debughost --clr-dap</c> as the app's user, with the app's temporary
     /// folder as its own (where the app's runtime made the debugger's pipes). <c>-T</c>: no terminal, so DAP's bytes
     /// pass as they are. With <paramref name="log"/> (<c>CODALUS_CLR_DEBUGGER_LOG</c> set here) it writes its log into
-    /// that folder too (<c>adb shell run-as &lt;package&gt; cat cache/clr-dap-…</c>).
+    /// that folder too (<c>adb shell run-as &lt;package&gt; cat cache/clr-dap-…</c>). adb on Windows writes each line
+    /// feed of the debugger's output as <c>\r\n</c> (<paramref name="windows"/>), which is undone as it is read.
     /// </summary>
-    public static DebugAdapterStartInfo Adapter(string adbPath, string serial, string package, string bundleId, bool log = false) =>
+    public static DebugAdapterStartInfo Adapter(string adbPath, string serial, string package, string bundleId, bool log = false, bool? windows = null) =>
         new(adbPath, [
             "-s", serial, "shell", "-T", "run-as", package, "env", "TMPDIR=" + TempFolder(package),
             .. log ? [CoreClrAdapter.LogVariable + "=" + TempFolder(package)] : Array.Empty<string>(),
             DebuggerFolder(package, bundleId) + "/" + RemoteDebuggers.CodalusExecutable, CoreClrAdapter.AdapterArgument])
         {
             IsCodalus = true,
+            TranslatesLineFeeds = windows ?? OperatingSystem.IsWindows(),
         };
 
     /// <summary>The device's bundle platform (<see cref="Platform"/>), or null when it has none.</summary>
@@ -100,6 +115,60 @@ public sealed class AndroidDebugging(AdbRunner adb, string cacheFolder)
     {
         var (code, output) = await adb(["-s", serial, "shell", "pidof", package], s_short, cancellationToken).ConfigureAwait(false);
         return code == 0 && int.TryParse(output.Trim().Split(' ')[0], NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 ? id : null;
+    }
+
+    /// <summary>
+    /// Marks the app's next start as debugged (<c>am set-debug-app</c>, without <c>-w</c>: the app doesn't wait for a
+    /// Java debugger), so Android doesn't take it for hung while the startup hook holds it or a breakpoint stops it, and
+    /// kill it ("bg anr", about 15 seconds into its start). Android forgets it after that start. True when adb did it.
+    /// </summary>
+    public async Task<bool> MarkDebuggedAsync(string serial, string package, CancellationToken cancellationToken) =>
+        await adb(["-s", serial, "shell", "am", "set-debug-app", package], s_short, cancellationToken).ConfigureAwait(false) is (0, _);
+
+    /// <summary>Undoes <see cref="MarkDebuggedAsync"/> when the app wasn't started for debugging after all.</summary>
+    public Task ClearDebuggedAsync(string serial, CancellationToken cancellationToken) =>
+        adb(["-s", serial, "shell", "am", "clear-debug-app"], s_short, cancellationToken);
+
+    /// <summary>
+    /// Waits for the app to report in <paramref name="waitFolder"/> (<see cref="ReportedProcessAsync"/>), polling every
+    /// <paramref name="poll"/>: <see cref="AndroidWait.Reported"/> once it has; <see cref="AndroidWait.Unheld"/> when a
+    /// process of the app this run started has run for <paramref name="unheld"/> without reporting (a Release build, or
+    /// startup hooks turned off); <see cref="AndroidWait.TimedOut"/> after <paramref name="limit"/>. The app's process
+    /// that runs when the wait starts is an earlier run's, which the install ends: it doesn't count, however long the
+    /// build takes.
+    /// </summary>
+    public async Task<AndroidWait> WaitForReportAsync(string serial, string package, string waitFolder, TimeSpan poll, TimeSpan unheld, TimeSpan limit, CancellationToken cancellationToken)
+    {
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var earlier = await RunningProcessAsync(serial, package, cancellationToken).ConfigureAwait(false);
+        (int Id, TimeSpan Since)? running = null;
+        while (true)
+        {
+            await Task.Delay(poll, cancellationToken).ConfigureAwait(false);
+            if (await ReportedProcessAsync(serial, package, waitFolder, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                return AndroidWait.Reported;
+            }
+
+            var id = await RunningProcessAsync(serial, package, cancellationToken).ConfigureAwait(false);
+            if (id is null || id == earlier)
+            {
+                running = null;
+            }
+            else if (running?.Id != id)
+            {
+                running = (id.Value, started.Elapsed);
+            }
+            else if (started.Elapsed - running.Value.Since > unheld)
+            {
+                return AndroidWait.Unheld;
+            }
+
+            if (started.Elapsed > limit)
+            {
+                return AndroidWait.TimedOut;
+            }
+        }
     }
 
     /// <summary>Removes a run's wait folder (a session that didn't start leaves it; the hook removes it when it goes on).</summary>

@@ -299,6 +299,62 @@ public sealed class MobileTests : IDisposable
     }
 
     [Fact]
+    public async Task The_apps_next_start_is_marked_as_debugged_so_android_doesnt_kill_it_as_not_responding()
+    {
+        // Held by the hook, or stopped at a breakpoint in its startup code, the app was killed as an ANR ("bg anr") about
+        // 15 seconds into its start. set-debug-app without -w marks that start as debugged; no Java debugger is awaited.
+        var commands = new List<string>();
+        var android = new AndroidDebugging((arguments, _, _) =>
+        {
+            commands.Add(string.Join(' ', arguments));
+            return Task.FromResult<(int, string)>(arguments.Contains("set-debug-app") ? (0, "") : (1, "unexpected"));
+        }, _dir);
+        Assert.True(await android.MarkDebuggedAsync("emulator-5554", "com.contoso.app", TestContext.Current.CancellationToken));
+        await android.ClearDebuggedAsync("emulator-5554", TestContext.Current.CancellationToken);
+        Assert.Equal(["-s emulator-5554 shell am set-debug-app com.contoso.app", "-s emulator-5554 shell am clear-debug-app"], commands);
+    }
+
+    [Fact]
+    public async Task An_earlier_runs_app_still_running_while_the_build_goes_on_isnt_taken_for_an_unheld_start()
+    {
+        // The app of an earlier run runs on the device until the install ends it (a build of minutes): F5 waited 30
+        // seconds, took it for this run's app started without the hook, and stopped the build (Windows, 1.1.0).
+        const string Wait = "/data/data/com.contoso.app/cache/codalus-debug-a";
+        var running = "4242";
+        var reported = false;
+        var android = new AndroidDebugging((arguments, _, _) => Task.FromResult<(int, string)>(string.Join(' ', arguments) switch
+        {
+            "-s emulator-5554 shell pidof com.contoso.app" => running.Length > 0 ? (0, running + "\n") : (1, ""),
+            "-s emulator-5554 shell run-as com.contoso.app cat " + Wait + "/pid" => reported ? (0, running + "\n") : (1, "No such file or directory"),
+            _ => (1, "unexpected"),
+        }), _dir);
+        var poll = TimeSpan.FromMilliseconds(5);
+        var unheld = TimeSpan.FromMilliseconds(150);
+        var ct = TestContext.Current.CancellationToken;
+
+        // The earlier run's process (4242) runs all along, well past the unheld wait: the wait goes on until the limit.
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(AndroidWait.TimedOut, await android.WaitForReportAsync("emulator-5554", "com.contoso.app", Wait, poll, unheld, TimeSpan.FromMilliseconds(600), ct));
+        Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(600), stopwatch.Elapsed.ToString());
+
+        // The install ends it and this run's app (4343) reports: the wait ends with it.
+        var wait = android.WaitForReportAsync("emulator-5554", "com.contoso.app", Wait, poll, unheld, TimeSpan.FromMinutes(1), ct);
+        running = "";
+        await Task.Delay(50, ct);
+        running = "4343";
+        reported = true;
+        Assert.Equal(AndroidWait.Reported, await wait);
+
+        // A new process that runs without reporting (a Release build) is said to be unheld.
+        reported = false;
+        running = "";
+        wait = android.WaitForReportAsync("emulator-5554", "com.contoso.app", Wait, poll, unheld, TimeSpan.FromMinutes(1), ct);
+        await Task.Delay(50, ct);
+        running = "5151";
+        Assert.Equal(AndroidWait.Unheld, await wait);
+    }
+
+    [Fact]
     public async Task The_app_reports_its_process_in_its_wait_folder_and_a_shipped_archive_is_unpacked_once()
     {
         var android = new AndroidDebugging((arguments, _, _) => Task.FromResult<(int, string)>(string.Join(' ', arguments) switch

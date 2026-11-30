@@ -112,17 +112,20 @@ public sealed class WebsiteTests : IDisposable
     }
 
     [Fact]
-    public async Task The_home_and_download_pages_say_1_0_link_the_1x_promise_and_get_past_smartscreen()
+    public async Task The_home_and_download_pages_name_no_version_link_the_1x_promise_and_get_past_smartscreen()
     {
         var home = await Get(Options(stable: "v1.0.0"), "");
-        Assert.Contains("now 1.0", home, StringComparison.Ordinal);
+        // The headline names no version: it said "now 1.0" through 1.1.0.
+        Assert.Contains("A real .NET IDE.<br", home, StringComparison.Ordinal);
+        Assert.DoesNotContain("now 1.0", home, StringComparison.Ordinal);
         Assert.Contains("href=\"docs/compatibility/\"", home, StringComparison.Ordinal);
 
         var download = await Get(Options(stable: "v1.0.0"), "download/");
-        Assert.Contains("Install Codalus IDE 1.0", download, StringComparison.Ordinal);
+        // Nor does the Download page's heading: it said "Install Codalus IDE 1.0" through 1.1.0.
+        Assert.Contains("Install Codalus IDE</h1>", download, StringComparison.Ordinal);
         Assert.Contains("href=\"docs/compatibility/\"", download, StringComparison.Ordinal);
         Assert.Contains("href=\"docs/whats-new/\"", download, StringComparison.Ordinal);
-        // Until Windows signing lands in a 1.0.x update (M65), the page says how to get past SmartScreen.
+        // Until Windows signing lands in a 1.x update (M65), the page says how to get past SmartScreen.
         Assert.Contains("More info, then Run anyway", download, StringComparison.Ordinal);
     }
 
