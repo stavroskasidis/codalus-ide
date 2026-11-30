@@ -116,6 +116,9 @@ public sealed class FirstRunSetupTests
         Assert.False(model.CanGoBack);
         Assert.Equal(["Visual Studio", "VS Code", "Rider or ReSharper", "Somewhere else"], model.Origins.Select(o => o.Title));
         Assert.Null(model.SelectedOrigin);
+        Assert.Equal(["English"], model.Languages.Select(l => l.Title)); // the picker shows while English is the only language (#620)
+        Assert.Equal(0, model.SelectedLanguageIndex);
+        Assert.False(model.LanguageChanged);
         Assert.All(model.Steps, s => Assert.False(s.IsCurrent));
         Assert.Equal(["Appearance", "Keyboard", "Your settings", "Tools", "AI"], model.Steps.Select(s => s.Title));
         Assert.Equal("Step 5 of 5: AI", model.Steps[4].AccessibleName);
@@ -147,6 +150,7 @@ public sealed class FirstRunSetupTests
         Assert.Null(f.Shell.Workbench.Settings.GetLayerValue(ThemeService.SettingKey, Workbench.Settings.SettingScope.User));
         Assert.Null(f.Shell.Workbench.Settings.GetLayerValue(AiService.EnabledSetting, Workbench.Settings.SettingScope.User));
         Assert.False(f.Shell.ConnectAgent.IsOpen);
+        Assert.Null(f.Shell.Workbench.Settings.GetLayerValue(ShellHost.LocaleSetting, Workbench.Settings.SettingScope.User)); // English, not written
         Assert.Contains("\"workbench.setupCompleted\": true", await File.ReadAllTextAsync(f.Shell.Paths.SettingsFile, TestContext.Current.CancellationToken), StringComparison.Ordinal);
 
         // Once: the next start of this folder doesn't show it.
@@ -1120,6 +1124,127 @@ public sealed class FirstRunSetupTests
     }
 
     /// <summary>From the welcome page (a first start) or Appearance to the AI step, saving each step as it is.</summary>
+    // ------------------------------------------------------------------ the display language (#620)
+
+    /// <summary>
+    /// The welcome page's picker: English unless chosen (never the operating system's), each language named in itself, a
+    /// choice saved at once (so Use the defaults keeps it), and at a first start the IDE starts again in it as the setup
+    /// ends, without the start window.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_language_chosen_on_the_welcome_page_is_saved_and_the_IDE_starts_again_in_it()
+    {
+        await using var f = await FirstStartWithItalianAsync();
+        var settings = f.Shell.Workbench.Settings;
+        var restarts = new List<System.Diagnostics.ProcessStartInfo>();
+        f.Shell.RestartStarter = restarts.Add;
+        var model = f.Shell.SetupModel!;
+        var window = f.Shell.SetupWindowView!;
+        for (var i = 0; i < 4; i++)
+        {
+            ShellFixture.Pump();
+        }
+
+        // English, whatever the system's language; the picker is on the welcome page with its name, the note hidden.
+        Assert.Equal("en", f.Shell.ChosenLocale);
+        var box = window.FindControl<ComboBox>("LanguageBox")!;
+        Assert.True(box.IsEffectivelyVisible);
+        Assert.Equal("Language", AutomationProperties.GetName(box));
+        Assert.Equal(["English", "Italiano"], model.Languages.Select(l => l.Title));
+        Assert.Equal(0, box.SelectedIndex);
+        Assert.False(window.FindControl<TextBlock>("LanguageNote")!.IsEffectivelyVisible);
+
+        // Italiano, from the list: saved at once, and the note says when it shows.
+        box.SelectedIndex = 1;
+        await ShellFixture.PumpUntil(() => settings.GetString(ShellHost.LocaleSetting) == "it");
+        Assert.Equal("it", model.SelectedLanguage);
+        Assert.True(model.LanguageChanged);
+        await ShellFixture.PumpUntil(() => window.FindControl<TextBlock>("LanguageNote")!.IsEffectivelyVisible);
+        Assert.DoesNotContain(f.Shell.Workbench.Notifications.Items, n => n.Message.Contains("starts again", StringComparison.Ordinal)); // the setup restarts when it ends
+
+        // The summary says so too.
+        await model.NextAsync();
+        await ToAiAsync(model);
+        await model.NextAsync();
+        Assert.Equal(SetupPage.Finish, model.Page);
+        Assert.Contains(model.Summary, r => r.Label == "Language" && r.Value == "Italiano, when Codalus IDE starts again");
+
+        // Done: the IDE starts again (in Italian), rather than going on to the start window.
+        var closed = false;
+        f.Window.Closed += (_, _) => closed = true;
+        await model.NextAsync();
+        await ShellFixture.PumpUntil(() => closed, seconds: 60);
+        Assert.Single(restarts);
+        Assert.Contains("[setup] Restarting in the chosen language (it).", f.Shell.Workbench.Log.GetText(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Use the defaults keeps a language chosen on the welcome page: it was saved as it was chosen.</summary>
+    [AvaloniaFact]
+    public async Task Use_the_defaults_keeps_the_chosen_language_and_restarts_in_it()
+    {
+        await using var f = await FirstStartWithItalianAsync();
+        var restarts = new List<System.Diagnostics.ProcessStartInfo>();
+        f.Shell.RestartStarter = restarts.Add;
+        var model = f.Shell.SetupModel!;
+        model.Languages[1].SelectCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => f.Shell.ChosenLocale == "it");
+
+        var closed = false;
+        f.Window.Closed += (_, _) => closed = true;
+        model.SkipCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => closed, seconds: 60);
+        Assert.Single(restarts);
+        Assert.False(model.WasDone);
+    }
+
+    /// <summary>
+    /// Outside the setup (Options, or the setup run again from Help, which has no welcome page), a changed display language
+    /// offers a restart; changed back, it doesn't.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Changing_the_language_in_Options_offers_a_restart()
+    {
+        await using var f = ShellFixture.Create();
+        f.Shell.DisplayLanguages = [new("en", "English"), new("it", "Italiano")];
+        var settings = f.Shell.Workbench.Settings;
+        var restarts = new List<System.Diagnostics.ProcessStartInfo>();
+        f.Shell.RestartStarter = restarts.Add;
+        await ShellFixture.PumpUntil(() => f.Shell.IsStartWindowOpen || f.Window.IsVisible, seconds: 30);
+
+        await settings.SetAsync(ShellHost.LocaleSetting, "en", SettingScope.User, CancellationToken.None);
+        for (var i = 0; i < 4; i++)
+        {
+            ShellFixture.Pump();
+        }
+
+        Assert.DoesNotContain(f.Shell.Workbench.Notifications.Items, n => n.Message.Contains("starts again", StringComparison.Ordinal));
+
+        await settings.SetAsync(ShellHost.LocaleSetting, "it", SettingScope.User, CancellationToken.None);
+        await ShellFixture.PumpUntil(() => f.Shell.Workbench.Notifications.Items.Any(n => n.Message == "Codalus IDE shows in Italiano when it starts again."));
+        var offer = f.Shell.Workbench.Notifications.Items.Single(n => n.Message == "Codalus IDE shows in Italiano when it starts again.");
+        Assert.Equal(["Restart"], offer.Actions);
+
+        var closed = false;
+        f.Window.Closed += (_, _) => closed = true;
+        f.Shell.Workbench.Notifications.Choose(offer, "Restart");
+        await ShellFixture.PumpUntil(() => closed, seconds: 60);
+        Assert.Single(restarts);
+    }
+
+    /// <summary>
+    /// The setup as at a first start, offering English and Italian (no Italian catalogue ships yet): the languages are set
+    /// on a running IDE, and the setup opened over it as at a first start, as the smoke test does.
+    /// </summary>
+    private static async Task<ShellFixture> FirstStartWithItalianAsync()
+    {
+        var f = ShellFixture.Create();
+        await ShellFixture.PumpUntil(() => f.Window.IsVisible, seconds: 30);
+        f.Shell.DisplayLanguages = [new("en", "English"), new("it", "Italiano")];
+        f.Shell.ShowSetup(firstStart: true);
+        await ShellFixture.PumpUntil(() => f.Shell.IsSetupOpen, seconds: 30);
+        return f;
+    }
+
     private static async Task ToAiAsync(SetupViewModel model)
     {
         while (!model.IsAi)

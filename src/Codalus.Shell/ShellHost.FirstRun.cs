@@ -6,6 +6,7 @@ using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
 using Codalus.Workbench.Ai;
 using Codalus.Workbench.Ai.Acp;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Settings;
 
 namespace Codalus.Shell;
@@ -37,7 +38,7 @@ public enum SetupDecision
 
 /// <summary>
 /// The first-run setup (M46): the first time the IDE starts for a user data folder, a window of its own before the start
-/// window welcomes the user and offers the appearance (the theme families, ADR 0077, and the editor's font size), the
+/// window welcomes the user (with the display language, applied by a restart when the setup ends, #620) and offers the appearance (the theme families, ADR 0077, and the editor's font size), the
 /// keyboard scheme, settings from elsewhere (VS Code, a <c>.vssettings</c> file, an export, settings sync), M37's tools
 /// check and the AI experience (ADR 0096), and ends on a summary. <see cref="SetupCompletedSetting"/>
 /// records that it ran. It doesn't show for automation, a command line that opens something, a synced profile, or a
@@ -173,9 +174,24 @@ public sealed partial class ShellHost
 
         // The AI step's choice, only after the summary's button (ADR 0096): Connect, or the provider's key and model, in
         // the main window, where the Terminal a sign-in or an install needs is. The start window waits for it.
-        if (model.WasDone && model.AiChanged)
+        var aiFollows = model.WasDone && model.AiChanged;
+        if (aiFollows)
         {
             await ApplySetupAiAsync(model.AiChoice).ConfigureAwait(true);
+        }
+
+        // A language chosen on the welcome page shows from the next start (#620). At a first start with nothing open and
+        // nothing of AI's to finish, the IDE starts again in it right away; otherwise the restart is offered.
+        if (model.LanguageChanged && !string.Equals(ChosenLocale, Localizer.Locale, StringComparison.OrdinalIgnoreCase) && !IsClosing)
+        {
+            if (firstStart && !aiFollows)
+            {
+                Workbench.Log.AppendLine($"[setup] Restarting in the chosen language ({ChosenLocale}).");
+                Restart();
+                return;
+            }
+
+            _ = OfferRestartForLocaleAsync();
         }
 
         if (!firstStart || IsClosing)

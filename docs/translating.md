@@ -8,8 +8,9 @@ Translations are planned on hosted Weblate, which reads and writes these files (
 1. Copy `en.json` to `<locale>.json`, named by its BCP 47 name: `de`, `pt-BR`, `zh-Hans`.
 2. Translate the values; leave the keys.
 3. Keep `{0}`-style placeholders (their order can change, their number and format can't), `$(icon)` names and underscores: the `_` before a menu's access key (`_File`, `F_ormat`) and those in names such as `JAVA_HOME`. Write a literal brace in a string with placeholders as `{{` or `}}`.
-4. Leave a string out, or empty, to keep its English.
-5. Run Codalus IDE with `--locale <locale>` to see it.
+4. Write your language's own name in `language.name` (`Italiano`, `Deutsch`): the first-run setup and Options list it that way.
+5. Leave a string out, or empty, to keep its English.
+6. Run Codalus IDE with `--locale <locale>` to see it.
 
 A translation that breaks these rules fails the pull request's checks (`TranslationCatalogTests`), with the key and what's wrong. In the app, a string whose placeholders don't fit shows in English rather than failing.
 
@@ -29,7 +30,7 @@ Plugins carry their own translations next to their manifests (`codalus-plugin.nl
 
 **Tests.** `LocalizationCatalogTests` keeps `en.json` equal to what the code and the views have, and stops any view gaining a hard-coded string (`tests/Codalus.Shell.Tests/localization-literals.txt`, the count left in each view, may only go down). After changing UI text, run the shell tests with `CODALUS_UPDATE_LOCALIZATION=1` to regenerate both files, and commit them.
 
-`TranslationCatalogTests` checks every translation against its English: the shell's `<locale>.json` against `en.json`, and each built-in plugin's `codalus-plugin.nls.<locale>.json` against its `codalus-plugin.nls.json`. A translation has only keys the English has, keeps each string's placeholders, `$(…)` tokens and underscores, is valid JSON without a key twice, and is named by a BCP 47 locale. When a key leaves the English, `CODALUS_UPDATE_LOCALIZATION=1` also removes it from every translation; commit those too. A translation whose English changed under the same key isn't caught here (hosted Weblate marks those for review).
+`TranslationCatalogTests` checks every translation against its English: the shell's `<locale>.json` against `en.json`, and each built-in plugin's `codalus-plugin.nls.<locale>.json` against its `codalus-plugin.nls.json`. A translation has only keys the English has, names its language in `language.name` (the shell's catalogues), keeps each string's placeholders, `$(…)` tokens and underscores, is valid JSON without a key twice, and is named by a BCP 47 locale. When a key leaves the English, `CODALUS_UPDATE_LOCALIZATION=1` also removes it from every translation; commit those too. A translation whose English changed under the same key isn't caught here (hosted Weblate marks those for review).
 
 **Checking.** The pseudo-languages show what isn't translatable yet:
 - `codalus --locale qps-ploc` accents and lengthens every string that goes through the catalogues, so English text stands out. Clipping shows where text grows.

@@ -5,6 +5,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 ## 1.2.0
 
 **Fixed and changed since 1.1.1:**
+- **Changed: the display language is English unless you choose one** ([user guide](docs/user-guide/settings.md#display-language), [#620](https://github.com/codalus-dev/codalus-ide/issues/620)): Codalus IDE no longer picks a language from the operating system. The first-run setup's welcome page has a **Language** picker, with each language listed by its own name; the IDE starts again in the chosen one when the setup ends. Changing Display Language in Options offers a restart.
 - **Fixed: Reopen in Container from Windows couldn't open the solution** ([user guide](docs/user-guide/remote.md#the-server), [#596](https://github.com/stavroskasidis/codalus-ide/issues/596)): the new window reported that the build host exited during startup with a `BadImageFormatException`. The hosts installed with the IDE are precompiled for its own platform, and .NET refuses that code on another one, so the same happened over WSL and SSH from Windows, from a Mac to Linux, and from an x64 machine to an arm64 one. The IDE now copies portable builds of its hosts to a remote machine of another platform.
 - **Fixed: Show Logs on a solution or folder that couldn't open showed a log without the failure**: it now opens the Build Host log, which has the whole error.
 
