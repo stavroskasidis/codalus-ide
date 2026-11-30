@@ -162,13 +162,15 @@
         <ScrollViewer IsVisible="{Binding IsWelcome}" HorizontalScrollBarVisibility="Disabled">
           <StackPanel MaxWidth="640" HorizontalAlignment="Left">
             <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,0,0,16">
-              <StackPanel Orientation="Horizontal" Spacing="16">
+              <!-- A grid, not a horizontal panel: the title gets the width left beside the picker and wraps there, rather than
+                   running under it in a narrow window (PolishTests). -->
+              <Grid ColumnDefinitions="Auto,*">
                 <Image Width="56" Height="56" Source="avares://codalus/Assets/codalus-128.png" AutomationProperties.Name="{l:T setupWindow.logo}" />
-                <StackPanel VerticalAlignment="Center">
-                  <TextBlock Classes="pageTitle" Margin="0,0,0,2" Text="{l:T setupWindow.welcomeToCodalusIde}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0">
+                  <TextBlock Classes="pageTitle" Margin="0,0,0,2" Text="{l:T setupWindow.welcomeToCodalusIde}" TextWrapping="Wrap" />
                   <TextBlock Classes="muted" Text="{l:T setupWindow.welcomeTagline}" TextWrapping="Wrap" />
                 </StackPanel>
-              </StackPanel>
+              </Grid>
               <!-- The globe says "language" to someone who doesn't read the label; each language is named in itself. -->
               <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4" Margin="16,0,0,0">
                 <StackPanel Orientation="Horizontal" Spacing="6">
