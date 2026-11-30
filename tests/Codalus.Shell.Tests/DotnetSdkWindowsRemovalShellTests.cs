@@ -3,6 +3,7 @@ using Avalonia.Headless.XUnit;
 using Codalus.Platform;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Sdks;
+using Codalus.Workbench.Setup;
 
 namespace Codalus.Shell.Tests;
 
@@ -35,6 +36,9 @@ public sealed class DotnetSdkWindowsRemovalShellTests
         var cache = Directory.CreateTempSubdirectory("codalus-sdks-cache-").FullName;
         var f = ShellFixture.Create();
         f.Shell.SdkMachineStandIn = machine;
+        // An x64 machine, whatever this one is: Program Files\dotnet is the machine's own architecture's, and on an Arm64
+        // test machine (macOS CI, run 46488686472) the "(x64)" entries didn't match it, so Remove was refused.
+        f.Shell.DescribeDotnetMachine = () => new DotnetInstallFacts(PlatformKind.Windows, @"C:\Users\u") { Arm64 = false };
         f.Shell.SdkRootsStandIn = () => ([Root], null);
         f.Shell.SdkUninstallEntriesStandIn = () => entries;
         f.Shell.DotnetReleases = new DotnetReleaseSource(cache, Samples, (_, _) => throw new InvalidOperationException("no network in tests"));
