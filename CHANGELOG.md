@@ -4,6 +4,9 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 ## 1.2.0
 
+**New since 1.1.1:**
+- **The menu in the title bar on Linux** ([user guide](docs/user-guide/settings.md#the-window), [#619](https://github.com/codalus-dev/codalus-ide/issues/619)): as on Windows, the menu, the search box and the solution's name are the window's title bar, with the minimize, maximize and close buttons in the title bar's colors, which leaves more room for code. It works on X11 and on Wayland (through XWayland). **Merge Menu into Title Bar** (Options → Environment → Appearance) turns it off, at the next start, for the window manager's own title bar. On Windows too, the minimize, maximize and close buttons now take the theme's title bar colors, and close turns red under the pointer.
+
 **Fixed and changed since 1.1.1:**
 - **Fixed: Reopen in Container from Windows couldn't open the solution** ([user guide](docs/user-guide/remote.md#the-server), [#596](https://github.com/stavroskasidis/codalus-ide/issues/596)): the new window reported that the build host exited during startup with a `BadImageFormatException`. The hosts installed with the IDE are precompiled for its own platform, and .NET refuses that code on another one, so the same happened over WSL and SSH from Windows, from a Mac to Linux, and from an x64 machine to an arm64 one. The IDE now copies portable builds of its hosts to a remote machine of another platform.
 - **Fixed: Show Logs on a solution or folder that couldn't open showed a log without the failure**: it now opens the Build Host log, which has the whole error.

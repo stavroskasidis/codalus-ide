@@ -1,10 +1,12 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Chrome;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Codalus.Diagnostics.BenchEvents;
@@ -244,12 +246,22 @@ public sealed partial class MainWindow : Window, IShellWindow
 
     // ------------------------------------------------------------------ title bar
 
-    /// <summary>Width kept free for the system's minimize, maximize and close buttons in the extended title bar.</summary>
-    private const double CaptionButtonsWidth = 138;
+    /// <summary>
+    /// Width kept free for the minimize, maximize and close buttons in the extended title bar: three of the 45 px buttons
+    /// Avalonia draws, with room to spare (on Linux, #619, they end 1 px in from the frame's edge).
+    /// </summary>
+    internal const double CaptionButtonsWidth = 138;
 
     /// <summary>
-    /// On Windows the title row is the window's title bar (M29): the client area extends into it, the empty part drags
-    /// the window and a double click maximizes it. Elsewhere the system keeps its title bar and the row sits below it.
+    /// The width of the edge that resizes the window on Linux (#619): with no window manager's border, Avalonia's resize
+    /// grips are as thick as the frame it draws. Its outer pixel is <c>WindowFrame</c>'s line; the rest is inside the window.
+    /// </summary>
+    internal const double DrawnFrameThickness = 4;
+
+    /// <summary>
+    /// On Windows, and on Linux while the title bar is merged (#619, <see cref="App.MergedTitleBar"/>), the title row is
+    /// the window's title bar (M29): the client area extends into it, the empty part drags the window and a double click
+    /// maximizes it. Elsewhere the system keeps its title bar and the row sits below it.
     /// </summary>
     /// <remarks>
     /// The extended title bar stays <see cref="TitleBarPanel.FirstRowHeight"/> (32 px) tall when the menu wraps onto a
@@ -270,7 +282,8 @@ public sealed partial class MainWindow : Window, IShellWindow
 
     private void SetUpTitleBar()
     {
-        if (!OperatingSystem.IsWindows())
+        var drawnFrame = OperatingSystem.IsLinux() && App.MergedTitleBar;
+        if (!OperatingSystem.IsWindows() && !drawnFrame)
         {
             return;
         }
@@ -279,6 +292,11 @@ public sealed partial class MainWindow : Window, IShellWindow
         ExtendClientAreaTitleBarHeightHint = TitleRow.FirstRowHeight;
         TitleIcon.IsVisible = true;
         CaptionButtonsSpace.Width = CaptionButtonsWidth;
+        if (drawnFrame)
+        {
+            SetUpDrawnFrame();
+        }
+
         TitleBar.PointerPressed += (_, e) =>
         {
             // The drag area, or the row's background between the menu, the search box and the name.
@@ -289,14 +307,83 @@ public sealed partial class MainWindow : Window, IShellWindow
 
             if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             {
+                _titleBarPress = null;
                 if (e.ClickCount == 2)
                 {
                     WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                }
+                else if (drawnFrame)
+                {
+                    _titleBarPress = (e, e.GetPosition(this));
                 }
                 else
                 {
                     BeginMoveDrag(e);
                 }
+            }
+        };
+        if (drawnFrame)
+        {
+            // X11's move hands the pointer to the window manager until the button is up: started on the press, the
+            // second click of a double click went to the window manager and the window never maximized. So the move
+            // starts once the pointer has moved a few pixels with the button down.
+            TitleBar.PointerMoved += (_, e) =>
+            {
+                if (_titleBarPress is not var (press, at) || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+                {
+                    _titleBarPress = null;
+                    return;
+                }
+
+                var moved = e.GetPosition(this) - at;
+                if (Math.Abs(moved.X) > MoveThreshold || Math.Abs(moved.Y) > MoveThreshold)
+                {
+                    _titleBarPress = null;
+                    BeginMoveDrag(press);
+                }
+            };
+            TitleBar.PointerReleased += (_, _) => _titleBarPress = null;
+        }
+    }
+
+    /// <summary>How far the pointer moves, with the button down on the title row's empty part, before the window moves (Linux, #619).</summary>
+    private const double MoveThreshold = 3;
+
+    /// <summary>A press on the title row's empty part that moves the window once the pointer moves (Linux, #619).</summary>
+    private (PointerPressedEventArgs Press, Point At)? _titleBarPress;
+
+    /// <summary>
+    /// Linux's merged title bar (#619): Avalonia draws the caption buttons over the title row's right end (in the room
+    /// <see cref="SetUpTitleBar"/> keeps for them, as on Windows), and its resize
+    /// grips round the window's edge. Its default frame is 1 px and an 8 px shadow outside it, which needs a compositor
+    /// and leaves the shadow's room to the window (a transparent background, the content inset by the decorations'
+    /// margin): without one the shadow is black. So the frame is <see cref="DrawnFrameThickness"/> thick with no shadow,
+    /// over the content's edge, and <c>WindowFrame</c> draws its outer line while the window isn't maximized (a maximized
+    /// window has no frame or grips).
+    /// </summary>
+    // TODO(issue): Avalonia's shadow under a compositor (Window.ActualTransparencyLevel is Transparent): a transparent
+    // window background, the content inset by WindowDecorationMargin, and the grips outside the window's visible edge.
+    internal void SetUpDrawnFrame()
+    {
+        if (Application.Current?.TryFindResource(typeof(WindowDrawnDecorations), ActualThemeVariant, out var fluent) == true && fluent is ControlTheme basedOn)
+        {
+            WindowDecorationsTheme = new ControlTheme(typeof(WindowDrawnDecorations))
+            {
+                BasedOn = basedOn,
+                Setters =
+                {
+                    new Setter(WindowDrawnDecorations.DefaultFrameThicknessProperty, new Thickness(DrawnFrameThickness)),
+                    new Setter(WindowDrawnDecorations.DefaultShadowThicknessProperty, default(Thickness)),
+                },
+            };
+        }
+
+        WindowFrame.IsVisible = WindowState == WindowState.Normal;
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == WindowStateProperty)
+            {
+                WindowFrame.IsVisible = WindowState == WindowState.Normal;
             }
         };
     }
@@ -333,6 +420,25 @@ public sealed partial class MainWindow : Window, IShellWindow
                 || (visual is MenuItem && !In(MenuBar).Inflate(0.5).Contains(rect)))
             {
                 problems.Add($"{name} is at {rect}, outside the title row's {width - CaptionButtonsSpace.Bounds.Width} px before the caption buttons");
+            }
+        }
+
+        // Linux's merged title bar (#619): the buttons Avalonia draws over the window's top right corner stay in that room.
+        if (OperatingSystem.IsLinux() && App.MergedTitleBar && WindowState != WindowState.FullScreen && this.GetVisualParent() is { } host)
+        {
+            // Over the window, not in it (Dock's tool windows have a PART_CloseButton too).
+            var buttons = host.GetVisualChildren().Where(c => c != this).SelectMany(c => c.GetVisualDescendants()).OfType<Button>().Where(b => b.Name is "PART_MinimizeButton" or "PART_MaximizeButton" or "PART_CloseButton" && b.IsEffectivelyVisible).ToList();
+            if (buttons.Count != 3)
+            {
+                problems.Add($"{buttons.Count} of the drawn minimize, maximize and close buttons are shown");
+            }
+
+            foreach (var button in buttons)
+            {
+                if (In(button) is var rect && (rect.X < caption.X - 0.5 || rect.Right > width + 0.5 || rect.Top < -0.5 || rect.Bottom > TitleRow.FirstRowHeight + 0.5))
+                {
+                    problems.Add($"the drawn {button.Name} is at {rect}, outside the caption buttons' room at {caption}");
+                }
             }
         }
 

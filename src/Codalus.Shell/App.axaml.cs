@@ -19,6 +19,12 @@ public sealed class App : Application
     /// <summary>Whether Program.Main set Avalonia's scale factor for <c>workbench.uiScale</c> (<see cref="Infrastructure.UiScale"/>).</summary>
     internal static bool UiScaleApplied { get; set; }
 
+    /// <summary>
+    /// Whether this start merges the title bar on Linux (<c>workbench.titleBar.merged</c>, <see cref="Infrastructure.MergedTitleBar"/>):
+    /// Program.Main reads it before the windowing system starts, and it holds until the IDE starts again.
+    /// </summary>
+    internal static bool MergedTitleBar { get; set; }
+
     public ShellHost? Shell { get; internal set; }
 
     public override void RegisterServices()

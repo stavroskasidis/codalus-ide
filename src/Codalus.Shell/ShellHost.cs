@@ -121,7 +121,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Theme = new ThemeService(app, Workbench, () => Plugins?.Themes ?? []);
         UiFont = new UiFont(app, Workbench.Settings);
         TextRendering = new TextRendering(Workbench.Settings);
-        Workbench.Settings.Changed += OfferRestartForUiScale;
+        Workbench.Settings.Changed += OfferRestartForStartSettings;
         Theme.Changed += (_, _) => UseFamilyDefaults();
         UseFamilyDefaults();
         ListenForOpenedFiles(app);
@@ -1281,7 +1281,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Theme.Dispose();
         UiFont.Dispose();
         TextRendering.Dispose(); // its class handler for every top level held the shell
-        Workbench.Settings.Changed -= OfferRestartForUiScale;
+        Workbench.Settings.Changed -= OfferRestartForStartSettings;
         Editor.CodeColors.Release(Languages.LanguageIdOf);
         ReleaseViewCallbacks();
         Views.MenuBuilder.Release(this);

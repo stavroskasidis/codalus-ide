@@ -154,6 +154,7 @@ internal static partial class BuiltIns
                 Order = 1,
             },
             UiScaleSetting(shell),
+            MergedTitleBarSetting(shell),
             SettingDescriptor.Create("workbench.statusBar.visible", "true", SettingType.Boolean, shell) with
             {
                 Title = "Status Bar Visible",
@@ -505,6 +506,17 @@ internal static partial class BuiltIns
             Description = "Linux only: makes the whole window larger or smaller, over the display's own scale (1.25 is a quarter larger), drawn at that resolution so text stays sharp. Takes effect after a restart. For when the desktop's scale isn't the one you want, such as an X11 session that doesn't say it (on Wayland, see the user guide's Troubleshooting about blurry text). Windows and macOS use the system's display scale.",
             Minimum = UiScale.Min,
             Maximum = UiScale.Max,
+            Scope = SettingScope.User,
+            Order = 1,
+        };
+
+    /// <summary><c>workbench.titleBar.merged</c> (#619): Linux's alone, read at the start (<see cref="MergedTitleBar"/>).</summary>
+    public static SettingDescriptor MergedTitleBarSetting(ContributionSource source) =>
+        SettingDescriptor.Create(MergedTitleBar.Setting, "true", SettingType.Boolean, source) with
+        {
+            Title = "Merge Menu into Title Bar",
+            Category = "Appearance",
+            Description = "Linux only: the menu, the search box and the solution's name are the window's title bar, with its minimize, maximize and close buttons, as on Windows, which leaves more room for code. Off, the window manager draws its own title bar above them. Takes effect after a restart.",
             Scope = SettingScope.User,
             Order = 1,
         };
