@@ -180,14 +180,41 @@ public sealed class IdeToolsTests : IDisposable
             start.ArgumentList.Add("--no-sandbox");
         }
 
+        // The browser's last lines, for a browser that never writes its port (below).
+        var stderr = new System.Collections.Concurrent.ConcurrentQueue<string>();
         using var process = System.Diagnostics.Process.Start(start)!;
         process.OutputDataReceived += (_, _) => { };
-        process.ErrorDataReceived += (_, _) => { };
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data is { } line)
+            {
+                stderr.Enqueue(line);
+                while (stderr.Count > 30 && stderr.TryDequeue(out string? _))
+                {
+                }
+            }
+        };
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         try
         {
-            await using (var attached = await AgentBrowser.AttachAsync(_profile, null, TimeSpan.FromSeconds(30), ct))
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            AgentBrowser attachedBrowser;
+            try
+            {
+                attachedBrowser = await AgentBrowser.AttachAsync(_profile, null, TimeSpan.FromSeconds(30), ct);
+            }
+            catch (IdeToolException ex)
+            {
+                // The browser never wrote DevToolsActivePort (Ubuntu CI, run 46481665967, under a load of 40; 8 of 8
+                // passed locally under the same load): say whether it had exited, what its profile held and what it
+                // said, since AttachAsync doesn't know the process.
+                var files = Directory.Exists(_profile) ? string.Join(", ", Directory.EnumerateFileSystemEntries(_profile).Select(Path.GetFileName).Order(StringComparer.Ordinal)) : "no profile folder";
+                throw new IdeToolException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"{ex.Message} After {started.Elapsed.TotalSeconds:0.0} s the browser {(process.HasExited ? $"had exited with {process.ExitCode}" : "still ran")}; its profile held: {files}. Its stderr's end:\n{string.Join('\n', stderr)}"));
+            }
+
+            await using (var attached = attachedBrowser)
             {
                 Assert.True(attached.IsAttached);
                 await AssertEventuallyAsync(() => attached.GetPageAsync(null, ct).Result.Contains("Debugged", StringComparison.Ordinal), ct);
