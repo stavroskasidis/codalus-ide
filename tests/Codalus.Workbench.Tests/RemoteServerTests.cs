@@ -522,16 +522,28 @@ public sealed class RemoteServerTests
         // runs on the Mac (docs/ci-flakes.md) and, under load that comes and goes on Windows, in 15 of 20 runs measured
         // one after the other and 15 of 20 in alternating rounds; compared by the fastest, 0 of 20. Every sample pays the
         // round trips the protocol makes, so one more shows in the fastest too. Each comes with its samples.
+        //
+        // Each sample leaves out the simulation's own lateness (RemoteConnection.SimulationLateness): its wait is a timer,
+        // and with every core busy for minutes (the whole solution beside a WSL run on the same PC, 2026-11-30) a timer
+        // fires late and its thread waits for a core, which a real network doesn't do: the fastest of nine went over too,
+        // 79 ms at 50 ms against 2.7 ms with none. Reproduced with 40 busy threads on 20 cores: 8 of 8 over, a request
+        // taking about 35 ms with no latency, 120 at 50 ms and 225 at 150 ms. A round trip more is still 50 or 150 ms
+        // the simulation waits on time, and stays in the sample.
         int[] rtts = [0, 50, 150];
         var times = rtts.ToDictionary(rtt => rtt, _ => new List<double>());
+        var late = rtts.ToDictionary(rtt => rtt, _ => new List<double>());
         for (var round = 0; round < 9; round++)
         {
             foreach (var rtt in rtts)
             {
                 connection.SimulatedLatency = TimeSpan.FromMilliseconds(rtt);
+                var lateness = connection.SimulationLateness;
                 var watch = Stopwatch.StartNew();
                 await fs.StatAsync(folder, Timeout());
-                times[rtt].Add(watch.Elapsed.TotalMilliseconds);
+                var elapsed = watch.Elapsed;
+                var simulation = connection.SimulationLateness - lateness;
+                times[rtt].Add((elapsed - simulation).TotalMilliseconds);
+                late[rtt].Add(simulation.TotalMilliseconds);
             }
         }
 
@@ -541,7 +553,7 @@ public sealed class RemoteServerTests
         var report = new StringBuilder(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"stat round trip: {local:F1} ms with no latency [{Samples(0)}]"));
         foreach (var rtt in rtts.Skip(1))
         {
-            report.Append(System.Globalization.CultureInfo.InvariantCulture, $"; {Fastest(rtt):F1} ms at {rtt} ms [{Samples(rtt)}]");
+            report.Append(System.Globalization.CultureInfo.InvariantCulture, $"; {Fastest(rtt):F1} ms at {rtt} ms [{Samples(rtt)}], the simulation late by [{string.Join(", ", late[rtt].Select(t => t.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))}]");
         }
 
         if (Environment.GetEnvironmentVariable("CI") != "true")

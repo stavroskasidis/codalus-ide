@@ -58,6 +58,12 @@ public sealed class RemoteConnection : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// How late the simulated latency delivered what arrived, in all (<see cref="LatencyStream.Lateness"/>): a budget
+    /// measured through the simulation takes it off. Zero when the connection has none.
+    /// </summary>
+    public TimeSpan SimulationLateness => _latency?.Lateness ?? TimeSpan.Zero;
+
     public HelloResult Server { get; private set; } = null!;
 
     public JsonRpcConnection Control => _control;

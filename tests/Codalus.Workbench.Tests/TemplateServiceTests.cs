@@ -79,6 +79,80 @@ public sealed class TemplateServiceTests : IDisposable
         Assert.False(failed.Succeeded);
     }
 
+    /// <summary>
+    /// The limit's clock: it runs out when the test says, once the stand-in has printed. A 1-second limit on the real
+    /// clock raced the stand-in's start: on Windows, under load (the whole solution beside a WSL run, 2026-11-30), a
+    /// fresh <c>.cmd</c> took a median 1.1 s to print its first line (45 ms quiet), so the limit stopped it before
+    /// "started" (docs/ci-flakes.md).
+    /// </summary>
+    private sealed class LimitClock : TimeProvider
+    {
+        private readonly List<(TimerCallback Callback, object? State)> _timers = [];
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            lock (_timers)
+            {
+                _timers.Add((callback, state));
+            }
+
+            return new NoTimer();
+        }
+
+        /// <summary>Runs the command to its limit once it has printed (its stand-in writes <paramref name="printed"/> after its first line).</summary>
+        public async Task<CliResult> RunToLimitAsync(Func<Task<CliResult>> run, string printed)
+        {
+            int timers;
+            lock (_timers)
+            {
+                timers = _timers.Count;
+            }
+
+            var command = run();
+            var waited = global::System.Diagnostics.Stopwatch.StartNew();
+            while (!File.Exists(printed) || Count() == timers)
+            {
+                Assert.False(command.IsCompleted, $"the command ended before it printed: {(command.IsCompletedSuccessfully ? command.Result.Output : command.Exception?.Message)}");
+                Assert.True(waited.Elapsed < TimeSpan.FromSeconds(60), "the stand-in didn't print in 60 s");
+                await Task.Delay(20, TestContext.Current.CancellationToken);
+            }
+
+            (TimerCallback Callback, object? State) limit;
+            lock (_timers)
+            {
+                limit = _timers[^1];
+            }
+
+            var stopped = global::System.Diagnostics.Stopwatch.StartNew();
+            limit.Callback(limit.State);
+            var result = await command;
+            Assert.True(stopped.Elapsed < TimeSpan.FromSeconds(25), $"took {stopped.Elapsed} after the limit");
+            File.Delete(printed);
+            return result;
+        }
+
+        private int Count()
+        {
+            lock (_timers)
+            {
+                return _timers.Count;
+            }
+        }
+
+        private sealed class NoTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    private string Printed => Path.Combine(_root, "printed");
+
     [Fact]
     public async Task A_command_stopped_at_its_limit_keeps_what_it_printed_while_a_process_it_started_holds_the_pipe()
     {
@@ -86,9 +160,10 @@ public sealed class TemplateServiceTests : IDisposable
         // reach it): what was printed before the limit used to be lost waiting for the pipe to close (macOS, M55's
         // validation, the test below, where "started" was missing).
         Assert.SkipWhen(OperatingSystem.IsWindows(), "A detached child holding the pipe is the sh stand-in's.");
-        File.WriteAllText(StandIn, "#!/bin/sh\necho started\n(sleep 12 &)\nsleep 12\n");
-        var service = new TemplateService(null, Neutral, () => StandIn) { CommandTimeout = TimeSpan.FromSeconds(1) };
-        var result = await ((ITemplateCli)service).RunAsync(["new", "install", "Slow.Templates"], TestContext.Current.CancellationToken);
+        File.WriteAllText(StandIn, $"#!/bin/sh\necho started\n: > '{Printed}'\n(sleep 12 &)\nsleep 12\n");
+        var clock = new LimitClock();
+        var service = new TemplateService(null, Neutral, () => StandIn) { CommandTimeout = TimeSpan.FromSeconds(1), Time = clock };
+        var result = await clock.RunToLimitAsync(() => ((ITemplateCli)service).RunAsync(["new", "install", "Slow.Templates"], TestContext.Current.CancellationToken), Printed);
         Assert.False(result.Succeeded);
         Assert.Contains("started", result.Output, StringComparison.Ordinal);
     }
@@ -98,26 +173,33 @@ public sealed class TemplateServiceTests : IDisposable
     {
         if (OperatingSystem.IsWindows())
         {
-            File.WriteAllText(StandIn, "@echo off\r\necho started\r\nping -n 30 127.0.0.1 > nul\r\n");
+            File.WriteAllText(StandIn, $"@echo off\r\necho started\r\ntype nul > \"{Printed}\"\r\nping -n 30 127.0.0.1 > nul\r\n");
         }
         else
         {
-            File.WriteAllText(StandIn, "#!/bin/sh\necho started\nsleep 30\n");
+            File.WriteAllText(StandIn, $"#!/bin/sh\necho started\n: > '{Printed}'\nsleep 30\n");
         }
 
-        var service = new TemplateService(null, Neutral, () => StandIn) { CommandTimeout = TimeSpan.FromSeconds(1) };
+        var clock = new LimitClock();
+        var service = new TemplateService(null, Neutral, () => StandIn) { CommandTimeout = TimeSpan.FromSeconds(1), Time = clock };
         ITemplateCli cli = service;
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var result = await cli.RunAsync(["new", "install", "Slow.Templates"], TestContext.Current.CancellationToken);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(25), $"took {watch.Elapsed}");
+        var result = await clock.RunToLimitAsync(() => cli.RunAsync(["new", "install", "Slow.Templates"], TestContext.Current.CancellationToken), Printed);
 
         // Its own limit isn't a cancel: a failure with the output so far and a line that says why.
         Assert.False(result.Succeeded);
         Assert.Contains("started", result.Output, StringComparison.Ordinal);
         Assert.StartsWith("Stopped dotnet new install Slow.Templates: it didn't finish within ", result.LastMeaningfulLine, StringComparison.Ordinal);
-        var (installed, output) = await service.InstallAsync("Slow.Templates", TestContext.Current.CancellationToken);
+        var installed = false;
+        var install = await clock.RunToLimitAsync(
+            async () =>
+            {
+                var (ok, output) = await service.InstallAsync("Slow.Templates", TestContext.Current.CancellationToken);
+                installed = ok;
+                return new CliResult(ok ? 0 : 1, output);
+            },
+            Printed);
         Assert.False(installed);
-        Assert.Contains("Stopped dotnet new install Slow.Templates --force", output, StringComparison.Ordinal);
+        Assert.Contains("Stopped dotnet new install Slow.Templates --force", install.Output, StringComparison.Ordinal);
 
         // The caller's cancel still cancels.
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));

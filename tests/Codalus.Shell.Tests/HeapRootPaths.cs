@@ -14,6 +14,15 @@ internal static class HeapRootPaths
     /// <summary>The snapshots one call takes at most, when they catch a GC under way or the holder thread running.</summary>
     private const int MaxSnapshots = 10;
 
+    /// <summary>How long a search for root paths runs before it answers with the paths it has found.</summary>
+    private static readonly TimeSpan SearchLimit = TimeSpan.FromSeconds(60);
+
+    /// <summary>The objects a search reaches at most: each is remembered with the object that reached it, in this process.</summary>
+    private const int MaxObjects = 20_000_000;
+
+    /// <summary>The objects a search reaches at least after its first path, for other holders of the targets.</summary>
+    private const int MinObjectsAfterAPath = 100_000;
+
     /// <summary>
     /// Up to <paramref name="maxPaths"/> root paths to the objects of <paramref name="typeName"/> that <paramref name="isTarget"/>
     /// picks, one per line. With none, why there may be none: the heap and the threads as the snapshot has them, and the
@@ -57,34 +66,150 @@ internal static class HeapRootPaths
                 }
 
                 var heap = runtime.Heap;
-                using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-                var roots = new GCRoot(heap, o => o.Type?.Name == typeName && Picked(isTarget, o));
-                var lines = new List<string>();
-                foreach (var (root, path) in roots.EnumerateRootPaths(cancellation.Token).Take(maxPaths))
-                {
-                    var chain = new List<string>();
-                    for (var link = path; link is not null; link = link.Next)
-                    {
-                        chain.Add(Name(heap.GetObject(link.Object), link.Object));
-                    }
-
-                    lines.Add($"{root.RootKind}{(root.IsPinned ? " (pinned)" : string.Empty)}{Frame(root)}: {string.Join(" -> ", chain)}");
-                }
-
+                var (lines, stopped) = Search(heap, typeName, isTarget, maxPaths, SearchLimit);
                 var snapshots = setAside.Count == 0 ? string.Empty : $"; {setAside.Count} earlier snapshot(s) set aside: {string.Join(", ", setAside)}";
+                var limit = stopped is null ? string.Empty : $"; {stopped}";
                 return lines.Count == 0
-                    ? $"no root path to a {typeName} in the snapshot ({clock.Elapsed.TotalSeconds:0.0} s{snapshots}); {Why(runtime, typeName, isTarget, holder)}"
-                    : $"{lines.Count} root path(s) to a {typeName} ({clock.Elapsed.TotalSeconds:0.0} s{snapshots}):\n" + string.Join('\n', lines);
+                    ? $"no root path to a {typeName} in the snapshot ({clock.Elapsed.TotalSeconds:0.0} s{snapshots}{limit}); {Why(runtime, typeName, isTarget, holder)}"
+                    : $"{lines.Count} root path(s) to a {typeName} ({clock.Elapsed.TotalSeconds:0.0} s{snapshots}{limit}):\n" + string.Join('\n', lines);
             }
-        }
-        catch (OperationCanceledException)
-        {
-            return $"no root path to a {typeName} in the snapshot's first {clock.Elapsed.TotalSeconds:0} s";
         }
         catch (Exception ex)
         {
             return $"no snapshot of the process ({ex.GetType().Name}: {ex.Message})";
         }
+    }
+
+    /// <summary>
+    /// Up to <paramref name="maxPaths"/> root paths to the targets, found breadth-first from every root at once: each
+    /// target by its shortest path, after only the objects nearer the roots than it have been read. ClrMD's
+    /// <c>GCRoot</c> searches depth-first, root by root, so it reads every object a root reaches before the next root,
+    /// and a target two links from a static waited for the whole of an earlier static's graph. Reading an object out of
+    /// a snapshot of this process costs a microsecond or two, so on the heap of a test host an hour into the Shell tests,
+    /// with the machine busy, neither test's object was reached in 60 s (Windows, the whole solution beside a WSL run,
+    /// 2026-11-30; a 686 MB heap under load reproduced it: 63 s and 61 s; docs/ci-flakes.md). Once a path is found, the
+    /// search goes on until it has reached as many objects again (at least <see cref="MinObjectsAfterAPath"/> more) for
+    /// other holders, then answers; it also stops at <paramref name="limit"/> or <see cref="MaxObjects"/> and answers
+    /// with what it found, saying where it stopped.
+    /// </summary>
+    private static (List<string> Lines, string? Stopped) Search(ClrHeap heap, string typeName, Func<ClrObject, bool> isTarget, int maxPaths, TimeSpan limit)
+    {
+        var clock = Stopwatch.StartNew();
+        var paths = new List<List<ulong>>(); // each from its root's object to a target
+        var onPath = new Dictionary<ulong, (int Path, int Index)>();
+        var parents = new Dictionary<ulong, ulong>(); // an object reached -> the object that reached it first (0 for a root's)
+        var roots = new Dictionary<ulong, ClrRoot>();
+        var queue = new Queue<ClrObject>();
+        var read = 0;
+        var until = long.MaxValue; // the objects reached when the search answers, once it has a path
+
+        List<ulong> Chain(ulong last)
+        {
+            var chain = new List<ulong>();
+            for (var link = last; link != 0; link = parents[link])
+            {
+                chain.Add(link);
+            }
+
+            chain.Reverse();
+            return chain;
+        }
+
+        void Add(List<ulong> chain)
+        {
+            paths.Add(chain);
+            for (var i = 0; i < chain.Count; i++)
+            {
+                onPath.TryAdd(chain[i], (paths.Count - 1, i));
+            }
+
+            until = Math.Min(until, parents.Count + (long)Math.Max(parents.Count, MinObjectsAfterAPath));
+        }
+
+        // An object reached for the first time: a target ends its path there (what a target holds isn't what holds it),
+        // any other is searched from. Reached again, an object on a path found is held by another holder too: the
+        // search keeps one way to each object, so a static's way to a list that a frame also held went unsaid.
+        void Reach(ulong address, ulong parent)
+        {
+            if (paths.Count >= maxPaths)
+            {
+                return;
+            }
+
+            if (!parents.TryAdd(address, parent))
+            {
+                if (onPath.TryGetValue(address, out var at))
+                {
+                    var chain = Chain(parent);
+                    if (!chain.Contains(address))
+                    {
+                        chain.AddRange(paths[at.Path].Skip(at.Index));
+                        if (!paths.Any(p => p.SequenceEqual(chain))) // an object that refers to it twice
+                        {
+                            Add(chain);
+                        }
+                    }
+                }
+
+                return;
+            }
+
+            var item = heap.GetObject(address);
+            if (item.Type?.Name == typeName && Picked(isTarget, item))
+            {
+                Add([.. Chain(parent), address]);
+            }
+            else
+            {
+                queue.Enqueue(item);
+            }
+        }
+
+        foreach (var root in heap.EnumerateRoots())
+        {
+            var address = root.Object.Address;
+            if (address != 0 && roots.TryAdd(address, root))
+            {
+                Reach(address, 0);
+            }
+        }
+
+        string? stopped = null;
+        while (queue.Count > 0 && paths.Count < maxPaths && parents.Count < until)
+        {
+            if (read % 1024 == 0 && clock.Elapsed > limit)
+            {
+                stopped = $"the search stopped at its limit of {limit.TotalSeconds:0} s, after reaching {parents.Count:N0} objects";
+                break;
+            }
+
+            if (parents.Count >= MaxObjects)
+            {
+                stopped = $"the search stopped after reaching {parents.Count:N0} objects";
+                break;
+            }
+
+            var item = queue.Dequeue();
+            read++;
+            try
+            {
+                foreach (var reference in item.EnumerateReferenceAddresses())
+                {
+                    Reach(reference, item.Address);
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException)
+            {
+                // An object the snapshot can't read: what it holds isn't searched.
+            }
+        }
+
+        var lines = paths.Select(chain =>
+        {
+            var root = roots[chain[0]];
+            return $"{root.RootKind}{(root.IsPinned ? " (pinned)" : string.Empty)}{Frame(root)}: {string.Join(" -> ", chain.Select(a => Name(heap.GetObject(a), a)))}";
+        }).ToList();
+        return (lines, stopped);
     }
 
     /// <summary>Why a snapshot can't show the roots (a GC under way, the holder thread running), or null when it can.</summary>
