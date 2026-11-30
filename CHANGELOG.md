@@ -2,6 +2,12 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.1.1
+
+- **Fixed: debugging a .NET 11 app on an Android device or emulator from Windows** ([user guide](docs/user-guide/maui.md#net-11-apps)): F5 built and deployed the app, which then waited for a debugger that never attached. adb on Windows changes the line endings of what the debugger on the device writes, and the IDE never read its first answer. The IDE now reads it as the debugger wrote it.
+- **Fixed: F5 stopped the build when the app was still running on the device** from an earlier run: the IDE took that copy for the new one, started without waiting for the debugger, and ended the build 30 seconds in. Only a copy this run starts counts now.
+- **Fixed: Android closed the app while it waited for the debugger or was stopped at a breakpoint in its startup code**, as an app that isn't responding, about 15 seconds into its start. F5 now tells Android the app is being debugged (`am set-debug-app`), for that start only.
+
 ## 1.1.0
 
 **New since 1.0.0:**
