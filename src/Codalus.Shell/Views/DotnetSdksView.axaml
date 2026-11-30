@@ -24,7 +24,7 @@
     <Style Selector="ListBox#List ListBoxItem:disabled TextBlock.muted">
       <Setter Property="Foreground" Value="{DynamicResource Shell.MutedForeground}" />
     </Style>
-    <Style Selector="Grid.indented">
+    <Style Selector="DockPanel.indented">
       <Setter Property="Margin" Value="22,0,0,0" />
     </Style>
     <Style Selector="TextBlock.mono, SelectableTextBlock.mono">
@@ -143,47 +143,48 @@
                   </DockPanel>
                   <TextBlock Classes="muted small" Margin="12,0,0,0" Text="{Binding Detail}" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
                 </DockPanel>
-                <!-- A folder's runtimes, folded. -->
-                <Grid ColumnDefinitions="Auto,Auto,*,Auto" IsVisible="{Binding IsGroup}">
-                  <Button Classes="toolbar icon compact" Margin="-4,0,2,0" VerticalAlignment="Center" Focusable="False"
+                <!-- A folder's runtimes, folded: the name first, then the chips, then what they are, each trimmed to the room left
+                     (chips in an Auto column ran past the list's edge at 280 px, Windows CI, PR 617's run 46424221340). -->
+                <DockPanel IsVisible="{Binding IsGroup}">
+                  <Button DockPanel.Dock="Left" Classes="toolbar icon compact" Margin="-4,0,2,0" VerticalAlignment="Center" Focusable="False"
                           Command="{Binding $parent[ListBox].((vm:DotnetSdksViewModel)DataContext).ToggleGroupCommand}" CommandParameter="{Binding}"
                           ToolTip.Tip="{Binding ExpandName}" AutomationProperties.Name="{Binding ExpandName}">
                     <controls:Icon Kind="{Binding Chevron}" />
                   </Button>
-                  <controls:Icon Grid.Column="1" Kind="{Binding Icon}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                  <DockPanel Grid.Column="2">
-                    <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
-                    <TextBlock Classes="muted small" Margin="8,0,0,0" Text="{Binding Detail}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
-                  </DockPanel>
-                  <ItemsControl Grid.Column="3" Margin="8,0,0,0" ItemsSource="{Binding Chips}">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <controls:Icon DockPanel.Dock="Left" Kind="{Binding Icon}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                  <TextBlock DockPanel.Dock="Left" Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                  <ItemsControl DockPanel.Dock="Right" Margin="4,0,0,0" VerticalAlignment="Center" ItemsSource="{Binding Chips}">
+                    <!-- A dock panel gives each chip the room left, which it trims to (a stack panel gave them all they asked for). -->
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><DockPanel LastChildFill="False" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:DotnetSdkChip">
-                        <Border Classes="chip" Classes.info="{Binding IsInfo}" Classes.warning="{Binding IsWarning}" Classes.error="{Binding IsError}" Classes.square="{Binding IsSquare}" ToolTip.Tip="{Binding Tip}">
-                          <TextBlock Text="{Binding Text}" />
+                        <Border Classes="chip" Margin="4,0,0,0" Classes.info="{Binding IsInfo}" Classes.warning="{Binding IsWarning}" Classes.error="{Binding IsError}" Classes.square="{Binding IsSquare}" ToolTip.Tip="{Binding Tip}">
+                          <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
                         </Border>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                </Grid>
-                <!-- An SDK, a runtime, or what can be installed. -->
-                <Grid ColumnDefinitions="Auto,*,Auto" IsVisible="{Binding IsItem}" Classes.indented="{Binding IsIndented}">
-                  <controls:Icon Kind="{Binding Icon}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                  <StackPanel Grid.Column="1" Spacing="1">
+                  <TextBlock Classes="muted small" Margin="8,0,0,0" Text="{Binding Detail}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
+                </DockPanel>
+                <!-- An SDK, a runtime, or what can be installed: the name first, then the chips in the room left. -->
+                <DockPanel IsVisible="{Binding IsItem}" Classes.indented="{Binding IsIndented}">
+                  <controls:Icon DockPanel.Dock="Left" Kind="{Binding Icon}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                  <StackPanel DockPanel.Dock="Left" Spacing="1">
                     <TextBlock FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
                     <TextBlock Classes="muted small" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Detail}" />
                   </StackPanel>
-                  <ItemsControl Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center" ItemsSource="{Binding Chips}">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl Margin="4,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" ItemsSource="{Binding Chips}">
+                    <!-- A dock panel gives each chip the room left, which it trims to (a stack panel gave them all they asked for). -->
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><DockPanel LastChildFill="False" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                       <DataTemplate x:DataType="vm:DotnetSdkChip">
-                        <Border Classes="chip" Classes.info="{Binding IsInfo}" Classes.warning="{Binding IsWarning}" Classes.error="{Binding IsError}" Classes.square="{Binding IsSquare}" ToolTip.Tip="{Binding Tip}">
-                          <TextBlock Text="{Binding Text}" />
+                        <Border Classes="chip" Margin="4,0,0,0" Classes.info="{Binding IsInfo}" Classes.warning="{Binding IsWarning}" Classes.error="{Binding IsError}" Classes.square="{Binding IsSquare}" ToolTip.Tip="{Binding Tip}">
+                          <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
                         </Border>
                       </DataTemplate>
                     </ItemsControl.ItemTemplate>
                   </ItemsControl>
-                </Grid>
+                </DockPanel>
               </Panel>
             </DataTemplate>
           </ListBox.ItemTemplate>
@@ -267,7 +268,9 @@
 
           <!-- What Remove does, or why it isn't offered. -->
           <TextBlock Classes="muted" Text="{Binding RemoveRefused}" TextWrapping="Wrap" IsVisible="{Binding HasRemoveRefused}" />
-          <Expander x:Name="RemovalExpander" Header="{l:T dotnetSdks.whatRemoveDoes}" IsVisible="{Binding HasRemovalText}" HorizontalAlignment="Stretch">
+          <Expander x:Name="RemovalExpander" IsVisible="{Binding HasRemovalText}" HorizontalAlignment="Stretch">
+            <!-- Wraps in a narrow window: a header given as text is drawn on one line and was cut off at 280 px. -->
+            <Expander.Header><TextBlock Text="{l:T dotnetSdks.whatRemoveDoes}" TextWrapping="Wrap" /></Expander.Header>
             <SelectableTextBlock Classes="mono" Text="{Binding RemovalText}" TextWrapping="Wrap" />
           </Expander>
         </StackPanel>

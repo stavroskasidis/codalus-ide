@@ -24,7 +24,7 @@ namespace Codalus.Shell.Tests;
 public partial class PolishTests
 {
     /// <summary>The narrowest a docked tool window is expected to be (Shell.Size.ToolWindowMinWidth).</summary>
-    private const double ToolWindowMinWidth = 280;
+    internal const double ToolWindowMinWidth = 280;
 
     /// <summary>Every built-in theme: Classic's four and the families' twelve (M45).</summary>
     private static readonly (string Name, ThemeVariant Variant)[] s_themes = [.. ThemeService.Themes.Select(t => (ThemeService.Title(t.Id), t.Variant))];
