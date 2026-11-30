@@ -503,6 +503,27 @@ public sealed class RemoteServerTests
         Assert.Null(RemoteServerBundle.Platform("FreeBSD", "amd64"));
     }
 
+    /// <summary>
+    /// Issue #596: a remote machine of another platform gets the install's portable hosts, not its ReadyToRun ones,
+    /// which .NET refuses there; the same platform keeps the ReadyToRun hosts, and a host without a portable build
+    /// (a development build, a plugin's folder) goes as it is.
+    /// </summary>
+    [Fact]
+    public void A_remote_machine_of_another_platform_gets_the_portable_hosts()
+    {
+        BundlePart[] hosts = [new("buildhost", "/app/buildhost"), new("lshost", "/app/lshost"), new("plugins/acme", "/plugins/acme")];
+        string? Portable(string name) => name is "buildhost" or "lshost" ? "/app/remote/hosts/" + name : null;
+
+        Assert.Equal(hosts, RemoteServerBundle.HostsFor(hosts, "linux-x64", "linux-x64", Portable));
+        BundlePart[] portable = [new("buildhost", "/app/remote/hosts/buildhost"), new("lshost", "/app/remote/hosts/lshost"), new("plugins/acme", "/plugins/acme")];
+        Assert.Equal(portable, RemoteServerBundle.HostsFor(hosts, "linux-x64", null, Portable)); // a Windows client
+        Assert.Equal(portable, RemoteServerBundle.HostsFor(hosts, "linux-arm64", "linux-x64", Portable));
+        Assert.Equal(portable, RemoteServerBundle.HostsFor(hosts, "linux-x64", "osx-arm64", Portable));
+        Assert.Equal(portable, RemoteServerBundle.HostsFor(hosts, null, "linux-x64", Portable)); // a platform it doesn't know
+        Assert.Equal(hosts, RemoteServerBundle.HostsFor(hosts, "linux-arm64", "linux-x64", _ => null)); // a development build
+        Assert.Equal(OperatingSystem.IsWindows(), RemoteServerBundle.LocalPlatform is null);
+    }
+
     // ------------------------------------------------------------------ budgets
 
     /// <summary>

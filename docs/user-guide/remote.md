@@ -35,7 +35,7 @@ Opening the folder again reuses the same container (starting it if it stopped), 
 
 ## The server
 
-On the first connection, Codalus IDE copies its server into `~/.codalus-server/<version>/` on the other machine. It checks the copy against its SHA-256 there and starts it through ssh or `wsl.exe`. The server never opens a network port: it talks only through that ssh session's input and output. Later connections reuse the copy. A new Codalus IDE version copies its own, so the server always matches the window.
+On the first connection, Codalus IDE copies its server into `~/.codalus-server/<version>/` on the other machine. It checks the copy against its SHA-256 there and starts it through ssh or `wsl.exe`. The server never opens a network port: it talks only through that ssh session's input and output. Later connections reuse the copy. A new Codalus IDE version copies its own, so the server always matches the window. With the server go the helper processes that load projects, run the C# language service and read markup: precompiled for the other machine when it has your platform, and portable builds of them when it doesn't (Windows to a Linux container, WSL or SSH, a Mac to Linux, x64 to Arm64).
 
 ## What works in a remote window
 
