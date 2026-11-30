@@ -15,7 +15,7 @@ What sets it apart:
 
 **Website: [codalus.dev](https://codalus.dev/)**: [download](https://codalus.dev/download/), [features](https://codalus.dev/features/) and the [user guide](https://codalus.dev/docs/).
 
-> **Status: pre-release (0.x).** The MVP (milestones M0–M7) is done, and the post-MVP milestones are under way ([roadmap](docs/roadmap.md#status)). Installers for Windows, macOS and Linux are on the [download page](https://codalus.dev/download/) and the [releases page](https://github.com/stavroskasidis/codalus-ide/releases): stable releases come from `master`, and nightly builds follow `develop` ([installing](docs/user-guide/getting-started.md)). The UI stack is Avalonia ([ADR 0001](docs/adr/0001-ui-stack.md)).
+> **Status: pre-release (0.x).** The MVP (milestones M0–M7) is done, and the post-MVP milestones are under way ([roadmap](docs/roadmap.md#status)). Installers for Windows, macOS and Linux are on the [download page](https://codalus.dev/download/) and the [releases page](https://github.com/codalus-dev/codalus-ide/releases): stable releases come from `master`, and nightly builds follow `develop` ([installing](docs/user-guide/getting-started.md)). The UI stack is Avalonia ([ADR 0001](docs/adr/0001-ui-stack.md)).
 
 ## How Codalus is built
 

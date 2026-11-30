@@ -93,7 +93,7 @@ public sealed class AboutWindowTests
         Assert.Equal(
             [AboutViewModel.WebsiteUrl, AboutViewModel.RepositoryUrl, AboutViewModel.LicenseUrl, AboutViewModel.NoticesUrl],
             opened.Select(u => u.ToString()));
-        Assert.Equal("https://github.com/stavroskasidis/codalus-ide", AboutViewModel.RepositoryUrl);
+        Assert.Equal("https://github.com/codalus-dev/codalus-ide", AboutViewModel.RepositoryUrl);
         window.Close();
     }
 

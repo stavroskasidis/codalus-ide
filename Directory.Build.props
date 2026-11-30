@@ -15,7 +15,7 @@
     <Product>Codalus IDE</Product>
     <Copyright>Copyright (c) Codalus IDE contributors</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/stavroskasidis/codalus-ide</RepositoryUrl>
+    <RepositoryUrl>https://github.com/codalus-dev/codalus-ide</RepositoryUrl>
 
     <!-- Central place for repo-relative paths used by tests and benchmarks. -->
     <CodalusRepoRoot>$(MSBuildThisFileDirectory)</CodalusRepoRoot>

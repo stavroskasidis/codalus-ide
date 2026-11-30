@@ -67,7 +67,7 @@ To report a problem, use **Help → Report a Problem…** (below) and attach the
 
 ## Reporting a problem or suggesting a feature
 
-**Help → Report a Problem…** and **Help → Suggest a Feature…** (also in the command palette) open a new issue on [the project's GitHub repository](https://github.com/stavroskasidis/codalus-ide/issues), filled in from a dialog. The IDE sends nothing itself: **Open in Browser** opens the issue's form in your browser, where you review it, sign in to GitHub and submit it, or close the tab.
+**Help → Report a Problem…** and **Help → Suggest a Feature…** (also in the command palette) open a new issue on [the project's GitHub repository](https://github.com/codalus-dev/codalus-ide/issues), filled in from a dialog. The IDE sends nothing itself: **Open in Browser** opens the issue's form in your browser, where you review it, sign in to GitHub and submit it, or close the tab.
 
 The dialog asks for:
 

@@ -11,7 +11,7 @@
 # the last memory, load and disk samples, and how to get the whole upload).
 # Needs gh (authenticated for a private repository). Logs are kept in ${XDG_CACHE_HOME:-~/.cache}/codalus-ci.
 set -euo pipefail
-repo="${CODALUS_CI_REPO:-stavroskasidis/codalus-ide}"
+repo="${CODALUS_CI_REPO:-codalus-dev/codalus-ide}"
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/codalus-ci"
 mkdir -p "$cache"
 
