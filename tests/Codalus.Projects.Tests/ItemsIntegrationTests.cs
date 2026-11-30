@@ -367,6 +367,34 @@ public sealed class ItemsIntegrationTests : IAsyncLifetime
         Assert.DoesNotContain("<Folder", Text(Core), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_file_operation_returns_once_the_projects_it_evaluated_are_in()
+    {
+        // The host sends a project it evaluated again before the file operation's result, but the result completed the
+        // call as soon as it was read, ahead of the notifications still waiting for their handlers: a new file's project
+        // still had the Folder item it took away (Linux CI, PR 617's run 46414794655). Here a slow handler of the
+        // evaluation's progress holds the notifications behind it.
+        await OpenAsync();
+        var models = Path.Combine(AppDir, "Models");
+        var slow = 0;
+        _service.ProgressChanged += (_, progress) =>
+        {
+            if (!progress.Completed && Volatile.Read(ref slow) == 1)
+            {
+                Thread.Sleep(500);
+            }
+        };
+
+        Volatile.Write(ref slow, 1);
+        await _service.CreateFolderAsync(models, Timeout());
+        Assert.Contains(_service.Projects[App].Items, i => i.Kind == "Folder" && Path.TrimEndingDirectorySeparator(i.Path) == models);
+
+        var order = Path.Combine(models, "Order.cs");
+        await _service.CreateFileAsync(order, "namespace App.Models;\n", Timeout());
+        Assert.Contains(_service.Projects[App].Items, i => i.Path == order);
+        Assert.DoesNotContain(_service.Projects[App].Items, i => i.Kind == "Folder" && Path.TrimEndingDirectorySeparator(i.Path) == models);
+    }
+
     // ------------------------------------------------------------------ moves between projects
 
     [Fact]

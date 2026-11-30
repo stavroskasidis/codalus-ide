@@ -555,7 +555,13 @@ public sealed class SolutionService : IAsyncDisposable
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(s_operationTimeout);
-        return await Connection.InvokeAsync(method, parameters, info, ProjectJsonContext.Default.FileOperationResult, timeout.Token).ConfigureAwait(false);
+        var connection = Connection;
+        var result = await connection.InvokeAsync(method, parameters, info, ProjectJsonContext.Default.FileOperationResult, timeout.Token).ConfigureAwait(false);
+
+        // The host sends the projects the operation evaluated again before its result, which overtakes them: wait until
+        // they are in, or a new file's project still had the Folder item it took away (Linux CI, PR 617's run 46414794655).
+        await connection.WhenDispatchedAsync().ConfigureAwait(false);
+        return result;
     }
 
     public async ValueTask DisposeAsync()
