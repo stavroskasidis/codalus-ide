@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <PackageType>Template</PackageType>
     <PackageId>Codalus.Templates</PackageId>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Title>Codalus IDE templates</Title>
     <Description>Templates for Codalus IDE: dotnet new codalus-plugin, a plugin with unit tests.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>

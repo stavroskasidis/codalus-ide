@@ -23,4 +23,15 @@ internal static class FixtureSdk
         Directory.CreateDirectory(root);
         File.WriteAllText(Path.Combine(root, "global.json"), s_globalJson.Value);
     }
+
+    /// <summary>
+    /// Adds the pin to a fixture's own <c>global.json</c> (one that sets only the test runner, say), which would otherwise
+    /// hide the pin above it.
+    /// </summary>
+    public static void PinInto(string globalJson)
+    {
+        var json = JsonNode.Parse(File.ReadAllText(globalJson))!.AsObject();
+        json["sdk"] = JsonNode.Parse(s_globalJson.Value)!["sdk"]!.DeepClone();
+        File.WriteAllText(globalJson, json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n");
+    }
 }
