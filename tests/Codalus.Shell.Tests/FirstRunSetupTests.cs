@@ -1178,6 +1178,23 @@ public sealed class FirstRunSetupTests
         Assert.Contains("[setup] Restarting in the chosen language (it).", f.Shell.Workbench.Log.GetText(), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A translation is offered once it names its language: one Weblate has only started (no <c>language.name</c>) isn't,
+    /// and doesn't hold the others back.
+    /// </summary>
+    [Fact]
+    public void A_language_is_offered_once_its_catalogue_names_it()
+    {
+        var names = new Dictionary<string, string?> { ["en"] = "English", ["de"] = null, ["it"] = "Italiano", ["pt-BR"] = "Português (Brasil)" };
+        Assert.Equal(
+            [new("en", "English"), new("it", "Italiano"), new("pt-BR", "Português (Brasil)")],
+            ShellHost.Offered(["en", "de", "it", "pt-BR"], l => names[l]));
+        // The shipped catalogues: English first, and every one offered named in itself.
+        var shipped = ShellHost.Offered(ShellHost.AvailableLocales, ShellHost.LanguageName);
+        Assert.Equal(new DisplayLanguage("en", "English"), shipped[0]);
+        Assert.All(shipped, l => Assert.NotEqual(l.Locale, l.Name));
+    }
+
     /// <summary>Use the defaults keeps a language chosen on the welcome page: it was saved as it was chosen.</summary>
     [AvaloniaFact]
     public async Task Use_the_defaults_keeps_the_chosen_language_and_restarts_in_it()

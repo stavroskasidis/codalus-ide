@@ -10,15 +10,12 @@ namespace Codalus.Shell.Tests;
 /// <c>en.json</c>) and the built-in plugins' (<c>codalus-plugin.nls.&lt;locale&gt;.json</c> against
 /// <c>codalus-plugin.nls.json</c>). A translation keeps its English's <c>{0}</c> placeholders (in any order),
 /// <c>$(name)</c> tokens and underscores (a menu's access key, or a name such as <c>JAVA_HOME</c>), has only keys the
-/// English has, names its language in itself (<c>language.name</c>, the shell's catalogues), and is named by a BCP 47 locale. An empty string is untranslated and shows the English. With
+/// English has, and is named by a BCP 47 locale. An empty string is untranslated and shows the English. With
 /// <c>CODALUS_UPDATE_LOCALIZATION=1</c>, keys the English no longer has are removed from every translation.
 /// </summary>
 public sealed partial class TranslationCatalogTests
 {
     private static readonly JsonSerializerOptions s_catalogJson = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-
-    /// <summary>The key of a catalogue's language's name in itself (the setup's and Options' lists of languages).</summary>
-    private const string LanguageNameKey = "language.name";
 
     private static bool Update => Environment.GetEnvironmentVariable("CODALUS_UPDATE_LOCALIZATION") == "1";
 
@@ -92,11 +89,6 @@ public sealed partial class TranslationCatalogTests
 
         var translation = Strings(json, out var parseProblems);
         problems.AddRange(parseProblems);
-        if (english.ContainsKey(LanguageNameKey) && parseProblems.Count == 0 && translation.GetValueOrDefault(LanguageNameKey) is not { Length: > 0 })
-        {
-            problems.Add($"\"{LanguageNameKey}\" is missing: the language's own name (Italiano, Deutsch), which the display language's lists show");
-        }
-
         foreach (var (key, text) in translation)
         {
             if (!english.TryGetValue(key, out var source))
@@ -269,8 +261,6 @@ public sealed partial class TranslationCatalogTests
     [InlineData("it", """{ "saved": 3 }""", "\"saved\" isn't a string")]
     [InlineData("it", """{ "saved": "{0} {1}", "saved": "{1} {0}" }""", "\"saved\" is there twice")]
     [InlineData("it", """{ "saved": "{0} {1}" """, "isn't valid JSON")]
-    [InlineData("it", """{ "saved": "{0} {1}" }""", "\"language.name\" is missing")]
-    [InlineData("it", """{ "language.name": "" }""", "\"language.name\" is missing")]
     [InlineData("Italian", "{}", "isn't a translation's locale")]
     [InlineData("it_IT", "{}", "isn't a translation's locale")]
     [InlineData("en", "{}", "isn't a translation's locale")]

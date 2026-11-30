@@ -39,7 +39,7 @@ internal sealed partial class SmokeTest
             // The welcome page: coming from VS Code. Get Started goes on to Appearance; nothing is saved by it.
             Check(model.Page == SetupPage.Welcome && model.NextTitle == "Get Started", "a first start opens on the welcome page");
             // Each language by its own name, read from its catalogue: the shipped app has no culture data to ask (#620).
-            Check(model.Languages.Count == ShellHost.AvailableLocales.Count && model.Languages[0].Title == "English" && model.Languages.All(l => l.Title != l.Id)
+            Check(model.Languages.Count > 0 && model.Languages.All(l => ShellHost.AvailableLocales.Contains(l.Id!)) && model.Languages[0].Title == "English" && model.Languages.All(l => l.Title != l.Id)
                   && model.SelectedLanguage == shell.ChosenLocale && !model.LanguageChanged,
                 $"the welcome page offers the display language, each named in itself ({string.Join(", ", model.Languages.Select(l => l.Title))})");
             model.Origins.Single(o => o.Id == "vscode").SelectCommand.Execute(null);

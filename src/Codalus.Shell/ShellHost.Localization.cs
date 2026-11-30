@@ -12,7 +12,7 @@ public sealed record DisplayLanguage(string Locale, string Name);
 /// <see cref="LocaleSetting"/>, else English. The operating system's language is never picked on its own (#620): the user
 /// chooses one, in the first-run setup's welcome page or in Options. The catalogues are
 /// <c>Localization/&lt;locale&gt;.json</c>, embedded; <c>en.json</c> is the source translators work from, and each names
-/// its language in itself (<c>language.name</c>). It is read once, before the built-ins register (their titles are
+/// its language in itself (<c>language.name</c>), which is what offers it. It is read once, before the built-ins register (their titles are
 /// translated as they register); a change applies at the next start, which a changed setting offers. The pseudo-locales
 /// <c>qps-ploc</c> and <c>qps-plocm</c> (right to left) are for finding untranslated text.
 /// </summary>
@@ -66,24 +66,32 @@ public sealed partial class ShellHost
         var locale = Options.Locale ?? (Environment.GetEnvironmentVariable("CODALUS_LOCALE") is { Length: > 0 } variable ? variable : null);
         Localizer.Load(locale ?? ChosenLocale, Catalog);
         Workbench.Context.Set("locale", Localizer.Locale);
-        DisplayLanguages = [.. AvailableLocales.Select(l => new DisplayLanguage(l, LanguageName(l)))];
+        // A translation is offered once it names its language (language.name): one Weblate has only started isn't.
+        // --locale and CODALUS_LOCALE still show any catalogue.
+        DisplayLanguages = Offered(AvailableLocales, LanguageName);
 
         // The plugin hosts (and every process started from here) learn it from the environment: PluginLocalization (API 0.2.9).
         Environment.SetEnvironmentVariable("CODALUS_DISPLAY_LOCALE", Localizer.Locale);
     }
+
+    /// <summary>The languages offered: English, and each catalogue that names its language (<paramref name="name"/>).</summary>
+    internal static IReadOnlyList<DisplayLanguage> Offered(IEnumerable<string> locales, Func<string, string?> name) =>
+        [.. locales.Select(l => (Locale: l, Name: name(l))).Where(l => l.Locale == "en" || l.Name is not null).Select(l => new DisplayLanguage(l.Locale, l.Name ?? l.Locale))];
 
     private static Stream? Catalog(string locale) =>
         typeof(ShellHost).Assembly.GetManifestResourceStream(CatalogPrefix + locale + ".json");
 
     /// <summary>
     /// A language's name in itself, as its translators wrote it (<c>language.name</c>): the shell runs without the
-    /// operating system's culture data (invariant globalization), so it can't ask .NET. The locale when a catalogue has none.
+    /// operating system's culture data (invariant globalization), so it can't ask .NET. Null when the catalogue has none.
     /// </summary>
-    internal static string LanguageName(string locale)
+    internal static string? LanguageName(string locale)
     {
-        if (string.Equals(locale, Localizer.Locale, StringComparison.Ordinal) && !Localizer.IsPseudo)
+        if (locale == "en")
         {
-            return Localizer.Get("language.name", "English");
+            // Through the catalogue only while English (or a pseudo-language) shows: the call puts the key in en.json, the
+            // template translators fill; in Italian it would answer "Italiano".
+            return Localizer.Locale == "en" || Localizer.IsPseudo ? Localizer.Get("language.name", "English") : "English";
         }
 
         try
@@ -91,7 +99,7 @@ public sealed partial class ShellHost
             using var stream = Catalog(locale);
             if (stream is null)
             {
-                return locale;
+                return null;
             }
 
             using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
@@ -99,11 +107,11 @@ public sealed partial class ShellHost
                    && document.RootElement.TryGetProperty("language.name", out var name)
                    && name.ValueKind == JsonValueKind.String && name.GetString() is { Length: > 0 } text
                 ? text
-                : locale;
+                : null;
         }
         catch (JsonException)
         {
-            return locale;
+            return null;
         }
     }
 
