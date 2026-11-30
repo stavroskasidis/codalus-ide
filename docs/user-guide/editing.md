@@ -133,7 +133,7 @@ Plugins can add languages, grammars and language servers ([plugins.md](../plugin
 
 ## Find All References
 
-**Find All References** (`Shift+F12`, or a CodeLens count) lists the references to the symbol at the caret in the **References** window, whose tab names the symbol: `'Circle' references`. It is laid out as the classic IDE's:
+**Find All References** (`Shift+F12`, or a CodeLens count when **CodeLens Style** is **References window**) lists the references to the symbol at the caret in the **References** window, whose tab names the symbol: `'Circle' references`. It is laid out as the classic IDE's:
 
 - **A tree.** By default the references are grouped by project, then by definition: the symbol itself, and the ones the search reached from it, such as a type's constructors or a method's overrides, each with its icon. **Group by** also offers *Definition only*, *Definition then Project*, *Definition then Path* (the file) and *Project, Definition then Path*; your choice is remembered. Each header shows how many references it holds. Headers collapse and expand: click the chevron, double-click the header, or use `Left` and `Right`; **Expand All** and **Collapse All** do every level at once. **List View** shows the references in one flat list.
 - **Columns.** Code (the line in the editor's colors, the symbol highlighted), File, Line, Col, Project, Containing member, Containing type and Kind (Read, Write, Declaration or Reference). Drag a header's right edge to resize its column; Code takes the rest. The widths are remembered.

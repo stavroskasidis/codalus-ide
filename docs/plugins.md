@@ -167,7 +167,7 @@ context.Subscriptions.Add(context.Window.OnViewEvent("todoboard.summary", async 
 - Elements: `Stack`, `Row`, `Heading`, `Label` (plain, `muted`, `code`), `Button`, `TextBox`, `CheckBox`, `Dropdown`, `Table`, `Toolbar` and `Separator`.
 - Events: `click`; `change` with the value (a text box when the user presses Enter or leaves it); `select` and `activate` (double-click or Enter) with a table's row.
 - Call `SetView` again to update the view. Elements keep the user's input across updates by their `Id`.
-- A table's selected row (since 1.1): set its `Value` to the row's index (`ViewNode.Table(…) with { Value = "2" }`), so a view set again keeps showing it.
+- A table's selected row (since Codalus IDE 1.1): set its `Value` to the row's index (`ViewNode.Table(…) with { Value = "2" }`), so a view set again keeps showing it.
 
 A **custom editor** opens files in such a view. Declare it (`contributes.customEditors`), then `Window.RegisterCustomEditor(viewType, provider)`. The provider's `OpenAsync` gets a `CustomEditorDocument` (a view id, the path and the text) and fills the view; `SetCustomEditorText(viewId, text)` gives the file's new text, which marks the document modified, and the user saves it with Ctrl+S. `samples/plugins/TodoBoard` is a board for `*.todos.json` files and a summary tool window.
 
@@ -194,7 +194,7 @@ Icons are names from the shell's set, so they follow the theme, including high c
 | `build.buildSolution`, `build.rebuildSolution`, `build.cleanSolution`, `build.cancel`, `run.stop`, `run.selectStartupProject` | none |
 | `build.buildProject`, `build.rebuildProject`, `build.cleanProject`, `run.startWithoutDebugging`, `run.setStartupProject`, `run.selectLaunchProfile` | optional project path (default: the selected or active document's project; for run commands, the startup project) |
 | `debug.start`, `debug.continue`, `debug.stop`, `debug.restart`, `debug.stepOver`, `debug.stepInto`, `debug.stepOut`, `debug.pause`, `debug.toggleBreakpoint`, `debug.toggleBreakpointEnabled`, `debug.editBreakpoint`, `debug.deleteAllBreakpoints`, `debug.exceptionSettings` | none (`debug.start` takes an optional project path) |
-| `debug.startNewInstance`, `debug.stepIntoNewInstance`, `run.startProjectWithoutDebugging` | optional project path (default: the selected or active document's project). Start New Instance and Step Into New Instance add the project to the running debug session (the second stops at its entry point), or start one; Start Without Debugging runs that project, not the startup project. Since 1.1.0. |
+| `debug.startNewInstance`, `debug.stepIntoNewInstance`, `run.startProjectWithoutDebugging` | optional project path (default: the selected or active document's project). Start New Instance and Step Into New Instance add the project to the running debug session (the second stops at its entry point), or start one; Start Without Debugging runs that project, not the startup project. Since Codalus IDE 1.1. |
 | `debug.attach` | optional process id |
 | `debug.addWatch` | optional expression (default: the selection or the expression at the caret) |
 | `git.commit`, `git.refresh`, `git.switchBranch`, `git.createBranch`, `git.merge`, `git.abortMerge`, `git.fetch`, `git.pull`, `git.push`, `git.showDiff`, `git.stageFile`, `git.toggleBlame` | none (file commands act on the active editor) |

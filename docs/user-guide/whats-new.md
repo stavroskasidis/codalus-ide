@@ -11,7 +11,7 @@ Codalus IDE 1.0 is the first stable release. Since the first preview, 0.1.0, it 
 - **Compose and Aspire under the debugger**: every .NET service of a compose app on your Debug build, debugged in one session, and every project of an Aspire AppHost ([containers.md](containers.md#compose)).
 
 **App models and languages**
-- **WPF, Windows Forms and WinUI 3** open, edit and build on every OS, and run, debug and test on Windows: the Windows Forms designer with its Toolbox, the WPF XAML Previewer, the Live Visual Tree, and packaged apps ([windows-desktop.md](windows-desktop.md)).
+- **WPF and Windows Forms** open, edit and build on every OS, **WinUI 3** opens and edits on every OS, and all three run, debug and test on Windows: the Windows Forms designer with its Toolbox, the WPF XAML Previewer, the Live Visual Tree, and packaged apps ([windows-desktop.md](windows-desktop.md)).
 - **.NET Framework** projects, old-style ones and `packages.config` included, build on every OS and debug on Windows with a .NET Framework debugger of Codalus IDE's own ([net-framework.md](net-framework.md)). **WCF**: Add Service Reference, CoreWCF, and a WCF Test Client ([wcf.md](wcf.md)).
 - **Visual Basic** ([visual-basic.md](visual-basic.md)) and **F#** ([fsharp.md](fsharp.md)), each with editing, tests and debugging.
 - **.NET MAUI** on Android, iOS simulators, Mac Catalyst and Windows, with the devices, emulators and Android SDK tools built in ([maui.md](maui.md)).

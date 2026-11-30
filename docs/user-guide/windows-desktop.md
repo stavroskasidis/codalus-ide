@@ -314,4 +314,4 @@ There's no WinUI previewer (Microsoft has none either), and XAML Hot Reload isn'
 - The WPF previewer and the Live Visual Tree on Linux and macOS (through a Windows machine), and for WPF on .NET Framework.
 - The Windows Forms designer on Linux and macOS (through a Windows machine).
 - Running and debugging these apps from Linux and macOS through a Windows machine.
-- WPF and Windows Forms on .NET Framework.
+- The Windows Forms designer with .NET Framework apps hasn't been validated yet ([.NET Framework](net-framework.md#not-supported)).
