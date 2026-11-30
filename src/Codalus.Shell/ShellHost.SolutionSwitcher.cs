@@ -23,7 +23,9 @@ public sealed partial class ShellHost
         var entries = SolutionSwitcherEntries;
         if (entries.Count == 0)
         {
-            menu.Items.Add(new MenuItem { Header = Localizer.Get("msg.solutionSwitcher.empty", "No other recent solutions"), IsEnabled = false });
+            var empty = MenuEntry.Create(Localizer.Get("msg.solutionSwitcher.empty", "No other recent solutions"), icon: null);
+            empty.IsEnabled = false;
+            menu.Items.Add(empty);
             return menu;
         }
 
