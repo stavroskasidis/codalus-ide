@@ -218,7 +218,7 @@ public sealed partial class ShellHost
             if (!ReportHostRuntimeMissing(ex))
             {
                 // Not the IDE's own build host (CODALUS_BUILDHOST elsewhere), or nothing says it: the open's own error.
-                ReportError($"Could not open {Path.GetFileName(path)}: {ex.Message}");
+                ReportError($"Could not open {Path.GetFileName(path)}: {ex.Message}", BuildHostLog);
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or IOException or System.ComponentModel.Win32Exception)
@@ -228,7 +228,7 @@ public sealed partial class ShellHost
             if (ex is not HostExitedException { ExitCode: SolutionService.NoSdkExitCode })
             {
                 // No SDK (exit 3): the crash handler's notification says why, with Check Environment; not twice.
-                ReportError($"Could not open {Path.GetFileName(path)}: {ex.Message}");
+                ReportError($"Could not open {Path.GetFileName(path)}: {ex.Message}", BuildHostLog);
             }
         }
 

@@ -75,6 +75,41 @@ public sealed class RemoteServerBundle(string cacheFolder, string version, IRead
     public const string ServerVariable = "CODALUS_SERVER";
 
     /// <summary>
+    /// This machine's platform as <see cref="Platform"/> names a remote one; null on Windows (no remote machine is
+    /// Windows) and on others it doesn't know.
+    /// </summary>
+    public static string? LocalPlatform { get; } =
+        OperatingSystem.IsLinux() ? Platform("Linux", UnameArchitecture())
+        : OperatingSystem.IsMacOS() ? Platform("Darwin", UnameArchitecture())
+        : null;
+
+    private static string UnameArchitecture() => System.Runtime.InteropServices.RuntimeInformation.OSArchitecture switch
+    {
+        System.Runtime.InteropServices.Architecture.X64 => "x86_64",
+        System.Runtime.InteropServices.Architecture.Arm64 => "arm64",
+        var other => other.ToString(),
+    };
+
+    /// <summary>
+    /// A host's portable build in this install, <c>remote/hosts/&lt;name&gt;/</c> (published installs only): IL without
+    /// ReadyToRun code, for any platform. Null when the install has none (a development build, whose hosts are IL).
+    /// </summary>
+    public static string? LocatePortableHost(string name) =>
+        Path.Combine(AppContext.BaseDirectory, "remote", "hosts", name) is var folder && Directory.Exists(folder) ? folder : null;
+
+    /// <summary>
+    /// The hosts to copy to a <paramref name="remotePlatform"/> machine (issue #596). A published install's hosts are
+    /// ReadyToRun for its own platform, and .NET refuses ReadyToRun code of another OS or architecture outright
+    /// (<c>BadImageFormatException</c>), so a remote machine of another platform (Windows to a Linux container, WSL
+    /// or SSH; x64 to arm64) gets the install's portable build of each host instead, where it has one. The same
+    /// platform keeps the ReadyToRun hosts, which start faster.
+    /// </summary>
+    internal static IReadOnlyList<BundlePart> HostsFor(IReadOnlyList<BundlePart> hosts, string? remotePlatform, string? localPlatform, Func<string, string?> portableHost) =>
+        remotePlatform is not null && remotePlatform == localPlatform
+            ? hosts
+            : [.. hosts.Select(h => portableHost(h.Name) is { } portable ? h with { Source = portable } : h)];
+
+    /// <summary>
     /// Makes sure the bundle is on <paramref name="target"/>: probes its platform and installed checksum, and copies
     /// the bundle when it differs. Returns where it is.
     /// </summary>
@@ -98,7 +133,7 @@ public sealed class RemoteServerBundle(string cacheFolder, string version, IRead
             "The remote server (codalus-server) isn't part of this installation: remote/ next to the shell is missing.");
         var selfContained = File.Exists(Path.Combine(server, "codalus-server")) && !File.Exists(Path.Combine(server, "codalus-server.dll"));
         var runtime = selfContained ? null : ServerRuntime(server);
-        var archive = await ArchiveAsync([new BundlePart("server", server), .. hosts], progress, cancellationToken).ConfigureAwait(false);
+        var archive = await ArchiveAsync([new BundlePart("server", server), .. HostsFor(hosts, platform, LocalPlatform, LocatePortableHost)], progress, cancellationToken).ConfigureAwait(false);
         if (fields.GetValueOrDefault("bundle") == archive.Sha256)
         {
             return new InstalledServer(folder, platform, selfContained, wsl, Copied: false) { Runtime = runtime };

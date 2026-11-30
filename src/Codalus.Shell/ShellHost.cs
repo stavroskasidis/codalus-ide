@@ -10,6 +10,7 @@ using Codalus.Shell.ViewModels;
 using Codalus.Workbench;
 using Codalus.Workbench.Commands;
 using Codalus.Workbench.Menus;
+using Codalus.Workbench.Output;
 using Codalus.Workbench.Plugins;
 using Codalus.Workbench.Settings;
 using Codalus.Workbench.StatusBar;
@@ -813,8 +814,11 @@ public sealed partial class ShellHost : IAsyncDisposable
         }
     }
 
-    /// <summary>An error notification whose "Show Logs" action opens the shell log.</summary>
-    public void ReportError(string message)
+    /// <summary>
+    /// An error notification whose "Show Logs" action opens <paramref name="log"/>, the channel that has the failure's
+    /// details (the shell log by default).
+    /// </summary>
+    public void ReportError(string message, OutputChannel? log = null)
     {
         var notification = Workbench.Notifications.Error(message, "Show Logs");
         _ = notification.Result.ContinueWith(
@@ -822,7 +826,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             {
                 if (t.Result == "Show Logs")
                 {
-                    Ui.Post(ShowLogs);
+                    Ui.Post(() => ShowLogs(log));
                 }
             },
             CancellationToken.None,
@@ -958,9 +962,12 @@ public sealed partial class ShellHost : IAsyncDisposable
 
     private const string KeybindingsTemplate = "// Codalus IDE key bindings. Entries override the defaults; \"-command\" removes a default binding.\n[\n]\n";
 
-    public void ShowLogs()
+    public void ShowLogs() => ShowLogs(null);
+
+    /// <summary>Shows <paramref name="log"/> (the shell log when null) in the Output window.</summary>
+    public void ShowLogs(OutputChannel? log)
     {
-        Output.Selected = Workbench.Log;
+        Output.Selected = log ?? Workbench.Log;
         Layout.ShowToolWindow(BuiltIns.OutputWindow);
     }
 

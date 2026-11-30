@@ -2,6 +2,12 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.2.0
+
+**Fixed and changed since 1.1.1:**
+- **Fixed: Reopen in Container from Windows couldn't open the solution** ([user guide](docs/user-guide/remote.md#the-server), [#596](https://github.com/stavroskasidis/codalus-ide/issues/596)): the new window reported that the build host exited during startup with a `BadImageFormatException`. The hosts installed with the IDE are precompiled for its own platform, and .NET refuses that code on another one, so the same happened over WSL and SSH from Windows, from a Mac to Linux, and from an x64 machine to an arm64 one. The IDE now copies portable builds of its hosts to a remote machine of another platform.
+- **Fixed: Show Logs on a solution or folder that couldn't open showed a log without the failure**: it now opens the Build Host log, which has the whole error.
+
 ## 1.1.1
 
 - **Fixed: debugging a .NET 11 app on an Android device or emulator from Windows** ([user guide](docs/user-guide/maui.md#net-11-apps)): F5 built and deployed the app, which then waited for a debugger that never attached. adb on Windows changes the line endings of what the debugger on the device writes, and the IDE never read its first answer. The IDE now reads it as the debugger wrote it.

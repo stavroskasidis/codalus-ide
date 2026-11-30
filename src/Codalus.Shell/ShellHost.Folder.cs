@@ -107,7 +107,8 @@ public sealed partial class ShellHost
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or IOException or System.ComponentModel.Win32Exception)
         {
             StatusBar.ClearMessage();
-            ReportError($"Could not open {Path.GetFileName(folder)}: {ex.Message}");
+            BuildHostLog.AppendLine($"[open] {folder}: {ex}");
+            ReportError($"Could not open {Path.GetFileName(folder)}: {ex.Message}", BuildHostLog);
         }
     }
 
