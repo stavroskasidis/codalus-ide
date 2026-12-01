@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Codalus.Projects.Protocol;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Testing;
 
 namespace Codalus.Shell;
@@ -41,13 +42,15 @@ public sealed partial class ShellHost
     {
         if (kind != TestRunKind.Run)
         {
-            Workbench.Notifications.Info($"Tests in {environment.Name} only run: debugging and coverage there aren't supported yet. Pick Local to {(kind == TestRunKind.Debug ? "debug" : "collect coverage")}.");
+            Workbench.Notifications.Info(kind == TestRunKind.Debug
+                ? Localizer.Format("msg.testEnvironments.onlyRunPickLocalToDebug", "Tests in {0} only run: debugging and coverage there aren't supported yet. Pick Local to debug.", environment.Name)
+                : Localizer.Format("msg.testEnvironments.onlyRunPickLocalToCollectCoverage", "Tests in {0} only run: debugging and coverage there aren't supported yet. Pick Local to collect coverage.", environment.Name));
             return;
         }
 
         if (environment.Problem is { } problem)
         {
-            Workbench.Notifications.Error($"{environment.Name} can't run tests: {problem}");
+            Workbench.Notifications.Error(Localizer.Format("msg.testEnvironments.cantRunTests", "{0} can't run tests: {1}", environment.Name, problem));
             return;
         }
 
@@ -55,7 +58,7 @@ public sealed partial class ShellHost
         var selection = TestSelection(keys);
         if (selection.Count == 0)
         {
-            StatusBar.ShowMessage("There are no tests to run.", TimeSpan.FromSeconds(5));
+            StatusBar.ShowMessage(Localizer.Get("msg.testEnvironments.noTestsToRun", "There are no tests to run."), TimeSpan.FromSeconds(5));
             return;
         }
 
@@ -78,7 +81,7 @@ public sealed partial class ShellHost
                 var built = await Builds.BuildAsync("Build", project, token).ConfigureAwait(true);
                 if (!built.Succeeded)
                 {
-                    Workbench.Notifications.Error($"{Path.GetFileNameWithoutExtension(project)} didn't build; its tests didn't run in {environment.Name}.");
+                    Workbench.Notifications.Error(Localizer.Format("msg.testEnvironments.didntBuild", "{0} didn't build; its tests didn't run in {1}.", Path.GetFileNameWithoutExtension(project), environment.Name));
                     return;
                 }
 
@@ -98,7 +101,7 @@ public sealed partial class ShellHost
             var unmatched = Tests.ApplyImported(environment.Name, imported);
             if (imported.Count == 0)
             {
-                Workbench.Notifications.Warning($"No results came back from {environment.Name}: see the Tests output.");
+                Workbench.Notifications.Warning(Localizer.Format("msg.testEnvironments.noResultsCameBack", "No results came back from {0}: see the Tests output.", environment.Name));
             }
             else if (unmatched.Count > 0)
             {
@@ -107,12 +110,12 @@ public sealed partial class ShellHost
         }
         catch (OperationCanceledException)
         {
-            StatusBar.ShowMessage($"The test run in {environment.Name} was canceled.", TimeSpan.FromSeconds(5));
+            StatusBar.ShowMessage(Localizer.Format("msg.testEnvironments.testRunCanceled", "The test run in {0} was canceled.", environment.Name), TimeSpan.FromSeconds(5));
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Xml.XmlException or System.ComponentModel.Win32Exception or FormatException)
         {
             channel.AppendLine(ex.ToString());
-            Workbench.Notifications.Error($"The tests couldn't run in {environment.Name}: {ex.Message}");
+            Workbench.Notifications.Error(Localizer.Format("msg.testEnvironments.testsCouldntRun", "The tests couldn't run in {0}: {1}", environment.Name, ex.Message));
         }
     }
 

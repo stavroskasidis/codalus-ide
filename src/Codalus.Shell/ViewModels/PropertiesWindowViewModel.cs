@@ -693,7 +693,7 @@ public sealed class PropertiesWindowViewModel : ObservableObject, IDisposable
         }
 
         var name = await _shell.Dialogs.InputAsync(Localizer.Get("msg.propertiesWindowViewModel.addMetadata", "Add Metadata"), Localizer.Format("msg.propertiesWindowViewModel.theMetadatasNameFor", "The metadata's name for {0}.", System.IO.Path.GetFileName(path)), string.Empty,
-            n => n.Length == 0 || !n.All(c => char.IsLetterOrDigit(c) || c is '_' or '-') || !char.IsLetter(n[0]) ? "Use letters, digits, '_' and '-', starting with a letter." : null).ConfigureAwait(true);
+            n => n.Length == 0 || !n.All(c => char.IsLetterOrDigit(c) || c is '_' or '-') || !char.IsLetter(n[0]) ? Localizer.Get("msg.propertiesWindowViewModel.useLettersDigitsStartingWithALetter", "Use letters, digits, '_' and '-', starting with a letter.") : null).ConfigureAwait(true);
         if (name is null)
         {
             return;

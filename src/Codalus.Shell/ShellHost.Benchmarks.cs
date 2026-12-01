@@ -56,7 +56,7 @@ public sealed partial class ShellHost
             return null;
         }
 
-        if (!RequireTrustedSolution("Running benchmarks"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.benchmarks.runningBenchmarksFeature", "Running benchmarks")))
         {
             return null;
         }
@@ -81,7 +81,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
-            Workbench.Notifications.Error("The benchmarks could not run: " + ex.Message);
+            Workbench.Notifications.Error(Localizer.Format("msg.benchmarks.theBenchmarksCouldNotRun", "The benchmarks could not run: {0}", ex.Message));
             return null;
         }
     }

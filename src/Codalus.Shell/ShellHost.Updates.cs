@@ -183,18 +183,18 @@ public sealed partial class ShellHost
     /// <summary>A release the IDE doesn't download itself: notify mode, or a .deb, .rpm or portable install.</summary>
     private async Task OfferUpdateAsync(UpdateOffer offer)
     {
-        const string Download = "Download and Restart";
-        const string Notes = "Release Notes";
-        const string Page = "Download Page";
+        var download = Localizer.Get("msg.updates.downloadAndRestart", "Download and Restart");
+        var notes = Localizer.Get("msg.updates.releaseNotes", "Release Notes");
+        var downloadPage = Localizer.Get("msg.updates.downloadPage", "Download Page");
         if (SelfUpdate.Install.Kind == InstallKind.SystemPackage)
         {
-            await OfferPackageUpdateAsync(offer, Notes, Page).ConfigureAwait(true);
+            await OfferPackageUpdateAsync(offer, notes, downloadPage).ConfigureAwait(true);
             return;
         }
 
-        var actions = SelfUpdate.Install.Kind == InstallKind.SelfUpdating ? new[] { Download, Notes } : [Page];
-        var choice = await Workbench.Notifications.Info($"Codalus IDE {offer.Version} is available.", actions).Result.ConfigureAwait(true);
-        if (choice == Download)
+        var actions = SelfUpdate.Install.Kind == InstallKind.SelfUpdating ? new[] { download, notes } : [downloadPage];
+        var choice = await Workbench.Notifications.Info(Localizer.Format("msg.updates.isAvailable", "Codalus IDE {0} is available.", offer.Version), actions).Result.ConfigureAwait(true);
+        if (choice == download)
         {
             var state = await SelfUpdate.DownloadAsync(offer, CancellationToken.None).ConfigureAwait(true);
             if (state.Status == UpdateStatus.Ready)
@@ -202,7 +202,7 @@ public sealed partial class ShellHost
                 RestartToUpdate();
             }
         }
-        else if (choice is Notes or Page && offer.ReleasePage is { } page)
+        else if ((choice == notes || choice == downloadPage) && offer.ReleasePage is { } page)
         {
             OpenExternalUrl(page);
         }
@@ -225,7 +225,7 @@ public sealed partial class ShellHost
             SystemPackageUpdateKind.NoRepository => Localizer.Format("msg.updates.noStableRepository", "Codalus IDE {0} is available. Your package manager doesn't have it: no Codalus repository of stable releases is set up here. Copy Command copies the command that downloads and installs its package.", offer.Version),
             SystemPackageUpdateKind.Downgrade => Localizer.Format("msg.updates.olderPackage", "Codalus IDE {0} is older than this build, so your package manager doesn't upgrade to it. Copy Command copies the command that downloads and installs its package.", offer.Version),
             SystemPackageUpdateKind.NoArchNightly => Localizer.Format("msg.updates.noArchNightly", "Codalus IDE {0} is available, but nightly builds have no Arch Linux package: the install command installs stable releases. The nightly's AppImage, on its download page, runs on Arch Linux and updates itself.", offer.Version),
-            _ => $"Codalus IDE {offer.Version} is available.",
+            _ => Localizer.Format("msg.updates.isAvailable", "Codalus IDE {0} is available.", offer.Version),
         };
         var choice = await Workbench.Notifications.Info(message, update.Command is null ? [downloadPage] : [copy, notes]).Result.ConfigureAwait(true);
         if (choice == copy && update.Command is { } command && Window?.Clipboard is { } clipboard)

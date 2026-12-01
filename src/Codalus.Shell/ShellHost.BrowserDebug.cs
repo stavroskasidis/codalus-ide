@@ -95,13 +95,13 @@ public sealed partial class ShellHost
         var browser = Browsers.Find(Workbench.Settings.GetString(Browsers.SettingKey, "auto"));
         if (browser is null)
         {
-            report("Debugging in the browser needs Chrome, Edge or Chromium. Install one, or set 'debug.browser' to a Chromium browser's path.");
+            report(Localizer.Get("msg.browserDebug.needsAChromiumBrowser", "Debugging in the browser needs Chrome, Edge or Chromium. Install one, or set 'debug.browser' to a Chromium browser's path."));
             return null;
         }
 
         if (NodeRuntime.Platform is null)
         {
-            report("Debugging in the browser needs Node.js, which isn't available for this platform.");
+            report(Localizer.Get("msg.browserDebug.needsNodeJs", "Debugging in the browser needs Node.js, which isn't available for this platform."));
             return null;
         }
 
@@ -112,7 +112,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or InvalidDataException)
         {
-            report($"vscode-js-debug couldn't be installed: {ex.Message}");
+            report(Localizer.Format("msg.browserDebug.jsDebugCouldntBeInstalled", "vscode-js-debug couldn't be installed: {0}", ex.Message));
             return null;
         }
 
@@ -312,7 +312,7 @@ public sealed partial class ShellHost
             DebugLog.AppendLine(message);
             if (page.InspectUri is not null)
             {
-                Workbench.Notifications.Warning(message + " The server debugs alone: breakpoints in WebAssembly components won't bind.");
+                Workbench.Notifications.Warning(Localizer.Format("msg.browserDebug.theServerDebugsAlone", "{0} The server debugs alone: breakpoints in WebAssembly components won't bind.", message));
             }
         }).ConfigureAwait(true);
         if (browser is null)
@@ -408,12 +408,16 @@ public sealed partial class ShellHost
         if (target is null)
         {
             var suggestion = ActiveEditor?.Model.Path is { } active && IsHtmlFile(active) ? active : _lastWebPage ?? "http://localhost:8080/";
-            var answer = await Dialogs.ShowAsync(new DialogRequest("Debug a Web Page", "The page to open in the browser: an http or https URL, or an HTML file.", ["Debug", "Cancel"])
+            var debug = Localizer.Get("msg.browserDebug.debug", "Debug");
+            var answer = await Dialogs.ShowAsync(new DialogRequest(
+                Localizer.Get("msg.browserDebug.debugAWebPage", "Debug a Web Page"),
+                Localizer.Get("msg.browserDebug.thePageToOpenInTheBrowser", "The page to open in the browser: an http or https URL, or an HTML file."),
+                [debug, Localizer.Get("msg.browserDebug.cancel", "Cancel")])
             {
                 Input = suggestion,
-                Validate = text => WebPageUrl(text) is null ? "Enter an http, https or file URL, or the path of an HTML file." : null,
+                Validate = text => WebPageUrl(text) is null ? Localizer.Get("msg.browserDebug.enterAnHttpHttpsOrFileUrl", "Enter an http, https or file URL, or the path of an HTML file.") : null,
             }).ConfigureAwait(true);
-            if (answer.Button != "Debug" || answer.Input is not { } input)
+            if (answer.Button != debug || answer.Input is not { } input)
             {
                 return;
             }

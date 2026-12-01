@@ -32,7 +32,7 @@ public sealed partial class ShellHost
 
     public async Task ExportSettingsAsync(string? path = null)
     {
-        path ??= Window is { } window ? await window.SaveFileAsync("Export Settings", "codalus-settings.json", "Codalus IDE settings", ["*.json"]).ConfigureAwait(true) : null;
+        path ??= Window is { } window ? await window.SaveFileAsync(Localizer.Get("msg.settingsTransfer.exportSettings", "Export Settings"), "codalus-settings.json", Localizer.Get("msg.settingsTransfer.codalusSettings", "Codalus IDE settings"), ["*.json"]).ConfigureAwait(true) : null;
         if (path is null)
         {
             return;
@@ -54,7 +54,7 @@ public sealed partial class ShellHost
     /// <summary>Imports an export's settings, shortcuts and layouts; returns what it said, or null when cancelled.</summary>
     public async Task<string?> ImportSettingsAsync(string? path = null, SettingsParts? parts = null)
     {
-        path ??= Window is { } window ? await window.PickFileAsync("Import Settings", "Codalus IDE settings", ["*.json"]).ConfigureAwait(true) : null;
+        path ??= Window is { } window ? await window.PickFileAsync(Localizer.Get("msg.settingsTransfer.importSettings", "Import Settings"), Localizer.Get("msg.settingsTransfer.codalusSettings", "Codalus IDE settings"), ["*.json"]).ConfigureAwait(true) : null;
         if (path is null)
         {
             return null;
@@ -79,12 +79,12 @@ public sealed partial class ShellHost
         {
             var items = new[]
             {
-                new QuickPickItem("Everything") { Detail = "Settings, keyboard shortcuts and window layouts", Tag = SettingsParts.All },
-                new QuickPickItem("Settings") { Tag = SettingsParts.Settings },
-                new QuickPickItem("Keyboard shortcuts") { Detail = "They replace yours", Tag = SettingsParts.Keybindings },
-                new QuickPickItem("Window layouts") { Tag = SettingsParts.Layouts },
+                new QuickPickItem(Localizer.Get("msg.settingsTransfer.everything", "Everything")) { Detail = Localizer.Get("msg.settingsTransfer.everythingDetail", "Settings, keyboard shortcuts and window layouts"), Tag = SettingsParts.All },
+                new QuickPickItem(Localizer.Get("msg.settingsTransfer.settings", "Settings")) { Tag = SettingsParts.Settings },
+                new QuickPickItem(Localizer.Get("msg.settingsTransfer.keyboardShortcuts", "Keyboard shortcuts")) { Detail = Localizer.Get("msg.settingsTransfer.theyReplaceYours", "They replace yours"), Tag = SettingsParts.Keybindings },
+                new QuickPickItem(Localizer.Get("msg.settingsTransfer.windowLayouts", "Window layouts")) { Tag = SettingsParts.Layouts },
             };
-            parts = await Palette.ShowAsync(items, "Import from " + Path.GetFileName(path)).ConfigureAwait(true) is { Tag: SettingsParts picked } ? picked : null;
+            parts = await Palette.ShowAsync(items, Localizer.Format("msg.settingsTransfer.importFrom", "Import from {0}", Path.GetFileName(path))).ConfigureAwait(true) is { Tag: SettingsParts picked } ? picked : null;
             if (parts is null)
             {
                 return null;
@@ -108,14 +108,14 @@ public sealed partial class ShellHost
                 count++;
             }
 
-            imported.Add($"{count} settings");
+            imported.Add(Localizer.Format("msg.settingsTransfer.settingsCount", "{0} settings", count));
         }
 
         if (parts.Value.HasFlag(SettingsParts.Keybindings) && file["keybindings"] is JsonArray keybindings)
         {
             await Workbench.SaveUserKeybindingsAsync(keybindings.ToJsonString(s_readableJson), CancellationToken.None).ConfigureAwait(true);
             Workbench.LoadUserKeybindings();
-            imported.Add($"{keybindings.Count} keyboard shortcuts");
+            imported.Add(Localizer.Format("msg.settingsTransfer.keyboardShortcutsCount", "{0} keyboard shortcuts", keybindings.Count));
         }
 
         if (parts.Value.HasFlag(SettingsParts.Layouts) && file["layouts"] is JsonObject layouts)
@@ -128,10 +128,10 @@ public sealed partial class ShellHost
             }
 
             SaveLayouts(saved);
-            imported.Add($"{added.Count} window layouts");
+            imported.Add(Localizer.Format("msg.settingsTransfer.windowLayoutsCount", "{0} window layouts", added.Count));
         }
 
-        return Said($"Imported {string.Join(", ", imported)} from {Path.GetFileName(path)}.");
+        return Said(Localizer.Format("msg.settingsTransfer.importedFrom", "Imported {0} from {1}.", string.Join(", ", imported), Path.GetFileName(path)));
     }
 
     private static JsonNode? ReadNode(string path)

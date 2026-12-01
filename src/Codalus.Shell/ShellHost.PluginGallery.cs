@@ -6,6 +6,7 @@ using Codalus.Shell.Controls;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Commands;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Menus;
 using Codalus.Workbench.Plugins;
 using Codalus.Workbench.Settings;
@@ -66,7 +67,11 @@ public sealed partial class ShellHost
             return;
         }
 
-        if (await Dialogs.ConfirmAsync($"Uninstall {target.DisplayName}?", "It is removed at the next start.", "Uninstall", danger: true).ConfigureAwait(true))
+        if (await Dialogs.ConfirmAsync(
+            Localizer.Format("msg.pluginGallery.uninstallPlugin", "Uninstall {0}?", target.DisplayName),
+            Localizer.Get("msg.pluginGallery.removedAtTheNextStart", "It is removed at the next start."),
+            Localizer.Get("msg.pluginGallery.uninstall", "Uninstall"),
+            danger: true).ConfigureAwait(true))
         {
             store.Uninstall(target.Id);
         }
@@ -190,7 +195,7 @@ public sealed partial class ShellHost
         {
             if (interactive)
             {
-                StatusBar.ShowMessage("Your gallery plugins are up to date.", TimeSpan.FromSeconds(5));
+                StatusBar.ShowMessage(Localizer.Get("msg.pluginGallery.upToDate", "Your gallery plugins are up to date."), TimeSpan.FromSeconds(5));
             }
 
             return;
@@ -202,8 +207,9 @@ public sealed partial class ShellHost
         }
         else if (!interactive)
         {
-            var notification = Workbench.Notifications.Info($"Plugin updates are available: {string.Join(", ", updates.Select(u => $"{u.Id} {u.Available}"))}.", "Show Updates");
-            if (await notification.Result.ConfigureAwait(true) == "Show Updates")
+            var showUpdates = Localizer.Get("msg.pluginGallery.showUpdates", "Show Updates");
+            var notification = Workbench.Notifications.Info(Localizer.Format("msg.pluginGallery.updatesAreAvailable", "Plugin updates are available: {0}.", string.Join(", ", updates.Select(u => $"{u.Id} {u.Available}"))), showUpdates);
+            if (await notification.Result.ConfigureAwait(true) == showUpdates)
             {
                 ShowPluginsPage(PluginsPageViewModel.UpdatesTab);
             }
@@ -232,7 +238,8 @@ public sealed partial class ShellHost
         }
 
         page.Updates = [.. page.Updates.Where(u => !staged.Contains(u))];
-        if (staged.Count > 0 && await Workbench.Notifications.Info($"Plugin updates are ready and apply at the next start: {string.Join(", ", staged.Select(u => $"{u.Id} {u.Available}"))}.", "Restart Now").Result.ConfigureAwait(true) == "Restart Now")
+        var restartNow = Localizer.Get("msg.pluginGallery.restartNow", "Restart Now");
+        if (staged.Count > 0 && await Workbench.Notifications.Info(Localizer.Format("msg.pluginGallery.updatesAreReady", "Plugin updates are ready and apply at the next start: {0}.", string.Join(", ", staged.Select(u => $"{u.Id} {u.Available}"))), restartNow).Result.ConfigureAwait(true) == restartNow)
         {
             Restart();
         }
@@ -253,7 +260,7 @@ public sealed partial class ShellHost
         catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or InvalidOperationException or System.IO.InvalidDataException)
         {
             page.Status = null;
-            Workbench.Notifications.Error($"{plugin.Id} {version} can't be installed: {ex.Message}");
+            Workbench.Notifications.Error(Localizer.Format("msg.pluginGallery.cantBeInstalledBecause", "{0} {1} can't be installed: {2}", plugin.Id, version, ex.Message));
             return false;
         }
         finally
@@ -262,15 +269,20 @@ public sealed partial class ShellHost
         }
 
         var permissions = package.Permissions.Count == 0
-            ? "It declares no permissions."
-            : $"It declares these permissions: {string.Join(", ", package.Permissions.Select(PermissionText))}. They say what it does; they aren't enforced, since a .NET plugin runs with your rights.";
-        var publisher = package.Signature.Publisher is { } signer ? $"Signed by {signer}." : package.Signature.Signed ? "Signed by its source." : "Not signed.";
-        var problem = package.Plugin.State is PluginState.Invalid or PluginState.Incompatible ? $"\n\nIt can't load: {package.Plugin.Error}" : string.Empty;
-        if (problem.Length > 0 || !await Dialogs.ConfirmAsync($"Install {package.Plugin.DisplayName} {version}?", $"From {plugin.Source}, by {package.Authors ?? "unknown"}. {publisher}\n\n{permissions}", "Install").ConfigureAwait(true))
+            ? Localizer.Get("msg.pluginGallery.declaresNoPermissions", "It declares no permissions.")
+            : Localizer.Format("msg.pluginGallery.declaresThesePermissions", "It declares these permissions: {0}. They say what it does; they aren't enforced, since a .NET plugin runs with your rights.", string.Join(", ", package.Permissions.Select(PermissionText)));
+        var publisher = package.Signature.Publisher is { } signer
+            ? Localizer.Format("msg.pluginGallery.signedBy", "Signed by {0}.", signer)
+            : package.Signature.Signed ? Localizer.Get("msg.pluginGallery.signedByItsSource", "Signed by its source.") : Localizer.Get("msg.pluginGallery.notSigned", "Not signed.");
+        var cantLoad = package.Plugin.State is PluginState.Invalid or PluginState.Incompatible;
+        if (cantLoad || !await Dialogs.ConfirmAsync(
+            Localizer.Format("msg.pluginGallery.installPlugin", "Install {0} {1}?", package.Plugin.DisplayName, version),
+            Localizer.Format("msg.pluginGallery.fromSourceByAuthors", "From {0}, by {1}. {2}\n\n{3}", plugin.Source, package.Authors ?? Localizer.Get("msg.pluginGallery.unknownAuthors", "unknown"), publisher, permissions),
+            Localizer.Get("msg.pluginGallery.install", "Install")).ConfigureAwait(true))
         {
-            if (problem.Length > 0)
+            if (cantLoad)
             {
-                Workbench.Notifications.Error($"{plugin.Id} {version} can't be installed.{problem}");
+                Workbench.Notifications.Error(Localizer.Format("msg.pluginGallery.cantBeInstalledCantLoad", "{0} {1} can't be installed.\n\nIt can't load: {2}", plugin.Id, version, package.Plugin.Error));
             }
 
             try
@@ -293,10 +305,10 @@ public sealed partial class ShellHost
 
     internal static string PermissionText(string permission) => permission switch
     {
-        "network" => "the network",
-        "processes" => "starting programs",
-        "fileSystem" => "files outside the workspace",
-        "secrets" => "stored secrets",
+        "network" => Localizer.Get("msg.pluginGallery.permission.network", "the network"),
+        "processes" => Localizer.Get("msg.pluginGallery.permission.processes", "starting programs"),
+        "fileSystem" => Localizer.Get("msg.pluginGallery.permission.fileSystem", "files outside the workspace"),
+        "secrets" => Localizer.Get("msg.pluginGallery.permission.secrets", "stored secrets"),
         _ => permission,
     };
 }

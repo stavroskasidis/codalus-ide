@@ -436,12 +436,16 @@ internal static partial class BuiltIns
         }
 
         var lines = editor.Model.Text.LineCount;
-        var result = await shell.Dialogs.ShowAsync(new DialogRequest("Go to Line", $"Line number (1–{lines}):", ["Go", "Cancel"])
+        var go = Localizer.Get("msg.builtInsEditor.go", "Go");
+        var result = await shell.Dialogs.ShowAsync(new DialogRequest(
+            Localizer.Get("msg.builtInsEditor.goToLine", "Go to Line"),
+            Localizer.Format("msg.builtInsEditor.lineNumber", "Line number (1–{0}):", lines),
+            [go, Localizer.Get("msg.builtInsEditor.cancel", "Cancel")])
         {
             Input = controller.Caret.Line.ToString(CultureInfo.InvariantCulture),
-            Validate = text => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= 1 && n <= lines ? null : $"Enter a number from 1 to {lines}.",
+            Validate = text => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= 1 && n <= lines ? null : Localizer.Format("msg.builtInsEditor.enterANumberFrom1To", "Enter a number from 1 to {0}.", lines),
         }).ConfigureAwait(true);
-        if (result.Button == "Go" && int.TryParse(result.Input, NumberStyles.Integer, CultureInfo.InvariantCulture, out var line))
+        if (result.Button == go && int.TryParse(result.Input, NumberStyles.Integer, CultureInfo.InvariantCulture, out var line))
         {
             controller.Navigate(new LanguageServices.Protocol.Position(line - 1, 0));
         }
