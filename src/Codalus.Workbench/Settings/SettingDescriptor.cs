@@ -76,9 +76,9 @@ public sealed record SettingDescriptor(string Key, SettingType Type, JsonElement
     public IReadOnlyList<string>? EnumDescriptions { get; init; }
 
     /// <summary>
-    /// What the Settings page's drop-down shows for each of <see cref="Enum"/>'s values instead of the value itself (VS
-    /// Code's <c>enumItemLabels</c>), as given: names that read the same in every language, such as each display language
-    /// named in itself.
+    /// What the Settings page's drop-down shows for each of <see cref="Enum"/>'s values instead of the value itself
+    /// (<c>enumItemLabels</c> in VS Code), as given: names that read the same in every language, such as each display
+    /// language named in itself.
     /// </summary>
     public IReadOnlyList<string>? EnumItemLabels { get; init; }
 
