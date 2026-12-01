@@ -515,17 +515,18 @@ public sealed partial class ShellHost : ICodeSearchHost
             {
                 found.Add((new FeatureSearchItem(FeatureSearchKind.Setting, setting.Title!, setting.Key)
                 {
-                    Detail = Localizer.Format("msg.codeSearch.featureSetting", "Setting · {0}", (setting.Category is { } category ? category + " · " : string.Empty) + setting.Key),
+                    Detail = Localizer.Format("msg.codeSearch.featureSetting", "Setting · {0}", (setting.Category is not null ? setting.DisplayCategoryTitle + " · " : string.Empty) + setting.Key),
                     Icon = "gear",
                 }, match.Score));
             }
         }
 
-        foreach (var page in Workbench.Settings.Descriptors.Select(d => d.Category).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        // A page by its title in the display language; it's opened by its name (the Options tree's).
+        foreach (var page in Workbench.Settings.Descriptors.Where(d => d.Category is not null).DistinctBy(d => d.Category, StringComparer.OrdinalIgnoreCase))
         {
-            if (FuzzyMatcher.Match(query, page) is { } match)
+            if (FuzzyMatcher.Match(query, page.DisplayCategoryTitle) is { } match)
             {
-                found.Add((new FeatureSearchItem(FeatureSearchKind.OptionsPage, page, page)
+                found.Add((new FeatureSearchItem(FeatureSearchKind.OptionsPage, page.DisplayCategoryTitle, page.Category!)
                 {
                     Detail = Localizer.Get("msg.codeSearch.featureOptionsPage", "Options page"),
                     Icon = "properties",

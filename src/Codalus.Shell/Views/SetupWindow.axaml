@@ -157,7 +157,7 @@
       </Border>
 
       <Panel>
-        <!-- Welcome, at a first start: the display language (#620; English unless chosen, saved as it's chosen, shown after a
+        <!-- Welcome, at a first start and from Help: the display language (#620; English unless chosen, saved as it's chosen, shown after a
              restart when the setup ends), what the setup covers, and where the user comes from (it preselects, nothing more). -->
         <ScrollViewer IsVisible="{Binding IsWelcome}" HorizontalScrollBarVisibility="Disabled">
           <StackPanel MaxWidth="640" HorizontalAlignment="Left">

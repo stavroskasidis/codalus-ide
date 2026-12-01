@@ -452,9 +452,13 @@ public sealed class FirstRunSetupTests
         var model = f.Shell.SetupModel!;
         var window = f.Shell.SetupWindowView!;
         Assert.False(model.IsFirstStart);
-        Assert.Equal(SetupPage.Steps, model.Page); // no welcome page from Help
-        Assert.True(model.IsAppearance);
+        // From Help too, the setup opens on the welcome page (it has the display language); its skip keeps what's saved.
+        Assert.Equal(SetupPage.Welcome, model.Page);
         Assert.False(model.CanGoBack);
+        Assert.Equal("Skip setup", model.SkipTitle);
+        await model.NextAsync();
+        Assert.True(model.IsAppearance);
+        Assert.True(model.CanGoBack); // to the welcome page
         for (var i = 0; i < 4; i++)
         {
             ShellFixture.Pump();
@@ -702,6 +706,7 @@ public sealed class FirstRunSetupTests
         await f.RunAsync("help.setUp");
         await ShellFixture.PumpUntil(() => f.Shell.IsSetupOpen);
         var model = f.Shell.SetupModel!;
+        await model.NextAsync(); // the welcome page
         Assert.Equal("classic", model.SelectedFamily);
         Assert.Equal("blue", model.SelectedVariant);
         Assert.True(model.IsClassicBlue);
@@ -734,6 +739,7 @@ public sealed class FirstRunSetupTests
         await f.RunAsync("help.setUp");
         await ShellFixture.PumpUntil(() => f.Shell.IsSetupOpen);
         model = f.Shell.SetupModel!;
+        await model.NextAsync(); // the welcome page
         Assert.Equal("classic", model.SelectedFamily);
         Assert.Equal("dark", model.SelectedVariant);
         await model.NextAsync();
@@ -1225,21 +1231,25 @@ public sealed class FirstRunSetupTests
     }
 
     /// <summary>
-    /// The setting offers the languages, never the pseudo-languages: they are for testing translations, through
-    /// <c>--locale</c> or <c>CODALUS_LOCALE</c>.
+    /// The setting offers the languages by their own names, never the pseudo-languages: they are for testing translations,
+    /// through <c>--locale</c> or <c>CODALUS_LOCALE</c>.
     /// </summary>
     [AvaloniaFact]
-    public async Task The_display_language_setting_offers_no_pseudo_languages()
+    public async Task The_display_language_setting_offers_the_languages_by_name_and_no_pseudo_languages()
     {
         await using var f = ShellFixture.Create();
         f.Shell.DisplayLanguages = [new("en", "English"), new("it", "Italiano")];
         var descriptor = f.Shell.Workbench.Settings.Find(ShellHost.LocaleSetting)!;
         Assert.Equal(["en", "it"], descriptor.Enum);
-        Assert.Equal(["English", "Italiano"], descriptor.EnumDescriptions);
+
+        var setting = new EnumSettingViewModel(descriptor, f.Shell.Workbench.Settings, () => SettingScope.User);
+        Assert.Equal(["English", "Italiano"], setting.Options.Select(o => o.Label));
+        Assert.Equal(["en", "it"], setting.Options.Select(o => o.Value));
+        Assert.All(setting.Options, o => Assert.Null(o.Description));
     }
 
     /// <summary>
-    /// Outside the setup (Options, or the setup run again from Help, which has no welcome page), a changed display language
+    /// Outside the setup (in Options), a changed display language
     /// offers a restart; changed back, it doesn't.
     /// </summary>
     [AvaloniaFact]

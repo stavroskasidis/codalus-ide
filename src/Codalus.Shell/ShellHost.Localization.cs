@@ -55,7 +55,7 @@ public sealed partial class ShellHost
             Category = "Environment",
             Description = "The language of menus, commands and windows: English unless you choose another. Applies at the next start.",
             Enum = [.. DisplayLanguages.Select(l => l.Locale)],
-            EnumDescriptions = [.. DisplayLanguages.Select(l => l.Name)],
+            EnumItemLabels = [.. DisplayLanguages.Select(l => l.Name)], // each named in itself, in every language
             Scope = SettingScope.User,
         };
 
