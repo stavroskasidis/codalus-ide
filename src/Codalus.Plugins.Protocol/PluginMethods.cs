@@ -7,7 +7,7 @@ public static class PluginMethods
     public const string ProtocolVersion = "0.2";
 
     /// <summary>The plugin API version that <c>engines.codalus</c> ranges are checked against.</summary>
-    public const string ApiVersion = "1.4.0";
+    public const string ApiVersion = "1.5.0";
 
     // shell → host
     public const string Initialize = "initialize";
@@ -96,6 +96,9 @@ public static class PluginMethods
     public const string OutputClear = "output/clear";
     public const string OutputShow = "output/show";
     public const string StatusBarUpdate = "statusBar/update";
+
+    /// <summary>A toolbar or status bar control's state (API 1.5.0): <see cref="ToolbarItemSetParams"/>.</summary>
+    public const string ToolbarItemSet = "toolbar/setItem";
     public const string StatusBarRemove = "statusBar/remove";
     public const string TreeViewRefresh = "treeView/refresh";
     public const string MarkdownViewSet = "markdownView/set";

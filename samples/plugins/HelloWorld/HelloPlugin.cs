@@ -37,6 +37,30 @@ public sealed class HelloPlugin : ICodalusPlugin
             return _greetings;
         }));
 
+        // Toolbar and status bar controls (API 1.5.0): each runs its command with the user's value; the plugin answers by
+        // setting the label, and the other drop-down, with Window.SetToolbarItem.
+        context.Subscriptions.Add(context.Commands.Register("hello.chooseGreeting", (invocation, _) =>
+        {
+            var greeting = invocation.Arg<string>(0) ?? "Hello";
+            context.Window.SetToolbarItem("greeting", new ToolbarItemState { Value = greeting });
+            context.Window.SetToolbarItem("mood", new ToolbarItemState { Value = greeting });
+            context.Window.SetToolbarItem("said", new ToolbarItemState { Text = $"Greeting: {greeting}" });
+            return Task.FromResult<object?>(greeting);
+        }));
+        context.Subscriptions.Add(context.Commands.Register("hello.search", (invocation, _) =>
+        {
+            var text = invocation.Arg<string>(0) ?? string.Empty;
+            string[] found = [.. new[] { "Hello", "Hi", "Ahoy" }.Where(g => g.Contains(text, StringComparison.OrdinalIgnoreCase))];
+            context.Window.SetToolbarItem("said", new ToolbarItemState { Text = text.Length == 0 ? "Nothing searched" : $"Found: {string.Join(", ", found)}" });
+            return Task.FromResult<object?>(found);
+        }));
+        context.Subscriptions.Add(context.Commands.Register("hello.toggleLoud", (invocation, _) =>
+        {
+            var loud = invocation.Arg<bool>(0);
+            context.Window.SetToolbarItem("said", new ToolbarItemState { Text = loud ? "LOUD" : "quiet" });
+            return Task.FromResult<object?>(loud);
+        }));
+
         // Round-trips JSON arguments; used by the integration tests.
         context.Subscriptions.Add(context.Commands.Register("hello.echo", (invocation, _) =>
             Task.FromResult<object?>(new { count = invocation.Args.Count, args = invocation.Args })));

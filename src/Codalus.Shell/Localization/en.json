@@ -985,6 +985,7 @@
   "command.workbench.navigateBack": "Navigate Backward",
   "command.workbench.navigateForward": "Navigate Forward",
   "command.workbench.nextDocument": "Next Document",
+  "command.workbench.openDiff": "Compare Two Versions",
   "command.workbench.openExternal": "Open URL",
   "command.workbench.openFile": "Open File",
   "command.workbench.openFolder": "Open Folder…",

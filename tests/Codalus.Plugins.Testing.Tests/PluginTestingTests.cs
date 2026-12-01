@@ -138,7 +138,9 @@ public sealed class PluginTestingTests
         Assert.Equal("1 of 2 done", context.Window.GetView(viewId)!.Children![1].Text);
         Assert.Equal(2, context.Window.FindElement(viewId, "items")!.Rows!.Count);
         Assert.Contains("\"Call the vet\"", context.Window.GetCustomEditorText(viewId), StringComparison.Ordinal);
-        Assert.Equal(["chores.todos.json", "1/2"], context.Window.FindElement("todoboard.summary", "boards")!.Rows![0]);
+        var board = context.Window.FindElement("todoboard.summary", "boards")!.Children![0]; // a tree since API 1.5.0
+        Assert.Equal(("chores.todos.json", "1/2 done", "file:chores.todos.json"), (board.Text, board.Description, board.Icon));
+        Assert.Equal(2, board.Children!.Count);
 
         await context.Window.CloseCustomEditorAsync("todoboard.board", viewId, Ct);
         Assert.Null(context.Window.FindElement("todoboard.summary", "boards"));

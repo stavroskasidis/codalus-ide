@@ -108,6 +108,9 @@ public sealed class WorkbenchServices : IDisposable
 
     public StatusBarService StatusBar { get; }
 
+    /// <summary>Plugins' toolbars and their controls on toolbars and the status bar (plugin API 1.5.0).</summary>
+    public Plugins.PluginToolbars PluginToolbars { get; } = new();
+
     public ToolWindowRegistry ToolWindows { get; }
 
     /// <summary>Languages and TextMate grammars (ADR 0016).</summary>

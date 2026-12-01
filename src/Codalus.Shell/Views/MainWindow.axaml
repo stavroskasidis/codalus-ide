@@ -84,6 +84,14 @@
                 </ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
             </ItemsControl>
+            <!-- Plugins' controls (plugin API 1.5.0, statusBar/left): drop-downs, search boxes, check boxes… -->
+            <ItemsControl x:Name="PluginStatusLeft" ItemsSource="{Binding StatusBar.PluginLeft}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="4" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
           </StackPanel>
           <TextBlock Grid.Column="1"
                      Classes="statusMessage"
@@ -104,13 +112,23 @@
             <Button Classes="statusCancel" Content="…" Padding="4,0" Command="{Binding StatusBar.ShowTasksCommand}"
                     ToolTip.Tip="{l:T main.showRunningTasks}" AutomationProperties.Name="{l:T main.showRunningTasks}" />
           </StackPanel>
-          <ItemsControl Grid.Column="3" ItemsSource="{Binding StatusBar.Right}" ItemTemplate="{StaticResource StatusItemTemplate}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate>
-                <StackPanel Orientation="Horizontal" />
-              </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-          </ItemsControl>
+          <StackPanel Grid.Column="3" Orientation="Horizontal">
+            <!-- Plugins' controls (plugin API 1.5.0, statusBar/right). -->
+            <ItemsControl x:Name="PluginStatusRight" ItemsSource="{Binding StatusBar.PluginRight}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="4" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <ItemsControl ItemsSource="{Binding StatusBar.Right}" ItemTemplate="{StaticResource StatusItemTemplate}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+          </StackPanel>
         </Grid>
       </Border>
 

@@ -141,6 +141,8 @@ What it starts is this copy of Codalus IDE (the installed app, the AppImage file
 - **Reset**: the menu as it was.
 - **New Toolbar…, Delete Toolbar**: your own toolbars, shown after the standard toolbar's buttons.
 
+Plugins can add controls of their own to the standard toolbar, to toolbars of theirs (shown after yours, their name on the separator's hover) and to the status bar: buttons, drop-downs, search boxes, check boxes and labels. Customize doesn't list those; turning the plugin off removes them.
+
 Changes apply at once and are the setting `workbench.commandBarCustomizations`, so they belong to the profile and sync with it.
 
 ## Profiles

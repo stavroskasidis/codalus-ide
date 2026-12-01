@@ -67,6 +67,15 @@ public sealed record ManifestContributions
 
     public ManifestToolWindow[]? ToolWindows { get; init; }
 
+    /// <summary>The plugin's own toolbars (API 1.5.0): shown after the standard toolbar's buttons while one of their items is.</summary>
+    public ManifestToolbar[]? Toolbars { get; init; }
+
+    /// <summary>
+    /// Controls on toolbars and the status bar (API 1.5.0): buttons, menu buttons, drop-downs, search boxes, check boxes and
+    /// labels on <c>toolbar/standard</c>, the plugin's <c>toolbar/&lt;id&gt;</c>, <c>statusBar/left</c> or <c>statusBar/right</c>.
+    /// </summary>
+    public ManifestToolbarItem[]? ToolbarItems { get; init; }
+
     public ManifestSettings? Settings { get; init; }
 
     /// <summary>Languages: ids, file patterns and a <c>language-configuration.json</c> (API 0.2.4, ADR 0016).</summary>
@@ -290,6 +299,42 @@ public sealed record ManifestToolWindow(string Id, string Title)
     public string? Icon { get; init; }
 }
 
+/// <summary>A plugin's toolbar (API 1.5.0).</summary>
+public sealed record ManifestToolbar(string Id, string Title);
+
+/// <summary>A control on a toolbar or the status bar (API 1.5.0).</summary>
+/// <param name="Id">Its id, unique in the plugin: <c>Window.SetToolbarItem</c> names it.</param>
+/// <param name="Location"><c>toolbar/standard</c>, <c>toolbar/&lt;the plugin's toolbar&gt;</c>, <c>statusBar/left</c> or <c>statusBar/right</c>.</param>
+/// <param name="Kind"><c>button</c>, <c>menuButton</c>, <c>dropdown</c>, <c>search</c>, <c>checkbox</c> or <c>label</c>.</param>
+public sealed record ManifestToolbarItem(string Id, string Location, string Kind)
+{
+    /// <summary>The command the control runs: with the chosen option, the text, or true/false as its argument.</summary>
+    public string? Command { get; init; }
+
+    public string? Title { get; init; }
+
+    /// <summary>A name of the IDE's icon set.</summary>
+    public string? Icon { get; init; }
+
+    public string? Tooltip { get; init; }
+
+    /// <summary>A search box's hint.</summary>
+    public string? Placeholder { get; init; }
+
+    /// <summary>A drop-down's options.</summary>
+    public string[]? Options { get; init; }
+
+    /// <summary>A menu button's commands.</summary>
+    public string[]? Items { get; init; }
+
+    /// <summary>A drop-down's or search box's width, in pixels.</summary>
+    public int? Width { get; init; }
+
+    public string? When { get; init; }
+
+    public int Order { get; init; }
+}
+
 public sealed record ManifestSettings
 {
     public string? Title { get; init; }
@@ -372,6 +417,7 @@ public sealed record ManifestSetting(string Type)
 [JsonSerializable(typeof(ShowInputBoxResult))]
 [JsonSerializable(typeof(OutputParams))]
 [JsonSerializable(typeof(StatusBarUpdateParams))]
+[JsonSerializable(typeof(ToolbarItemSetParams))]
 [JsonSerializable(typeof(StatusBarRemoveParams))]
 [JsonSerializable(typeof(TreeViewRefreshParams))]
 [JsonSerializable(typeof(GetTreeChildrenParams))]

@@ -92,6 +92,12 @@ public sealed class StatusBarViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<StatusItemViewModel> Right { get; } = [];
 
+    /// <summary>Plugins' controls on the status bar's left (plugin API 1.5.0, <c>statusBar/left</c>), set by the shell.</summary>
+    public ObservableCollection<Avalonia.Controls.Control> PluginLeft { get; } = [];
+
+    /// <summary>Plugins' controls on its right (<c>statusBar/right</c>).</summary>
+    public ObservableCollection<Avalonia.Controls.Control> PluginRight { get; } = [];
+
     /// <summary>A transient message, e.g. a pending key chord.</summary>
     public string? Message
     {

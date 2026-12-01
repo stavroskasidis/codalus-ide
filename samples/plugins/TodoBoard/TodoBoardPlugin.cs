@@ -24,6 +24,9 @@ public sealed class TodoBoardPlugin : ICodalusPlugin, ICustomEditorProvider
         public int Selected { get; set; } = -1;
 
         public List<int> SelectedRows { get; set; } = [];
+
+        /// <summary>The text area's generation: a new one after each submit, so it starts empty.</summary>
+        public int Bulk { get; set; }
     }
 
     private sealed record Item(string Title, bool Done);
@@ -79,26 +82,38 @@ public sealed class TodoBoardPlugin : ICodalusPlugin, ICustomEditorProvider
         return Task.CompletedTask;
     }
 
-    /// <summary>A row menu's command: changes the board's chosen items, and returns how many.</summary>
+    /// <summary>
+    /// A row menu's command: changes the chosen items, and returns how many. A board's rows are its items' indexes; the
+    /// summary's tree items are <c>&lt;board's view id&gt;#&lt;index&gt;</c> (API 1.5.0).
+    /// </summary>
     private Task<object?> OnRows(CommandInvocation invocation, Action<Board, List<int>> change)
     {
         var viewId = invocation.Arg<string>(0);
-        Board? board;
-        lock (_boards)
+        var chosen = (invocation.Arg<string[]>(2) ?? [])
+            .Select(id => id.LastIndexOf('#') is >= 0 and var hash ? (Board: id[..hash], Row: id[(hash + 1)..]) : (Board: viewId ?? string.Empty, Row: id))
+            .Select(x => (x.Board, Row: int.TryParse(x.Row, out var row) ? row : -1));
+        var count = 0;
+        foreach (var group in chosen.GroupBy(x => x.Board))
         {
-            board = viewId is null ? null : _boards.GetValueOrDefault(viewId);
+            Board? board;
+            lock (_boards)
+            {
+                board = _boards.GetValueOrDefault(group.Key);
+            }
+
+            var rows = group.Select(x => x.Row).Where(r => r >= 0 && board is not null && r < board.Items.Count).Distinct().ToList();
+            if (board is null || rows.Count == 0)
+            {
+                continue;
+            }
+
+            change(board, rows);
+            Changed(group.Key, board);
+            Render(group.Key, board);
+            count += rows.Count;
         }
 
-        var rows = (invocation.Arg<string[]>(2) ?? []).Select(id => int.TryParse(id, out var row) ? row : -1).Where(r => r >= 0 && board is not null && r < board.Items.Count).Distinct().ToList();
-        if (board is null || rows.Count == 0)
-        {
-            return Task.FromResult<object?>(0);
-        }
-
-        change(board, rows);
-        Changed(viewId!, board);
-        Render(viewId!, board);
-        return Task.FromResult<object?>(rows.Count);
+        return Task.FromResult<object?>(count);
     }
 
     private static void Mark(Board board, List<int> rows, bool done)
@@ -125,9 +140,22 @@ public sealed class TodoBoardPlugin : ICodalusPlugin, ICustomEditorProvider
                 board.Items.Add(new Item(e.Value!.Trim(), false));
                 Changed(viewId, board);
                 break;
-            case ("clear", "click"):
+            case ("clear" or "clearDone", "click"):
                 board.Items.RemoveAll(i => i.Done);
                 board.Selected = -1;
+                Changed(viewId, board);
+                break;
+            case ("markAllDone", "click"): // the Actions menu button (API 1.5.0)
+                for (var i = 0; i < board.Items.Count; i++)
+                {
+                    board.Items[i] = board.Items[i] with { Done = true };
+                }
+
+                Changed(viewId, board);
+                break;
+            case (var area, "submit") when area.StartsWith("bulk:", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(e.Value): // the text area's Ctrl+Enter (API 1.5.0)
+                board.Items.AddRange(e.Value!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(t => new Item(t, false)));
+                board.Bulk++;
                 Changed(viewId, board);
                 break;
             default:
@@ -159,20 +187,33 @@ public sealed class TodoBoardPlugin : ICodalusPlugin, ICustomEditorProvider
             },
             ViewNode.CheckBox("done", selected is null ? "Done (select an item)" : $"Done: {selected.Title}", selected?.Done == true) with { Disabled = selected is null },
             ViewNode.Separator(),
-            ViewNode.Row(ViewNode.TextBox("new", placeholder: "New item (Enter adds it)"), ViewNode.Button("clear", "Remove done items"))));
+            ViewNode.Row(
+                ViewNode.TextBox("new", placeholder: "New item (Enter adds it)"),
+                ViewNode.MenuButton("actions", "Actions", ViewNode.Button("markAllDone", "Mark All Done"), ViewNode.Separator(), ViewNode.Button("clear", "Remove Done Items")),
+                ViewNode.Link("clearDone", "Remove done items")),
+            ViewNode.TextArea($"bulk:{board.Bulk}", placeholder: "Several items, one per line (Ctrl+Enter adds them)")));
     }
 
     private void UpdateSummary()
     {
-        List<(string Name, int Done, int Total)> boards;
+        List<(string ViewId, string Name, List<Item> Items)> boards;
         lock (_boards)
         {
-            boards = [.. _boards.Values.Select(b => (System.IO.Path.GetFileName(b.Path), b.Items.Count(i => i.Done), b.Items.Count))];
+            boards = [.. _boards.Select(b => (b.Key, System.IO.Path.GetFileName(b.Value.Path), b.Value.Items.ToList()))];
         }
 
+        // A tree (API 1.5.0): each board with its file's icon, its items under it; an item's row menu marks it.
         _context.Window.SetView(SummaryView, boards.Count == 0
             ? ViewNode.Stack(ViewNode.Heading("Todo boards"), ViewNode.Label("Open a *.todos.json file to see it here.", "muted"))
-            : ViewNode.Stack(ViewNode.Heading("Todo boards"), ViewNode.Table("boards", ["Board", "Done"], [.. boards.Select(b => (IReadOnlyList<string>)[b.Name, $"{b.Done}/{b.Total}"])])));
+            : ViewNode.Stack(
+                ViewNode.Heading("Todo boards"),
+                ViewNode.Tree("boards", [.. boards.Select(b => ViewNode.TreeItem(b.ViewId, b.Name, [.. b.Items.Select((item, i) =>
+                    ViewNode.TreeItem($"{b.ViewId}#{i}", item.Title) with { Icon = item.Done ? "check" : "circle", Context = item.Done ? "done" : "open" })]) with
+                {
+                    Icon = "file:" + b.Name,
+                    Description = $"{b.Items.Count(i => i.Done)}/{b.Items.Count} done",
+                    Context = "board",
+                })]) with { MultiSelect = true }));
     }
 
     private static List<Item> Parse(string text)
