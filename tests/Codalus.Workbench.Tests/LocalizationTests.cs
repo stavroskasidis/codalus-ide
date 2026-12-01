@@ -95,4 +95,26 @@ public sealed class LocalizationTests
             Directory.Delete(folder, recursive: true);
         }
     }
+    /// <summary>
+    /// A built-in plugin's manifest in another language: its settings' category, titles (API 1.4.0) and descriptions come
+    /// from its nls files, and English from codalus-plugin.nls.json.
+    /// </summary>
+    [Fact]
+    public void A_built_in_plugins_settings_take_their_titles_and_texts_from_its_language_files()
+    {
+        var folder = Path.Combine(ContainerToolsTests.RepoRoot, "src", "Plugins", "Codalus.Plugins.Anthropic");
+        var text = File.ReadAllText(Path.Combine(folder, Codalus.Plugins.Protocol.PluginManifest.FileName));
+
+        Codalus.Plugins.Protocol.ManifestSettings Settings(string locale) =>
+            System.Text.Json.JsonSerializer.Deserialize(ManifestLocalization.Apply(text, folder, LocalizationCatalog.Load(locale, s_catalogs)), Codalus.Plugins.Protocol.PluginJsonContext.Default.PluginManifest)!.Contributes!.Settings!;
+
+        var english = Settings("en");
+        Assert.Equal("AI: Anthropic", english.Title);
+        Assert.Equal("Endpoint", english.Properties!["ai.anthropic.endpoint"].Title);
+
+        var german = Settings("de");
+        Assert.Equal("KI: Anthropic", german.Title);
+        Assert.Equal("Endpunkt", german.Properties!["ai.anthropic.endpoint"].Title);
+        Assert.StartsWith("Die Basis-URL", german.Properties["ai.anthropic.endpoint"].Description, StringComparison.Ordinal);
+    }
 }

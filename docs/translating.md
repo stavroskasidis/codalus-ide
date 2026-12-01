@@ -19,7 +19,7 @@ A translation that breaks these rules fails the pull request's checks (`Translat
 
 A regional file falls back to its language: `pt-BR`, then `pt`, then English. Right-to-left languages (Arabic, Hebrew, Persian, Urdu and others) lay the window out right to left.
 
-Plugins carry their own translations next to their manifests (`codalus-plugin.nls.<locale>.json`, see [Plugins](plugins.md#translating-the-manifest)).
+Plugins carry their own translations next to their manifests (`codalus-plugin.nls.<locale>.json`, see [Plugins](plugins.md#translating-the-manifest)). The built-in plugins (AI providers, GitHub, GitLab, Azure DevOps, .NET tests) are in `src/Plugins/<plugin>/`: a language that ships translates their `codalus-plugin.nls.json` too.
 
 ## For developers
 
@@ -28,6 +28,7 @@ Plugins carry their own translations next to their manifests (`codalus-plugin.nl
   - `command.<id>`, `category.<category>`
   - `setting.<key>.title`, `.description`, `.enum.<value>`, `settingCategory.<category>`
   - `menu.<menu or submenu location>`, `toolWindow.<id>`
+  - `menuItem.<location>/<command>`: a menu entry's own title, where it isn't its command's (Solution Explorer's **Build**, File → Open → **Folder…**)
 - **Views** use `{l:T <view>.<words>}` (`xmlns:l="using:Codalus.Shell.Infrastructure"`). Their English lives only in `en.json`. `python3 eng/localize-xaml.py <view.axaml>…` moves a view's literal text there.
 - **Code**: `Localizer.Get("<key>", "English")` for a string, and `Localizer.Format("<key>", "English {0}", value)` for one with placeholders.
 
@@ -35,7 +36,7 @@ Plugins carry their own translations next to their manifests (`codalus-plugin.nl
 
 **Translations stay complete.** The languages that ship (German, Greek, French and Italian so far) have every string of `en.json`. A change that adds UI text, or changes the English of an existing key, adds or updates that key in each translation in the same pull request, with the words each file already uses for the same terms, rather than leaving the English to show until someone notices. `TranslationCatalogTests` fails for a language that's offered (it has a `language.name`) and lacks a string of `en.json`; a translation still in progress, without its name, may have gaps. An English string rewritten under the same key isn't caught: update its translations by hand.
 
-`TranslationCatalogTests` checks every translation against its English: the shell's `<locale>.json` against `en.json`, and each built-in plugin's `codalus-plugin.nls.<locale>.json` against its `codalus-plugin.nls.json`. A translation has only keys the English has, keeps each string's placeholders, `$(…)` tokens and underscores, is valid JSON without a key twice, and is named by a BCP 47 locale. When a key leaves the English, `CODALUS_UPDATE_LOCALIZATION=1` also removes it from every translation; commit those too. A translation whose English changed under the same key isn't caught here: a pull request that rewrites an English string should mention it, so the translations can follow.
+`TranslationCatalogTests` checks every translation against its English: the shell's `<locale>.json` against `en.json`, and each built-in plugin's `codalus-plugin.nls.<locale>.json` against its `codalus-plugin.nls.json`. A language that ships has every built-in plugin's strings as well, and what a built-in plugin's manifest shows is a `%key%` from its `nls` file (names such as GitHub, and a category that is the IDE's own, stay as written). A translation has only keys the English has, keeps each string's placeholders, `$(…)` tokens and underscores, is valid JSON without a key twice, and is named by a BCP 47 locale. When a key leaves the English, `CODALUS_UPDATE_LOCALIZATION=1` also removes it from every translation; commit those too. A translation whose English changed under the same key isn't caught here: a pull request that rewrites an English string should mention it, so the translations can follow.
 
 **Checking.** The pseudo-languages show what isn't translatable yet:
 - `codalus --locale qps-ploc` accents and lengthens every string that goes through the catalogues, so English text stands out. Clipping shows where text grows.

@@ -10,7 +10,7 @@
     <ProjectReference Include="..\Codalus.Plugins.Hosting\Codalus.Plugins.Hosting.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <None Update="codalus-plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="codalus-plugin.json;codalus-plugin.nls*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Codalus.Plugins.Tests" />

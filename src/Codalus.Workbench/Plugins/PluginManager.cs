@@ -412,6 +412,7 @@ public sealed class PluginManager : IAsyncDisposable
                 descriptors.Add(new SettingDescriptor(key, type, defaultValue, source)
                 {
                     Category = contributions.Settings.Title ?? plugin.DisplayName,
+                    Title = setting.Title,
                     Description = setting.Description,
                     Enum = setting.Enum,
                     EnumDescriptions = setting.EnumDescriptions,
