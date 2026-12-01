@@ -72,6 +72,7 @@ internal sealed partial class SmokeTest
             var model = shell.SetupModel!;
             var setup = shell.SetupWindowView!;
             var ai = SetupAiChoice.None;
+            await model.NextAsync().ConfigureAwait(true); // past the welcome page (the setup step shoots it)
             foreach (var step in new[] { "appearance", "keyboard", "settings", "tools", "ai", "ai-agent", "ai-assistant", "summary" })
             {
                 switch (step)

@@ -100,6 +100,7 @@ public sealed class OsIntegrationShellTests
         f.Shell.ShowSetup();
         await ShellFixture.PumpUntil(() => f.Shell.IsSetupOpen);
         var again = f.Shell.SetupModel!;
+        await again.NextAsync(); // the welcome page, then Appearance, Keyboard and Your settings
         await again.NextAsync();
         await again.NextAsync();
         await again.NextAsync();
@@ -114,9 +115,11 @@ public sealed class OsIntegrationShellTests
         f.Shell.ShowSetup();
         await ShellFixture.PumpUntil(() => f.Shell.IsSetupOpen);
         var third = f.Shell.SetupModel!;
-        await third.NextAsync();
-        await third.NextAsync();
-        await third.NextAsync();
+        while (!third.IsTools)
+        {
+            await third.NextAsync();
+        }
+
         third.Integrations[1].IsChecked = false;
         await third.BackAsync(); // leaving the step saves it, as Next does
         Assert.Equal(OsIntegrationState.NotRegistered, f.Shell.OsIntegration.GetStatus(OsIntegrationFeature.FileTypes).State);

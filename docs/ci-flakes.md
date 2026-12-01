@@ -404,3 +404,12 @@ WSL (20 cores, Release, their projects at once, 55 rounds) and the web rows' on 
   every OS's catalogue the same. Fixed on `develop` (e54a1861, run 43732470763 found it too): the titles go through
   `Localizer.Get` where the commands and the submenu are registered, so the test finds them in the code on every OS,
   and its key pattern takes a menu key's slashes. PR #387 had its own fix meanwhile and took `develop`'s instead.
+- **`GitChangesMenuTests.Checkout_with_uncommitted_changes_asks_to_bring_stash_or_discard_them` on macOS** (46633916388,
+  PR 640, whose diff is the build host's item list, nothing near git): "Collections differ at index 0, Expected:
+  Continue checkout, Actual: Cancel". Not a flake: it would fail on every macOS run. The test came with the checkout
+  question (PR 639), whose run tested Linux only, and it checked the buttons in Windows' and Linux' order. The product
+  was right: a dialog puts its default button last on macOS (`DialogViewModel.PrimaryLastOnThisOs`), and the
+  question's default is Continue checkout; the file's other dialogs have Cancel as their default, so their order is
+  the same everywhere. Fixed: the test checks `DialogViewModel.Order(…, dialogs.PrimaryLast)`, as
+  `SaveChangesDialogTests` does, and which button is the default; it passes on Linux both as it is and with
+  `PrimaryLast` forced on.

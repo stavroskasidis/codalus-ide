@@ -14,7 +14,8 @@ public sealed record DisplayLanguage(string Locale, string Name);
 /// <c>Localization/&lt;locale&gt;.json</c>, embedded; <c>en.json</c> is the source translators work from, and each names
 /// its language in itself (<c>language.name</c>), which is what offers it. It is read once, before the built-ins register (their titles are
 /// translated as they register); a change applies at the next start, which a changed setting offers. The pseudo-locales
-/// <c>qps-ploc</c> and <c>qps-plocm</c> (right to left) are for finding untranslated text.
+/// <c>qps-ploc</c> and <c>qps-plocm</c> (right to left) are for finding untranslated text: <c>--locale</c> and
+/// <c>CODALUS_LOCALE</c> take them, but the setting doesn't offer them, as they are for testing, not for users.
 /// </summary>
 public sealed partial class ShellHost
 {
@@ -52,9 +53,9 @@ public sealed partial class ShellHost
         {
             Title = "Display Language",
             Category = "Environment",
-            Description = "The language of menus, commands and windows: English unless you choose another. qps-ploc and qps-plocm are pseudo-languages for testing translations (the second lays the window out right to left). Applies at the next start.",
-            Enum = [.. DisplayLanguages.Select(l => l.Locale), Localizer.PseudoLocale, Localizer.PseudoMirroredLocale],
-            EnumDescriptions = [.. DisplayLanguages.Select(l => l.Name), "Pseudo-language", "Pseudo-language, right to left"],
+            Description = "The language of menus, commands and windows: English unless you choose another. Applies at the next start.",
+            Enum = [.. DisplayLanguages.Select(l => l.Locale)],
+            EnumItemLabels = [.. DisplayLanguages.Select(l => l.Name)], // each named in itself, in every language
             Scope = SettingScope.User,
         };
 

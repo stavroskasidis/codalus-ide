@@ -527,7 +527,7 @@ public sealed class GitChangesMenuTests
         Assert.Equal([true, false, false], dialogs.Alternatives.Select(a => a.IsSelected));
         Assert.Equal("Uncommitted changes will be available on 'feature/sign-in' after the checkout.", dialogs.Alternatives[0].Description);
         Assert.Equal(("No conflicts expected in checkout", "check"), (dialogs.Alternatives[0].Note, dialogs.Alternatives[0].NoteIcon));
-        // In the OS's order: Continue checkout is the default, so macOS draws it last (macOS CI, run 46639986326).
+        // In the OS's order: macOS puts the default, Continue checkout, last (macOS CI, run 46633916388).
         Assert.Equal(DialogViewModel.Order(["Continue checkout", "Cancel"], "Continue checkout", dialogs.PrimaryLast), dialogs.Buttons.Select(b => b.Label));
         Assert.Equal("Continue checkout", dialogs.Buttons.Single(b => b.IsDefault).Label);
         dialogs.Cancel();
