@@ -69,6 +69,26 @@ public sealed class PluginRowViewModel(PluginDescription plugin, bool turnedOff,
 
     public string Version => plugin.Manifest?.Version ?? "?";
 
+    public PluginDescription Plugin => plugin;
+
+    public bool IsBuiltIn => plugin.IsBuiltIn;
+
+    public string? Publisher => plugin.Manifest?.Publisher;
+
+    public string? Description => plugin.Manifest?.Description;
+
+    /// <summary>Turned off in the settings (it may still run until the next start).</summary>
+    public bool TurnedOff => turnedOff;
+
+    /// <summary>Its gallery change that waits for the next start.</summary>
+    public PluginPendingChange Pending => actions?.Pending?.Invoke(plugin.Id) ?? PluginPendingChange.None;
+
+    /// <summary>Turned off now, still running until the next start.</summary>
+    public bool TurnsOffAtRestart => turnedOff && plugin.State != PluginState.Disabled;
+
+    /// <summary>Turned back on now, still not loaded until the next start.</summary>
+    public bool TurnsOnAtRestart => !turnedOff && plugin.State == PluginState.Disabled;
+
     /// <summary>
     /// The state, and what changes at the next start: the user turned the plugin off or on (M23b), or uninstalled or
     /// updated it from the gallery.
@@ -163,6 +183,9 @@ public sealed class PluginsViewModel : ObservableObject
 
     public bool IsEmpty => Plugins.Count == 0;
 
+    /// <summary>The list was rebuilt (the Plugins page rebuilds its own from it).</summary>
+    public event EventHandler? Refreshed;
+
     public void Refresh()
     {
         Plugins.Clear();
@@ -172,29 +195,7 @@ public sealed class PluginsViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(IsEmpty));
-    }
-}
-
-/// <summary>
-/// The Plugins page, among the documents: the installed plugins (turn off or on, uninstall) and the Plugin Gallery
-/// (search, install, updates, the changes that wait for a restart), one tab each.
-/// </summary>
-public sealed class PluginsPageViewModel(PluginsViewModel installed, ShellHost.PluginGalleryContent gallery) : ObservableObject
-{
-    public const int InstalledTab = 0;
-    public const int BrowseTab = 1;
-
-    private int _tabIndex;
-
-    public PluginsViewModel Installed { get; } = installed;
-
-    /// <summary>The gallery's content (a declarative view the view locator makes).</summary>
-    public ShellHost.PluginGalleryContent Gallery { get; } = gallery;
-
-    public int TabIndex
-    {
-        get => _tabIndex;
-        set => SetField(ref _tabIndex, value);
+        Refreshed?.Invoke(this, EventArgs.Empty);
     }
 }
 

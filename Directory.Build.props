@@ -14,8 +14,12 @@
     <Company>Codalus IDE contributors</Company>
     <Product>Codalus IDE</Product>
     <Copyright>Copyright (c) Codalus IDE contributors</Copyright>
+    <!-- The packages' identity on nuget.org (owned by the organization codalus-dev): without Authors, a package's
+         author is its ID (docs/release/nuget-prefix-reservation.md). -->
+    <Authors>Codalus IDE contributors</Authors>
+    <PackageProjectUrl>https://codalus.dev/</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/stavroskasidis/codalus-ide</RepositoryUrl>
+    <RepositoryUrl>https://github.com/codalus-dev/codalus-ide</RepositoryUrl>
 
     <!-- Central place for repo-relative paths used by tests and benchmarks. -->
     <CodalusRepoRoot>$(MSBuildThisFileDirectory)</CodalusRepoRoot>

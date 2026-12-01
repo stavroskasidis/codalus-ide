@@ -110,11 +110,53 @@ public sealed class DefaultToolWindowPlacementTests
     }
 
     [AvaloniaFact]
+    public async Task The_Plugins_page_opens_in_the_main_documents_group_not_one_split_off_below_it()
+    {
+        await using var f = ShellFixture.Create();
+        var layout = f.Shell.Layout;
+        var file = Path.Combine(f.UserData, "notes.txt");
+        await File.WriteAllTextAsync(file, "notes", TestContext.Current.CancellationToken);
+        var editor = await f.Shell.OpenFileAsync(file, preview: false);
+        ShellFixture.Pump();
+        var main = Owner(editor!);
+
+        // A group below the documents (Split Down), the one the user was in last.
+        f.Shell.SplitActiveEditor(below: true);
+        ShellFixture.Pump();
+        var below = layout.ActiveDocument!;
+        Assert.NotSame(editor, below);
+        Assert.NotSame(main, Owner(below));
+
+        f.Shell.ShowPluginsPage(PluginsPageViewModel.InstalledTab);
+        ShellFixture.Pump();
+        var plugins = layout.ToolWindow(BuiltIns.PluginsWindow)!;
+        Assert.Same(main, Owner(plugins));
+
+        // Moved into the group below (dragged there) and shown again, it comes back to the main group.
+        layout.Factory.MoveDockable(Owner(plugins), Owner(below), plugins, below);
+        ShellFixture.Pump();
+        Assert.Same(Owner(below), Owner(plugins));
+        f.Shell.ShowPluginsPage(PluginsPageViewModel.InstalledTab);
+        ShellFixture.Pump();
+        Assert.Same(main, Owner(plugins));
+        Assert.Same(plugins, main.ActiveDockable);
+        Assert.Same(below, Owner(below).ActiveDockable); // the group below keeps its document
+
+        // Closed and shown again while the group below is the active one: the main group again.
+        layout.CloseToolWindow(BuiltIns.PluginsWindow);
+        layout.OpenDocument(below);
+        ShellFixture.Pump();
+        f.Shell.ShowPluginsPage(PluginsPageViewModel.InstalledTab);
+        ShellFixture.Pump();
+        Assert.Same(main, Owner(plugins));
+    }
+
+    [AvaloniaFact]
     public async Task A_page_among_the_documents_is_kept_in_the_saved_layout()
     {
         await using var f = ShellFixture.Create();
         var layout = f.Shell.Layout;
-        f.Shell.ShowPluginsPage(PluginsPageViewModel.BrowseTab);
+        f.Shell.ShowPluginsPage(PluginsPageViewModel.InstalledTab);
         ShellFixture.Pump();
 
         var saved = layout.Capture(null);

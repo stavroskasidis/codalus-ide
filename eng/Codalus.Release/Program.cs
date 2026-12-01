@@ -77,7 +77,7 @@ try
         {
             var kind = ParseKind(args.ElementAtOrDefault(1));
             var version = args.ElementAtOrDefault(2) ?? throw new ArgumentException("notes needs the version being released.");
-            var repository = Option("--repo") ?? "stavroskasidis/codalus-ide";
+            var repository = Option("--repo") ?? "codalus-dev/codalus-ide";
             var input = ReleaseNotesSource.Read(git, kind, version, repository, Option("--to") ?? "HEAD", Option("--since"), Option("--changelog") ?? "CHANGELOG.md");
             Console.Write(ReleaseNotes.Build(input));
             return 0;

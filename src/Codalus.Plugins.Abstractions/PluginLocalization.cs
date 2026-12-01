@@ -32,13 +32,27 @@ public static class PluginLocalization
             return english;
         }
 
+        // An empty translation is an untranslated string (translation tools write some that way).
         var strings = s_strings.GetOrAdd(context.Plugin.InstallPath + "|" + locale, _ => Read(context.Plugin.InstallPath, locale));
-        return strings.TryGetValue(key, out var text) ? text : english;
+        return strings.TryGetValue(key, out var text) && text.Length > 0 ? text : english;
     }
 
-    /// <summary><see cref="Localize(IPluginContext, string, string)"/> for a pattern with <c>{0}</c> placeholders.</summary>
-    public static string Localize(this IPluginContext context, string key, string english, params object?[] args) =>
-        string.Format(CultureInfo.CurrentCulture, context.Localize(key, english), args);
+    /// <summary>
+    /// <see cref="Localize(IPluginContext, string, string)"/> for a pattern with <c>{0}</c> placeholders. A translation
+    /// that isn't a valid pattern for these arguments shows <paramref name="english"/> instead of throwing.
+    /// </summary>
+    public static string Localize(this IPluginContext context, string key, string english, params object?[] args)
+    {
+        var pattern = context.Localize(key, english);
+        try
+        {
+            return string.Format(CultureInfo.CurrentCulture, pattern, args);
+        }
+        catch (FormatException) when (!string.Equals(pattern, english, StringComparison.Ordinal))
+        {
+            return string.Format(CultureInfo.CurrentCulture, english, args);
+        }
+    }
 
     private static Dictionary<string, string> Read(string folder, string locale)
     {

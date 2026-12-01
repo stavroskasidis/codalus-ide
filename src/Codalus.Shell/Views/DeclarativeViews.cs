@@ -19,6 +19,9 @@ public sealed class DeclarativeToolViewModel
     public string ViewId { get; }
 
     public PluginManager Plugins { get; }
+
+    /// <summary>A table row's menu (<c>view/row</c>, plugin API 1.4.0): the table's id and the rows.</summary>
+    public Func<string, IReadOnlyList<int>, ContextMenu?>? RowMenu { get; init; }
 }
 
 /// <summary>Hosts a declarative view by its id: shows it, follows its updates, and sends what the user does to its plugin.</summary>
@@ -28,11 +31,12 @@ public sealed class DeclarativeViewHost : UserControl
     private readonly PluginManager _plugins;
     private readonly string _viewId;
 
-    public DeclarativeViewHost(string viewId, PluginManager plugins, bool activate)
+    public DeclarativeViewHost(string viewId, PluginManager plugins, bool activate, Func<string, IReadOnlyList<int>, ContextMenu?>? rowMenu = null)
     {
         _viewId = viewId;
         _plugins = plugins;
         Content = _view;
+        _view.RowMenu = rowMenu;
         _view.Root = plugins.GetView(viewId);
         _view.Raised += (id, kind, value, row) =>
             _ = plugins.SendViewEventAsync(new ViewEventParams(viewId, id, kind, value, row), CancellationToken.None);
@@ -89,6 +93,9 @@ public sealed class CustomEditorDocument : ShellDocument, ISavableDocument
     public ContributedCustomEditor Editor { get; }
 
     public PluginManager Plugins { get; }
+
+    /// <summary>A table row's menu (<c>view/row</c>, plugin API 1.4.0): the table's id and the rows.</summary>
+    public Func<string, IReadOnlyList<int>, ContextMenu?>? RowMenu { get; set; }
 
     /// <summary>The text Save writes, once the plugin gave it.</summary>
     public string? PendingText { get; private set; }

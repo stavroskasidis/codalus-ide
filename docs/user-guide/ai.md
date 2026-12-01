@@ -80,7 +80,7 @@ Where AI can help with something the IDE already shows, there's an action for it
 - **The editor: AI > Fix with AI** fixes the error or warning at the caret: the lines around it go to the model, and the fix shows in a preview before it is applied.
 - **Quick actions (`Ctrl+.`)**: after the language's fixes and refactorings come **Fix with AI** and **Explain with AI** for the first error or warning on the line, and **Generate Tests with AI**, marked *AI*.
 - **The Error List**: a row's menu has **Fix with AI** (it opens the file at the error and fixes it as above) and **Explain with AI** (AI Chat explains it, with the lines around it), beside **Go To** and **Copy**.
-- **The editor: AI > Generate Tests with AI** asks AI Chat for tests of the selection (or the current file) with the solution's test framework (xUnit, NUnit, MSTest or TUnit); Apply on the answer's code block creates the test file.
+- **The editor: AI > Generate Tests with AI** asks AI Chat for tests of the selection (or the current file) with the solution's test framework (xUnit, NUnit, MSTest or TUnit); the assistant creates the test file through the preview.
 - **A CPU profiling report: Summarize with AI** asks AI Chat where the time goes, with the report's summary and its top 40 functions.
 
 ## Agent mode
@@ -161,7 +161,7 @@ Edits still go through the preview, and shell commands still ask every time. The
 
 Otherwise (`run_project`, or a server debugged without its page) the browser tools open a browser of the agent's own at the web app's address: the Chromium browser `debug.browser` finds, with its own profile, reachable only from this machine. It closes with **New Chat**, when the folder changes, and when the IDE exits.
 
-Either way the agent can read the page, take screenshots, read the console and run JavaScript (to click or fill a form, for example). It opens only addresses on this machine; a path such as `/counter` is relative to the web app's address. The debugging browser keeps its own profile (`debug-browser` in the state folder), so a page you signed in to stays signed in between sessions.
+Either way the agent can read the page, take screenshots, read the console and run JavaScript (to click or fill a form, for example). It opens only addresses on this machine; a path such as `/counter` is relative to the web app's address. The debugging browser keeps its own profile (`debug-browser` in the state folder), so a page you signed in to stays signed in between sessions; a page opened while another debugging browser runs gets the next profile (`debug-browser-2`, and on), and the browser tools drive the page opened last.
 
 **The desktop app.** While the IDE runs or debugs an Avalonia app (or a WPF app on Windows) with [the Live Visual Tree](avalonia.md#the-live-visual-tree-and-live-property-explorer)'s agent (`debug.liveVisualTree`, on by default), the desktop-app tools reach it through that agent:
 - `desktop_app_windows` lists its windows with their sizes and a PNG picture of each. The app draws the picture itself, so it shows a window that is covered or off-screen.

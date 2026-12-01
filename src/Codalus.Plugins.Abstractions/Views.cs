@@ -18,7 +18,10 @@ public sealed record ViewNode(string Kind)
     /// <summary>Text: <c>heading</c>, <c>muted</c> or <c>code</c>; button: <c>primary</c>.</summary>
     public string? Style { get; init; }
 
-    /// <summary>A text box's text, or a dropdown's selected option.</summary>
+    /// <summary>
+    /// A text box's text, or a dropdown's selected option. A table's selected row's index (since 1.1), or with
+    /// <see cref="MultiSelect"/> its selected rows' indexes, comma-separated (since 1.4.0).
+    /// </summary>
     public string? Value { get; init; }
 
     /// <summary>A text box's hint while it's empty.</summary>
@@ -38,6 +41,25 @@ public sealed record ViewNode(string Kind)
 
     /// <summary>A table's rows, one string per column.</summary>
     public IReadOnlyList<IReadOnlyList<string>>? Rows { get; init; }
+
+    /// <summary>
+    /// A table's id per row, in the order of <see cref="Rows"/> (since API 1.4.0): what the commands of its row menu (the
+    /// manifest's menu location <c>view/row</c>) get for the chosen rows, a path or a key that stays the row's when the view
+    /// is set again. Without it, a row's id is its index.
+    /// </summary>
+    public IReadOnlyList<string>? RowIds { get; init; }
+
+    /// <summary>
+    /// A table's short value per row that the when-clauses of its row menu read as <c>viewRowContext</c> (since API 1.4.0),
+    /// <c>pending</c> or <c>excluded</c>, so a menu offers what applies to the row.
+    /// </summary>
+    public IReadOnlyList<string>? RowContexts { get; init; }
+
+    /// <summary>
+    /// Whether several of a table's rows can be selected (Ctrl and Shift, since API 1.4.0): its row menu's commands get every
+    /// selected row, and its <c>select</c> event the selected rows' indexes, comma-separated, as the value.
+    /// </summary>
+    public bool MultiSelect { get; init; }
 
     /// <summary>A stack's or a toolbar's elements.</summary>
     public IReadOnlyList<ViewNode>? Children { get; init; }
@@ -86,8 +108,8 @@ public sealed record ViewNode(string Kind)
 /// </summary>
 /// <param name="ElementId">The element's id.</param>
 /// <param name="Kind">What happened.</param>
-/// <param name="Value">The new value, for a change.</param>
-/// <param name="Row">The table row, for a select or an activate.</param>
+/// <param name="Value">The new value, for a change; for a select in a <see cref="ViewNode.MultiSelect"/> table, the selected rows' indexes, comma-separated.</param>
+/// <param name="Row">The table row, for a select (the first selected) or an activate.</param>
 public sealed record ViewEvent(string ElementId, string Kind, string? Value = null, int? Row = null);
 
 /// <summary>A file opened in a plugin's custom editor.</summary>

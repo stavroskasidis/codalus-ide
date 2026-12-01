@@ -413,7 +413,7 @@ public sealed partial class PluginDescription
     /// </summary>
     private static bool IsKnownMenuLocation(string location)
     {
-        if (location is MenuLocations.CommandPalette or MenuLocations.ToolWindowTitle or MenuLocations.DocumentTabContext or MenuLocations.GitChangesContext or MenuLocations.GitChangesBranch)
+        if (location is MenuLocations.CommandPalette or MenuLocations.ToolWindowTitle or MenuLocations.DocumentTabContext or MenuLocations.GitChangesContext or MenuLocations.GitChangesBranch or MenuLocations.SourceControlResource or MenuLocations.ViewRow)
         {
             return true;
         }

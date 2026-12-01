@@ -284,6 +284,117 @@ public sealed class ItemsIntegrationTests : IAsyncLifetime
         await Assert.ThrowsAsync<JsonRpcRemoteException>(() => _items.AddExistingAsync(App, Path.Combine(AppDir, "Forms"), [outside], asLink: false, Timeout()));
     }
 
+    [Fact]
+    public async Task A_new_folder_is_a_folder_item_until_a_file_fills_it()
+    {
+        // #614: an empty folder that isn't an item shows only with Show All Files, so New Folder writes a Folder item,
+        // as the classic IDE does, and the first file in it takes the item away.
+        await OpenAsync();
+        var original = Text(App);
+        var models = Path.Combine(AppDir, "Models");
+        static bool IsFolderItem(ProjectItemInfo item, string path) =>
+            item.Kind == "Folder" && Path.TrimEndingDirectorySeparator(item.Path) == path;
+
+        var created = await _service.CreateFolderAsync(models, Timeout());
+        Assert.Equal([App], created.UpdatedFiles);
+        Assert.Contains("<Folder Include=\"Empty\\\" />\n    <Folder Include=\"Models\\\" />", Text(App), StringComparison.Ordinal);
+        Assert.Contains(_service.Projects[App].Items, i => IsFolderItem(i, models));
+
+        // A folder in a new folder: its own item; the outer folder's stays until a file is in it.
+        var entities = Path.Combine(models, "Entities");
+        await _service.CreateFolderAsync(entities, Timeout());
+        Assert.Contains("<Folder Include=\"Models\\Entities\\\" />", Text(App), StringComparison.Ordinal);
+
+        var order = Path.Combine(entities, "Order.cs");
+        var file = await _service.CreateFileAsync(order, "namespace App.Models;\n", Timeout());
+        Assert.Equal([App], file.UpdatedFiles);
+        Assert.Equal(original, Text(App));
+        Assert.DoesNotContain(_service.Projects[App].Items, i => IsFolderItem(i, models) || IsFolderItem(i, entities));
+        Assert.Contains(_service.Projects[App].Items, i => i.Path == order);
+
+        // A file where no Folder item is left: the project file stays as it is.
+        Assert.Empty((await _service.CreateFileAsync(Path.Combine(models, "Customer.cs"), "namespace App.Models;\n", Timeout())).UpdatedFiles);
+        Assert.Equal(original, Text(App));
+    }
+
+    [Fact]
+    public async Task Moves_and_copies_into_a_new_folder_take_its_folder_item_away()
+    {
+        // #614, as the classic IDE does: what is moved or copied into an empty folder of the project shows that folder,
+        // so its Folder item goes; an empty folder moved or copied in gets one, as New Folder's.
+        await OpenAsync();
+        var original = Text(App);
+        var models = Path.Combine(AppDir, "Models");
+
+        // A file moved in, then copied in again.
+        await _service.CreateFolderAsync(models, Timeout());
+        var data = Path.Combine(AppDir, "data.txt");
+        File.WriteAllText(data, "data");
+        await WaitUntilAsync(() => _service.Projects[App].Items.Any(i => i.Path == data));
+        var moved = await _service.MoveAsync([data], models, copy: false, Timeout());
+        Assert.Contains(App, moved.UpdatedFiles);
+        Assert.Equal(original, Text(App));
+        Assert.Contains(_service.Projects[App].Items, i => i.Path == Path.Combine(models, "data.txt"));
+
+        var copies = Path.Combine(AppDir, "Copies");
+        await _service.CreateFolderAsync(copies, Timeout());
+        await _service.MoveAsync([Path.Combine(models, "data.txt")], copies, copy: true, Timeout());
+        Assert.Equal(original, Text(App));
+
+        // A folder holding a file, moved in.
+        var reports = Path.Combine(AppDir, "Reports");
+        await _service.CreateFolderAsync(reports, Timeout());
+        await _service.CreateFileAsync(Path.Combine(reports, "Report.cs"), "namespace App;\n", Timeout());
+        Assert.Equal(original, Text(App));
+        var archive = Path.Combine(AppDir, "Archive");
+        await _service.CreateFolderAsync(archive, Timeout());
+        Assert.Contains("<Folder Include=\"Archive\\\" />", Text(App), StringComparison.Ordinal);
+        await _service.MoveAsync([reports], archive, copy: false, Timeout());
+        Assert.Equal(original, Text(App));
+        Assert.Contains(_service.Projects[App].Items, i => i.Path == Path.Combine(archive, "Reports", "Report.cs"));
+
+        // An empty folder copied in gets a Folder item where it was put.
+        var drafts = Path.Combine(Fixture, "src", "Drafts");
+        Directory.CreateDirectory(drafts);
+        await _service.MoveAsync([drafts], Path.Combine(AppDir, "Forms"), copy: true, Timeout());
+        Assert.Contains("<Folder Include=\"Forms\\Drafts\\\" />", Text(App), StringComparison.Ordinal);
+
+        // A file moved into another project's new folder.
+        var contracts = Path.Combine(Path.GetDirectoryName(Core)!, "Contracts");
+        await _service.CreateFolderAsync(contracts, Timeout());
+        Assert.Contains("<Folder Include=\"Contracts\\\" />", Text(Core), StringComparison.Ordinal);
+        await _service.MoveAsync([Path.Combine(archive, "Reports", "Report.cs")], contracts, copy: false, Timeout());
+        Assert.DoesNotContain("<Folder", Text(Core), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_file_operation_returns_once_the_projects_it_evaluated_are_in()
+    {
+        // The host sends a project it evaluated again before the file operation's result, but the result completed the
+        // call as soon as it was read, ahead of the notifications still waiting for their handlers: a new file's project
+        // still had the Folder item it took away (Linux CI, PR 617's run 46414794655). Here a slow handler of the
+        // evaluation's progress holds the notifications behind it.
+        await OpenAsync();
+        var models = Path.Combine(AppDir, "Models");
+        var slow = 0;
+        _service.ProgressChanged += (_, progress) =>
+        {
+            if (!progress.Completed && Volatile.Read(ref slow) == 1)
+            {
+                Thread.Sleep(500);
+            }
+        };
+
+        Volatile.Write(ref slow, 1);
+        await _service.CreateFolderAsync(models, Timeout());
+        Assert.Contains(_service.Projects[App].Items, i => i.Kind == "Folder" && Path.TrimEndingDirectorySeparator(i.Path) == models);
+
+        var order = Path.Combine(models, "Order.cs");
+        await _service.CreateFileAsync(order, "namespace App.Models;\n", Timeout());
+        Assert.Contains(_service.Projects[App].Items, i => i.Path == order);
+        Assert.DoesNotContain(_service.Projects[App].Items, i => i.Kind == "Folder" && Path.TrimEndingDirectorySeparator(i.Path) == models);
+    }
+
     // ------------------------------------------------------------------ moves between projects
 
     [Fact]

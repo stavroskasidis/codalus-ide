@@ -15,7 +15,7 @@ What sets it apart:
 
 **Website: [codalus.dev](https://codalus.dev/)**: [download](https://codalus.dev/download/), [features](https://codalus.dev/features/) and the [user guide](https://codalus.dev/docs/).
 
-> **Status: pre-release (0.x).** The MVP (milestones M0–M7) is done, and the post-MVP milestones are under way ([roadmap](docs/roadmap.md#status)). Installers for Windows, macOS and Linux are on the [download page](https://codalus.dev/download/) and the [releases page](https://github.com/stavroskasidis/codalus-ide/releases): stable releases come from `master`, and nightly builds follow `develop` ([installing](docs/user-guide/getting-started.md)). The UI stack is Avalonia ([ADR 0001](docs/adr/0001-ui-stack.md)).
+> **Status: stable (1.x).** 1.0 was the first stable release ([what's new](docs/user-guide/whats-new.md)), and the next milestones are under way ([roadmap](docs/roadmap.md#status)). Installers for Windows, macOS and Linux are on the [download page](https://codalus.dev/download/) and the [releases page](https://github.com/codalus-dev/codalus-ide/releases): stable releases come from `master`, and nightly builds follow `develop` ([installing](docs/user-guide/getting-started.md)). The UI stack is Avalonia ([ADR 0001](docs/adr/0001-ui-stack.md)).
 
 ## How Codalus is built
 
@@ -46,7 +46,7 @@ The other IDEs named in the benchmarks are performance comparisons, measured fro
   - Refactoring: Rename, code fixes and refactorings (all with previews), and `.editorconfig` formatting.
 - **Testing**: a Test Explorer for xUnit, NUnit, MSTest and TUnit on VSTest and Microsoft.Testing.Platform, test margins in the editor, playlists, and code coverage with Coverlet.
 - **Build and run**: Build, Rebuild and Clean of the solution or a project (MSBuild, cancellable, errors in the Error List). Run the startup project with its launch profile (Ctrl+F5).
-- **Debugging** on netcoredbg:
+- **Debugging** with the Codalus debugger, Codalus IDE's own (netcoredbg as a fallback):
   - launch (F5) and attach
   - breakpoints with conditions, hit counts and logpoints
   - stepping and threads
@@ -82,11 +82,12 @@ The other IDEs named in the benchmarks are performance comparisons, measured fro
 - [User guide](docs/user-guide/README.md): installing, solutions, NuGet, editing, build and run, debugging, web development, data, containers, profiling, Avalonia, remote development, testing, Git, terminal and C# Interactive, older .NET versions, settings, troubleshooting.
 - [Roadmap](docs/roadmap.md): the post-MVP milestones and the decisions behind them.
 - [Writing plugins](docs/plugins.md).
+- [Translating Codalus IDE](docs/translating.md): the catalogues, and the checks a translation passes.
 - [Architecture decisions](docs/adr), [environment variables](docs/environment-variables.md), [accessibility](docs/accessibility.md), [contributing](CONTRIBUTING.md), [security](SECURITY.md).
 
 ## Architecture in one paragraph
 
-The UI shell (`codalus`, Native AOT) is kept light and responsive. Heavy services run **out of process** and talk to the shell over JSON-RPC: a language service host (Roslyn), a build host (MSBuild), a markup host (JSON, XML and YAML), a C# Interactive host, a debug adapter (netcoredbg over DAP), plugin hosts, and language servers for other languages. A crashing service never takes the UI down. It is restarted, and the user is notified. Contracts are LSP/DAP-shaped and extended where an IDE needs more ([docs/protocol.md](docs/protocol.md)). Plugins use a versioned, out-of-process API ([docs/plugins.md](docs/plugins.md)), and built-in features use it too where practical. Decisions are recorded as ADRs in [docs/adr](docs/adr).
+The UI shell (`codalus`, Native AOT) is kept light and responsive. Heavy services run **out of process** and talk to the shell over JSON-RPC: a language service host (Roslyn), a build host (MSBuild), a markup host (JSON, XML and YAML), a C# Interactive host, a debug host (the Codalus debugger over DAP, netcoredbg as a fallback), plugin hosts, and language servers for other languages. A crashing service never takes the UI down. It is restarted, and the user is notified. Contracts are LSP/DAP-shaped and extended where an IDE needs more ([docs/protocol.md](docs/protocol.md)). Plugins use a versioned, out-of-process API ([docs/plugins.md](docs/plugins.md)), and built-in features use it too where practical. Decisions are recorded as ADRs in [docs/adr](docs/adr).
 
 ## Repository layout
 
@@ -97,7 +98,7 @@ The UI shell (`codalus`, Native AOT) is kept light and responsive. Heavy service
 | `src/Codalus.Plugins.*`, `src/Plugins/` | The plugin SDK, protocol and host process, and the built-in plugins. |
 | `src/Codalus.Projects.*` | The build host (`codalus-buildhost`): solutions, MSBuild evaluation, restore and project-file edits. |
 | `src/Codalus.Rpc`, `src/Codalus.LanguageServices.*` | JSON-RPC and process supervision; the C# language service host (`codalus-lshost`, Roslyn over LSP) and its client. |
-| `src/Codalus.Debugging`, `src/Codalus.Debugging.*` | The Debug Adapter Protocol client for netcoredbg; the debug companion host (`codalus-debughost`) and the startup hook for debugging in the terminal. |
+| `src/Codalus.Debugging`, `src/Codalus.Debugging.*` | The Debug Adapter Protocol client; the Codalus debugger's host (`codalus-debughost`) and the startup hook for debugging in the terminal. |
 | `src/Codalus.Data.*`, `src/Codalus.EntityFramework.Agent` | The data host (`codalus-datahost`: the Database Explorer and the SQL language server) and the EF Core model agent. |
 | `src/Codalus.Diagnostics.*` | The diagnostics host (`codalus-diaghost`) for profiling, and the benchmark events. |
 | `src/Codalus.Remote.*` | The remote server (`codalus-server`) and its protocol. |
@@ -133,6 +134,18 @@ dotnet run --project src/Codalus.Shell
 ```
 
 More commands, including publishing the shell and running the benchmarks, are in [CLAUDE.md](CLAUDE.md) and [benchmarks/README.md](benchmarks/README.md). `eng/package.sh [version] [stable|nightly|dev]` builds your OS's installers and packages ([ADR 0028](docs/adr/0028-release-cycle-and-installers.md)).
+
+## Translating
+
+Codalus IDE is in English, German, Greek, French and Italian, and its text is ready for more languages: every menu, command, setting and window reads from a JSON catalogue per language, and a language you choose (Tools → Options → Environment → Display Language, or the first-run setup) shows after a restart. A string that isn't translated yet shows in English, so a partial translation already helps.
+
+To translate, see [Translating Codalus IDE](docs/translating.md). A translation is a pull request into `develop`:
+
+1. Copy [`src/Codalus.Shell/Localization/en.json`](src/Codalus.Shell/Localization/en.json) to `<locale>.json`, named by its BCP 47 name (`it`, `pt-BR`, `zh-Hans`).
+2. Translate the values, not the keys. Keep `{0}` placeholders, `$(icon)` names and underscores (`_File`), and write your language's own name in `language.name`.
+3. Try it with `codalus --locale <locale>`; the pull request's checks catch a lost placeholder or access key.
+
+The German, Greek, French and Italian translations are first versions made by machine translation: native speakers reviewing them are as welcome as new translators.
 
 ## License
 

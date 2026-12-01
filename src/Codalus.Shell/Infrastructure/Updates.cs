@@ -14,7 +14,7 @@ namespace Codalus.Shell.Infrastructure;
 /// </summary>
 internal static class Updates
 {
-    public const string Repository = "stavroskasidis/codalus-ide";
+    public const string Repository = "codalus-dev/codalus-ide";
 
     /// <summary>A local folder with feeds and packages instead of GitHub (the update test script, eng/test-update.sh).</summary>
     public const string SourceVariable = "CODALUS_UPDATE_SOURCE";

@@ -32,12 +32,15 @@ internal static partial class Rendering
     public const string WindowClass = "Codalus";
 
     /// <summary>
-    /// The X11 options: the framebuffer retained (see <c>Program.BuildAvaloniaApp</c>), software when asked for, and the
-    /// window's class (<see cref="WindowClass"/>).
+    /// The X11 options: the framebuffer retained (see <c>Program.BuildAvaloniaApp</c>), software when asked for, the
+    /// window's class (<see cref="WindowClass"/>), and Avalonia's drawn window frame when the title bar is merged
+    /// (<see cref="MergedTitleBar"/>; only a window that extends its client area into the frame gets it).
     /// </summary>
-    public static X11PlatformOptions X11(string? setting)
+    public static X11PlatformOptions X11(string? setting, bool drawnDecorations = false)
     {
-        var options = new X11PlatformOptions { UseRetainedFramebuffer = true, WmClass = WindowClass };
+#pragma warning disable AVALONIA_X11_CSD // Experimental in Avalonia 12: the merged title bar is a setting users can turn off.
+        var options = new X11PlatformOptions { UseRetainedFramebuffer = true, WmClass = WindowClass, EnableDrawnDecorations = drawnDecorations };
+#pragma warning restore AVALONIA_X11_CSD
         if (Choice(setting) is true)
         {
             options.RenderingMode = [X11RenderingMode.Software];

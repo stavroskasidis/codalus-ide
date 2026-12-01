@@ -10,8 +10,9 @@ public enum ToolWindowLocation
     Bottom,
 
     /// <summary>
-    /// A tab among the documents, in the active document group: a page that wants the window's middle (the Plugins page,
-    /// Aspire's dashboard). Shown without the focus, it joins the group behind the document the user is in.
+    /// A tab among the documents, in the active document group: a page that wants the window's middle (Aspire's dashboard;
+    /// the Plugins page, which the shell keeps in the main document group). Shown without the focus, it joins the group
+    /// behind the document the user is in.
     /// </summary>
     Document,
 

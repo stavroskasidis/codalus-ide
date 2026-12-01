@@ -52,9 +52,9 @@ Validated on an Apple M4 (macOS 27.0.1), under netcoredbg, before the Codalus de
 
 | Framework | OS | Open | Editor | Build | Run | Debug | Tests | Hot Reload | NuGet |
 |---|---|---|---|---|---|---|---|---|---|
-| `net462` – `net481` | Windows | yes | yes (C# 7.3) | yes | yes | not yet [8] | not yet [8] | no [1] | yes (`packages.config` too) |
+| `net462` – `net481` | Windows | yes | yes (C# 7.3) | yes | yes | yes [8] | yes [8] | no [1] | yes (`packages.config` too) |
 | `net462` – `net481` | Linux, macOS | yes | yes (C# 7.3) | yes | Windows only | Windows only | Windows only | no [1] | yes (`packages.config` too) |
-| `net20` – `net461` | every OS | yes [9] | yes [9] | yes [9] | Windows only, where that .NET Framework is installed | – | – | no [1] | yes |
+| `net20` – `net461` | every OS | yes [9] | yes [9] | yes [9] | Windows only, where that .NET Framework is installed | Windows only [8] | – | no [1] | yes |
 
 ### Notes
 
@@ -63,7 +63,7 @@ Validated on an Apple M4 (macOS 27.0.1), under netcoredbg, before the Codalus de
 3. **OpenSSL 1.x for .NET Core 2.x to .NET 5 on Linux.** These runtimes use OpenSSL 1.0 or 1.1 for cryptography and HTTPS; .NET 6 added OpenSSL 3, the only one current distributions have (Ubuntu 22.04 and later, Debian 12, Fedora 36 and later). Programs that hash, encrypt or call HTTPS fail ("No usable version of libssl was found"); the rest runs. Test hosts hash test names, so tests of these versions don't run without it (the Test Explorer still lists them from the sources). To use those features, install OpenSSL 1.1 next to OpenSSL 3 (for example `libssl1.1` from the distribution's previous release, or OpenSSL 1.1.1 built into `/usr/local/lib` with `LD_LIBRARY_PATH` set in the launch profile), or develop in a container of a distribution of that time. A documented gap: Codalus can't supply a library the distribution lacks. .NET Core 2.0 also needs the system's `libunwind` (`libunwind8` on Debian and Ubuntu), which later runtimes bring with them.
 4. **x64 under Rosetta 2.** Install Rosetta 2 (`softwareupdate --install-rosetta`) and the x64 runtime of each version (the x64 installer, or `dotnet-install.sh --architecture x64 --install-dir /usr/local/share/dotnet/x64`). Without it, Run says which runtime to install. The .NET test plugin runs these test hosts as x64 too.
 5. **Attaching to an x64 process** (Debug → Attach to Process) on Apple silicon uses the Arm64 debugger, which can't debug it. Start such programs with F5 instead.
-8. **Debugging and tests on .NET Framework** come in a later release (M43b): netcoredbg debugs CoreCLR only, and the .NET Framework's runtime needs a debugger of its own. F5 offers Start Without Debugging.
+8. **Debugging and tests on .NET Framework** run on Windows, with Codalus IDE's own .NET Framework debugger; 2.0 to 3.5 debug on the CLR 2 as best effort, and tests have no code coverage ([.NET Framework](net-framework.md#debugging-on-windows)).
 9. **.NET Framework 2.0 to 4.6.1** are best effort: their reference assemblies packages load and build (the test suite builds a `v3.5` library); the newer versions are the ones validated.
 
 ## With an older SDK pinned in global.json

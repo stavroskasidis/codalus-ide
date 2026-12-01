@@ -45,7 +45,9 @@ The Test Explorer finds VB tests (xUnit, NUnit, MSTest) from the source as soon 
 
 VB programs build, run and debug like C# ones: breakpoints, stepping, the call stack, locals and data tips work through the program's symbols.
 
-The debugger reads expressions as C#. In Watch and Immediate, and in breakpoint conditions:
+Under the Codalus debugger (the default), expressions in Visual Basic code are Visual Basic, in Watch and Immediate, data tips and breakpoint conditions: `If(x Is Nothing, 0, x.Length)`, lambdas and LINQ ([Expressions](debugging.md#expressions)).
+
+netcoredbg, the fallback, reads them as C#:
 - write `null` for `Nothing`, `&&` and `||` for `AndAlso` and `OrElse`, `==` for `=` and `Is`, and `!=` for `<>` and `IsNot`;
 - use square brackets for indexers (`items[0]`).
 

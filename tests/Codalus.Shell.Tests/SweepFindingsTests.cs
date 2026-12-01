@@ -379,10 +379,21 @@ public sealed class SweepFindingsTests
         // The product's own name only (UI rules): the WCF note named the classic IDE ("as ... does"). The one place the UI
         // names it is where users look for their old IDE by name (the maintainer's, for 1.0): the first-run setup's
         // "I'm coming from" and the .vssettings import.
-        var catalog = JsonNode.Parse(File.ReadAllText(Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Shell", "Localization", "en.json")))!.AsObject();
-        Assert.Equal(
-            ["command.workbench.importVsSettings", "msg.firstRun.originClassic", "msg.firstRun.pickVsSettings", "msg.firstRun.vsSettingsFiles", "setupWindow.fontsColorsEditorOptionsAndShortcuts", "setupWindow.fromAVssettingsFile"],
-            catalog.Where(p => p.Value!.GetValue<string>().Contains("Visual Studio", StringComparison.OrdinalIgnoreCase)).Select(p => p.Key).Order(StringComparer.Ordinal));
+        // In every catalogue: a translation names it under these keys or none of them (ProductNameTests allows them by key).
+        string[] keys = ["command.workbench.importVsSettings", "msg.firstRun.originClassic", "msg.firstRun.pickVsSettings", "msg.firstRun.vsSettingsFiles", "setupWindow.fontsColorsEditorOptionsAndShortcuts", "setupWindow.fromAVssettingsFile"];
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Shell", "Localization"), "*.json"))
+        {
+            var catalog = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+            var naming = catalog.Where(p => p.Value!.GetValue<string>().Contains("Visual Studio", StringComparison.OrdinalIgnoreCase)).Select(p => p.Key).Order(StringComparer.Ordinal).ToList();
+            if (Path.GetFileName(file) == "en.json")
+            {
+                Assert.Equal(keys, naming);
+            }
+            else
+            {
+                Assert.True(naming.All(keys.Contains), $"{Path.GetFileName(file)} names it under {string.Join(", ", naming.Except(keys))}");
+            }
+        }
     }
 
     private static void Git(string folder, params string[] arguments)

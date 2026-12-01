@@ -37,6 +37,23 @@ public static class MenuLocations
     /// </summary>
     public const string GitChangesBranch = "gitChanges/branch";
 
+    /// <summary>
+    /// A file's menu in the Source Control Providers window (plugin API 1.3.0): the files a plugin's source control
+    /// provider lists. Commands get the file's path, its group's id and the provider's id. Its when-clauses read
+    /// <c>scmProvider</c> (the provider's id), <c>scmResourceGroup</c> (the group's id) and <c>scmResourceStatus</c> (the
+    /// file's status, as the provider gives it), set for that menu only.
+    /// </summary>
+    public const string SourceControlResource = "sourceControl/resource";
+
+    /// <summary>
+    /// A row's menu in a plugin's declarative view (plugin API 1.4.0): a tool window of kind <c>view</c> or a custom
+    /// editor. Commands get the view's id, the table's id and the chosen rows' ids (the table's <c>RowIds</c>, else their
+    /// indexes), an array. Its when-clauses read <c>view</c> (the tool window's id, or a custom editor's view type),
+    /// <c>viewTable</c> (the table's id) and <c>viewRowContext</c> (the table's <c>RowContexts</c> of the row the menu was
+    /// opened on), set for that menu only.
+    /// </summary>
+    public const string ViewRow = "view/row";
+
     public static string MenuBar(string menu) => MenuBarPrefix + menu;
 }
 

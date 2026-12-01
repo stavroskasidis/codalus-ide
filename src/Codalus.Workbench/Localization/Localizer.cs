@@ -6,7 +6,7 @@ namespace Codalus.Workbench.Localization;
 
 /// <summary>
 /// The UI's strings by key (M23b) in one display language: JSON catalogues of <c>"key": "text"</c>, English
-/// (<c>en</c>) being the source that translations (on hosted Weblate, D11) follow. Code passes its English as the
+/// (<c>en</c>) being the source that translations (pull requests into the repository, D11) follow. Code passes its English as the
 /// fallback, so a string missing from a translation shows in English. Two pseudo-locales make untranslated and clipped
 /// text visible: <see cref="Localizer.PseudoLocale"/> accents and pads every string, and
 /// <see cref="Localizer.PseudoMirroredLocale"/> also lays the UI out right to left.
@@ -65,9 +65,28 @@ public sealed class LocalizationCatalog
     /// </summary>
     public string Get(string key, string? english = null)
     {
-        var translated = Locale != "en" && !IsPseudo ? _strings.GetValueOrDefault(key) : null;
-        var text = translated ?? english ?? _english.GetValueOrDefault(key) ?? key;
-        return IsPseudo ? Localizer.Pseudo(text) : text;
+        // An empty translation is an untranslated string (translation tools write some that way).
+        var translated = Locale != "en" && !IsPseudo && _strings.GetValueOrDefault(key) is { Length: > 0 } text ? text : null;
+        var shown = translated ?? english ?? _english.GetValueOrDefault(key) ?? key;
+        return IsPseudo ? Localizer.Pseudo(shown) : shown;
+    }
+
+    /// <summary>
+    /// <see cref="Get"/>'s pattern for <paramref name="key"/> with <c>{0}</c> placeholders filled in the current culture.
+    /// A translation that isn't a valid pattern for these arguments (a placeholder lost, renumbered or unbalanced) shows
+    /// <paramref name="english"/> instead of failing: <c>TranslationCatalogTests</c> catches it before it ships.
+    /// </summary>
+    public string Format(string key, string english, params object?[] args)
+    {
+        var pattern = Get(key, english);
+        try
+        {
+            return string.Format(CultureInfo.CurrentCulture, pattern, args);
+        }
+        catch (FormatException) when (!string.Equals(pattern, english, StringComparison.Ordinal))
+        {
+            return string.Format(CultureInfo.CurrentCulture, english, args);
+        }
     }
 
     private static Dictionary<string, string> Read(Stream? stream)
@@ -120,9 +139,8 @@ public static class Localizer
     /// <inheritdoc cref="LocalizationCatalog.Get"/>
     public static string Get(string key, string? english = null) => Current.Get(key, english);
 
-    /// <summary>Formats a translated pattern (<c>{0}</c> placeholders) with the current culture.</summary>
-    public static string Format(string key, string english, params object?[] args) =>
-        string.Format(CultureInfo.CurrentCulture, Get(key, english), args);
+    /// <inheritdoc cref="LocalizationCatalog.Format"/>
+    public static string Format(string key, string english, params object?[] args) => Current.Format(key, english, args);
 
     /// <summary>
     /// Pseudo-localized text: letters with accents, about a third longer, between brackets, so text that bypasses the

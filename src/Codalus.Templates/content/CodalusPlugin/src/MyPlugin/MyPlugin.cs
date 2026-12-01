@@ -4,7 +4,7 @@ namespace MyPlugin;
 
 /// <summary>
 /// The plugin. The manifest (codalus-plugin.json) declares what the IDE shows before this code loads; the plugin host
-/// activates it the first time one of its commands runs. See https://github.com/stavroskasidis/codalus-ide/blob/develop/docs/plugins.md.
+/// activates it the first time one of its commands runs. See https://github.com/codalus-dev/codalus-ide/blob/develop/docs/plugins.md.
 /// </summary>
 public sealed class Plugin : ICodalusPlugin
 {

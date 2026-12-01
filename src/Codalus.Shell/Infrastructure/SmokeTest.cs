@@ -478,6 +478,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         await StepAsync("navigation.codeSearch", "M47", "Code Search: the index saved next to the solution, a type found with its container and project, the editable preview on its file, prefixes, Enter, and Feature Search", CodeSearchStepAsync, "language.ready").ConfigureAwait(true);
 
+        // ADR 0091 (2026-11-30): the Plugins page on its Installed tab, in the main document group, with the solution open
+        // and the references below it as in the other pictures (the website's picture).
+        await StepAsync("plugins.page", "ADR 0091", "The Plugins page opens in the main document group on Installed: the built-in plugins under their heading, the selected one's details with what it contributes and Turn Off", PluginsPageStepAsync, "plugins.host").ConfigureAwait(true);
+
         await StepAsync("editor.intelliSense", "0.5.0", "IntelliSense: signature help in the editor's colors with the overloads' chevrons, completion below it with kind icons, filters and the description, and Quick Info with a diagnostic's link and Fix", IntelliSenseStepAsync, "language.ready").ConfigureAwait(true);
 
         await StepAsync("editor.insights", "M12", "Inlay hints, CodeLens and its usages popup, Peek Definition, the Document Outline and the navigation bar", async () =>

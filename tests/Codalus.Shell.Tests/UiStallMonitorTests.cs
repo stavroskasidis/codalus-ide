@@ -1,4 +1,5 @@
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 
 namespace Codalus.Shell.Tests;
 
@@ -196,6 +197,29 @@ public sealed class UiStallMonitorTests
         var report = monitor.Report();
         Assert.True(report.LongestMilliseconds >= 290, report.Describe());
         Assert.True(report.LongestGcMilliseconds >= 250, report.Describe());
+    }
+
+    [AvaloniaFact]
+    public void A_probe_reads_as_waiting_only_until_the_ui_thread_runs_it()
+    {
+        // An answered probe read as waiting until the monitor's thread woke to record it. A test that waited for a probe
+        // to wait took one the UI thread had already run, before its reset, and stood its collection in too early: the
+        // probe after it read the pause as its own start and counted none of it ("304 ms (and 0 ms of GC pauses)", macOS
+        // CI, PR 617's run 46388433078).
+        using var monitor = new UiStallMonitor();
+        for (var i = 0; i < 20; i++)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            long since;
+            while ((since = monitor.WaitingSince) == 0)
+            {
+                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), "The stall monitor posted no probe in 30 s of a held UI thread");
+                Thread.Sleep(1);
+            }
+
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(monitor.WaitingSince != since, $"The probe posted {System.Diagnostics.Stopwatch.GetElapsedTime(since).TotalMilliseconds:0} ms ago still reads as waiting after the UI thread ran it (round {i + 1})");
+        }
     }
 
     [AvaloniaFact]

@@ -30,7 +30,8 @@ public static class ManifestLocalization
             var language = catalog.Locale.Split('-')[0];
             foreach (var locale in language == catalog.Locale ? [language] : new[] { language, catalog.Locale })
             {
-                foreach (var (key, text) in Read(Path.Combine(directory, $"codalus-plugin.nls.{locale}.json")))
+                // An empty translation is an untranslated string: the English stays.
+                foreach (var (key, text) in Read(Path.Combine(directory, $"codalus-plugin.nls.{locale}.json")).Where(s => s.Value.Length > 0))
                 {
                     strings[key] = text;
                 }

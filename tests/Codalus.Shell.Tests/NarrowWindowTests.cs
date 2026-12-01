@@ -21,7 +21,7 @@ namespace Codalus.Shell.Tests;
 /// </summary>
 public class NarrowWindowTests
 {
-    private const double CaptionButtons = 138; // MainWindow's on Windows
+    private const double CaptionButtons = Views.MainWindow.CaptionButtonsWidth; // on Windows, and Linux's merged title bar
     private const double MinDrag = 40;
     private static readonly double[] s_widths = [1400, 1000, 800, 650];
 
@@ -32,7 +32,8 @@ public class NarrowWindowTests
         ShowSolution(f);
         foreach (var caption in new[] { CaptionButtons, 0 })
         {
-            // Windows reserves the caption buttons' room in the extended title bar; elsewhere the system draws the title bar.
+            // Windows reserves the caption buttons' room in the extended title bar, and so does Linux's merged title bar
+            // (#619); elsewhere the system draws the title bar.
             f.Window.CaptionButtonsSpace.Width = caption;
             f.Window.TitleIcon.IsVisible = caption > 0;
             double? fullName = null;

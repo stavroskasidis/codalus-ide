@@ -30,7 +30,7 @@ printf '%s\n' "$version" > "$stage/bundle/codalus-debugger/bundle.id"
 mv "$stage/bundle/$asset" "$out/$asset"
 
 size="$(wc -c < "$out/$asset" | tr -d '[:space:]')"
-url="https://github.com/${GITHUB_REPOSITORY:-stavroskasidis/codalus-ide}/releases/download/v$version/$asset"
+url="https://github.com/${GITHUB_REPOSITORY:-codalus-dev/codalus-ide}/releases/download/v$version/$asset"
 entry="{\"platform\":\"$rid\",\"asset\":\"$asset\",\"sha256\":\"$(sha256 "$out/$asset")\",\"size\":$size,\"url\":\"$url\"}"
 index="$app/debughost/debugger-components.json"
 if [ -s "$index" ]; then

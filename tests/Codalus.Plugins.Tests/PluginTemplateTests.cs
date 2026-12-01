@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Codalus.Platform;
 using Codalus.Rpc;
 using Codalus.Tests;
@@ -10,7 +11,7 @@ namespace Codalus.Plugins.Tests;
 
 /// <summary>
 /// <c>dotnet new codalus-plugin</c> (M22b): the template instantiates, builds against the API packed from this
-/// repository, its own tests pass, and the plugin it makes loads and runs in the real plugin host.
+/// repository, its own tests pass under <c>dotnet test</c>, and the plugin it makes loads and runs in the real plugin host.
 /// </summary>
 public sealed class PluginTemplateTests : IDisposable
 {
@@ -55,8 +56,12 @@ public sealed class PluginTemplateTests : IDisposable
         Assert.Contains("\"id\": \"contoso.contoso.greeter\"", manifest, StringComparison.Ordinal);
         Assert.Contains("\"contoso.greeter.greet\"", manifest, StringComparison.Ordinal);
 
-        await Run(work, "build", "Contoso.Greeter.slnx", "-c", "Debug");
-        await Run(work, Path.Combine(work, "tests", "Contoso.Greeter.Tests", "bin", "Debug", "net10.0", "Contoso.Greeter.Tests.dll"));
+        // Its global.json makes dotnet test use Microsoft.Testing.Platform, which its tests are built on: without it the
+        // .NET 10 SDK's VSTest mode refuses them. The repository's SDK pin goes into it, as that file hides the one above.
+        var globalJson = Path.Combine(work, "global.json");
+        Assert.Equal("Microsoft.Testing.Platform", JsonNode.Parse(File.ReadAllText(globalJson))!["test"]!["runner"]!.GetValue<string>());
+        FixtureSdk.PinInto(globalJson);
+        await Run(work, "test"); // builds the solution in Debug, and fails when no test ran
 
         // dotnet pack makes a gallery package (ADR 0060) that the installer opens as this plugin.
         await Run(work, "pack", Path.Combine("src", "Contoso.Greeter", "Contoso.Greeter.csproj"), "-c", "Debug", "--no-build", "-o", Path.Combine(_root, "packed"));
