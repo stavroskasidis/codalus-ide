@@ -35,6 +35,7 @@ A protocol major mismatch in `initialize` is an error. On a minor mismatch, both
 | `output/clear` | host → shell | notification | `{pluginId, channel}` |
 | `output/show` | host → shell | notification | `{pluginId, channel}` |
 | `statusBar/update` | host → shell | notification | `{pluginId, itemId, text, tooltip?, command?, alignment: left\|right, priority, visible}` |
+| `toolbar/setItem` | host → shell | notification | `{pluginId, itemId, text?, value?, options?, checked?, enabled?, tooltip?}`: a toolbar or status bar control's state (since 1.5.0); a null keeps the control's |
 | `statusBar/remove` | host → shell | notification | `{pluginId, itemId}` |
 | `treeView/refresh` | host → shell | notification | `{viewId, handle?}` (`null` refreshes the whole view) |
 | `treeView/getChildren` | shell → host | request | `{viewId, handle?}` → `{items: [{handle, label, description?, tooltip?, icon?, collapsible: none\|collapsed\|expanded, command?: {id, args}}]}` |
@@ -165,7 +166,7 @@ Progress, declarative views and custom editors ([plugins.md](plugins.md#progress
 | `customEditor/close` | shell → host | notification | `{viewId}` |
 | `customEditor/setText` | host → shell | notification | `{pluginId, viewId, text}`: the document's new text (it shows as modified) |
 
-A view node is `{kind, id?, text?, style?, value?, placeholder?, checked?, disabled, options?, columns?, rows?: string[][], rowIds?: string[], rowContexts?: string[], multiSelect, children?, orientation?}`, `kind` one of `stack`, `text`, `button`, `textbox`, `checkbox`, `dropdown`, `table`, `toolbar` and `separator`. A `table`'s `value` is the index of its selected row (since 1.1), or with `multiSelect` its selected rows' indexes, comma-separated (since 1.4.0), so a view set again keeps its selection; `rowIds` and `rowContexts` are what its row menu's commands (`view/row`) get and its when-clauses read, and a multi-select table's `select` event has the selected indexes as its `value`.
+A view node is `{kind, id?, text?, style?, value?, placeholder?, checked?, disabled, options?, columns?, rows?: string[][], rowIds?: string[], rowContexts?: string[], multiSelect, children?, orientation?, description?, icon?, context?, expanded?}`, `kind` one of `stack`, `text`, `button`, `textbox`, `checkbox`, `dropdown`, `table`, `toolbar` and `separator`, and since 1.5.0 `tree` (its `children` are `item`s, each with its own `children`) and `menubutton` (its `children` are buttons and separators); a `button`'s `style` may be `link`, a `textbox`'s `multiline` (Ctrl+Enter sends a `submit` event). A `table`'s `value` is the index of its selected row (since 1.1), or with `multiSelect` its selected rows' indexes, comma-separated (since 1.4.0), so a view set again keeps its selection; `rowIds` and `rowContexts` are what its row menu's commands (`view/row`) get and its when-clauses read, and a multi-select table's `select` event has the selected indexes as its `value`.
 
 File system providers:
 

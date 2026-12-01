@@ -163,6 +163,7 @@ public sealed class TestWindow : IWindow
     private readonly ConcurrentDictionary<string, Func<object?, CancellationToken, Task<IReadOnlyList<TestTreeNode>>>> _trees = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, int> _treeRefreshes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _markdown = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ToolbarItemState> _toolbarItems = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ViewNode> _views = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Func<ViewEvent, CancellationToken, Task>> _viewHandlers = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ICustomEditorProvider> _customEditors = new(StringComparer.Ordinal);
@@ -340,6 +341,23 @@ public sealed class TestWindow : IWindow
 
     /// <inheritdoc/>
     public void SetMarkdown(string viewId, string markdown) => _markdown[viewId] = markdown;
+
+    /// <summary>The toolbar and status bar controls' states the plugin set (API 1.5.0), by id, each merged with the ones before.</summary>
+    public IReadOnlyDictionary<string, ToolbarItemState> ToolbarItems => _toolbarItems;
+
+    /// <inheritdoc/>
+    public void SetToolbarItem(string id, ToolbarItemState state)
+    {
+        _toolbarItems.AddOrUpdate(id, state, (_, before) => new ToolbarItemState
+        {
+            Text = state.Text ?? before.Text,
+            Value = state.Value ?? before.Value,
+            Options = state.Options ?? before.Options,
+            Checked = state.Checked ?? before.Checked,
+            Enabled = state.Enabled ?? before.Enabled,
+            Tooltip = state.Tooltip ?? before.Tooltip,
+        });
+    }
 
     /// <summary>Reports at once, in order (<see cref="Progress{T}"/> would post to the thread pool).</summary>
     private sealed class SynchronousProgress(ProgressRecord record) : IProgress<ProgressReport>

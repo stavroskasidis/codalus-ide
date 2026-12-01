@@ -41,10 +41,27 @@ public sealed partial class ShellHost
     {
         static ViewNodeDto? Find(ViewNodeDto? node, string id) =>
             node is null ? null
-            : node.Kind == "table" && node.Id == id ? node
+            : node.Kind is "table" or "tree" && node.Id == id ? node
             : (node.Children ?? []).Select(c => Find(c, id)).FirstOrDefault(n => n is not null);
 
-        if (Find(root, table) is not { } node || rows.Count == 0 || rows.Any(r => r < 0 || r >= (node.Rows?.Length ?? 0)))
+        // A tree's rows are its items in pre-order (an item, then its children), as DeclarativeView counts them (API 1.5.0).
+        static IEnumerable<ViewNodeDto> Items(IEnumerable<ViewNodeDto>? items) =>
+            (items ?? []).SelectMany(i => new[] { i }.Concat(Items(i.Children)));
+
+        if (Find(root, table) is not { } node || rows.Count == 0)
+        {
+            return null;
+        }
+
+        if (node.Kind == "tree")
+        {
+            var items = Items(node.Children).ToList();
+            return rows.Any(r => r < 0 || r >= items.Count)
+                ? null
+                : ([.. rows.Select(r => items[r].Id ?? r.ToString(System.Globalization.CultureInfo.InvariantCulture))], items[rows[0]].Context);
+        }
+
+        if (rows.Any(r => r < 0 || r >= (node.Rows?.Length ?? 0)))
         {
             return null;
         }

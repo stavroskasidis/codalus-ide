@@ -54,7 +54,37 @@ public sealed partial class ShellHost
                 await Ui.RunAsync(() => OpenSourceControlDiffAsync(provider, path)).ConfigureAwait(false);
                 return null;
             });
+
+        // For plugins (API 1.5.0): any two texts, a shelved file against the version it was shelved from.
+        Workbench.Commands.Register(
+            new CommandDescriptor(OpenTextDiffCommand, "Compare Two Versions", ContributionSource.Shell) { ShowInPalette = false },
+            async (args, _) =>
+            {
+                if (args.Count < 5 || args.Take(5).Any(a => a.ValueKind != System.Text.Json.JsonValueKind.String))
+                {
+                    throw new ArgumentException($"{OpenTextDiffCommand} expects the file's path, the left side's title and text, and the right side's title and text.");
+                }
+
+                var (path, leftTitle, left, rightTitle, right) = (args[0].GetString()!, args[1].GetString()!, args[2].GetString()!, args[3].GetString()!, args[4].GetString()!);
+                await Ui.RunAsync(() => OpenTextDiffAsync(path, leftTitle, left, rightTitle, right)).ConfigureAwait(false);
+                return null;
+            });
     }
+
+    /// <summary>Two texts of a file, from a plugin, compared (<c>workbench.openDiff</c>).</summary>
+    public async Task OpenTextDiffAsync(string path, string leftTitle, string left, string rightTitle, string right)
+    {
+        var viewModel = new DiffViewModel(path, $"text:{path}|{leftTitle}|{rightTitle}", leftTitle, () => Task.FromResult(left), rightTitle, () => Task.FromResult(right));
+        var document = NewDiffDocument(viewModel);
+        await document.ViewModel.LoadAsync().ConfigureAwait(true);
+        Layout.OpenDocument(document, focus: true);
+    }
+
+    /// <summary>
+    /// Opens two texts a plugin gives in the diff (plugin API 1.5.0): the file they're versions of (it names the document
+    /// and picks the colors), the left side's title and text, then the right side's.
+    /// </summary>
+    public const string OpenTextDiffCommand = "workbench.openDiff";
 
     /// <summary>Opens a provider's file compared with its original: the provider's id, then the path (plugin API 1.4.0).</summary>
     public const string OpenSourceControlChangeCommand = "sourceControl.openChange";

@@ -986,6 +986,7 @@
   "command.workbench.navigateBack": "Μετάβαση πίσω",
   "command.workbench.navigateForward": "Μετάβαση εμπρός",
   "command.workbench.nextDocument": "Επόμενο έγγραφο",
+  "command.workbench.openDiff": "Σύγκριση δύο εκδόσεων",
   "command.workbench.openExternal": "Άνοιγμα URL",
   "command.workbench.openFile": "Άνοιγμα αρχείου",
   "command.workbench.openFolder": "Άνοιγμα φακέλου…",
