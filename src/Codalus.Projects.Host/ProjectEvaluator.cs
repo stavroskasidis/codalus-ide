@@ -385,18 +385,21 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
 
     private static IEnumerable<ProjectItemInfo> Items(Project project)
     {
-        var visibleTypes = new HashSet<string>(s_visibleItemTypes, StringComparer.OrdinalIgnoreCase);
+        var availableTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var available in project.GetItems("AvailableItemName"))
         {
-            visibleTypes.Add(available.EvaluatedInclude);
+            availableTypes.Add(available.EvaluatedInclude);
         }
 
-        visibleTypes.ExceptWith(s_hiddenItemTypes);
+        availableTypes.ExceptWith(s_visibleItemTypes);
+        availableTypes.ExceptWith(s_hiddenItemTypes);
         var directory = project.DirectoryPath;
+        var cone = Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in project.Items)
         {
-            if (!visibleTypes.Contains(item.ItemType)
+            var available = availableTypes.Contains(item.ItemType);
+            if (!(available || s_visibleItemTypes.Contains(item.ItemType))
                 || string.Equals(item.GetMetadataValue("Visible"), "false", StringComparison.OrdinalIgnoreCase)
                 || item.EvaluatedInclude.Length == 0)
             {
@@ -404,7 +407,7 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
             }
 
             var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(directory, FixSeparators(item.EvaluatedInclude))));
-            if (!seen.Add(item.ItemType + "|" + full))
+            if ((available && IsImportedFromOutside(project, item, full, cone)) || !seen.Add(item.ItemType + "|" + full))
             {
                 continue;
             }
@@ -416,6 +419,18 @@ internal sealed class ProjectEvaluator(ProjectCollection collection)
                 NullIfEmpty(item.GetMetadataValue("DependentUpon")));
         }
     }
+
+    /// <summary>
+    /// Whether an item of a type the project only declares in <c>AvailableItemName</c> is a file outside the project's
+    /// folder that an import added, without a <c>Link</c>: the build's own input, such as the <c>proguard.txt</c> and
+    /// <c>DropDataContentProvider.xml</c> that Android and .NET MAUI packages add as <c>ProguardConfiguration</c> and
+    /// <c>AndroidManifestOverlay</c> from the NuGet cache. The classic IDE doesn't show them; such an item the project
+    /// file itself adds still shows, linked.
+    /// </summary>
+    private static bool IsImportedFromOutside(Project project, ProjectItem item, string full, string cone) =>
+        !full.StartsWith(cone, StringComparison.OrdinalIgnoreCase)
+        && item.GetMetadataValue("Link").Length == 0
+        && !string.Equals(item.Xml.ContainingProject.FullPath, project.FullPath, StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<ReferenceInfo> References(Project project, string framework, AssetsFile? assets)
     {
