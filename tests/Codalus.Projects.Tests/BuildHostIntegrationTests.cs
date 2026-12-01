@@ -159,6 +159,43 @@ public sealed class BuildHostIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Build_inputs_that_a_package_imports_from_outside_the_project_are_not_items()
+    {
+        // As Android and MAUI packages add proguard.txt (ProguardConfiguration) from the NuGet cache: a type the project
+        // only knows from AvailableItemName, a file outside its folder, an import's item.
+        var package = Path.Combine(Fixture, "packages", "fake.android", "build");
+        Directory.CreateDirectory(package);
+        File.WriteAllText(Path.Combine(package, "fake.android.targets"), """
+            <Project>
+              <ItemGroup>
+                <AvailableItemName Include="ProguardConfiguration" />
+                <ProguardConfiguration Include="$(MSBuildThisFileDirectory)proguard.txt" />
+                <ProguardConfiguration Include="$(MSBuildThisFileDirectory)linked.txt" Link="linked.txt" />
+                <ProguardConfiguration Include="$(MSBuildProjectDirectory)/local.cfg" />
+                <None Include="$(MSBuildThisFileDirectory)native.txt" />
+              </ItemGroup>
+            </Project>
+            """);
+        var project = File.ReadAllText(AppProject).Replace("</Project>", """
+              <ItemGroup>
+                <ProguardConfiguration Include="..\Shared\shared.cfg" />
+              </ItemGroup>
+              <Import Project="..\..\packages\fake.android\build\fake.android.targets" />
+            </Project>
+            """, StringComparison.Ordinal);
+        File.WriteAllText(AppProject, project);
+
+        await OpenEvaluatedAsync();
+        var names = Project(AppProject).Items.Where(i => i.Kind is "ProguardConfiguration" or "None").Select(i => Path.GetFileName(i.Path)).ToHashSet();
+
+        Assert.DoesNotContain("proguard.txt", names);
+        Assert.Contains("linked.txt", names); // it has a link
+        Assert.Contains("local.cfg", names); // in the project's folder
+        Assert.Contains("shared.cfg", names); // the project file adds it
+        Assert.Contains("native.txt", names); // a common type shows wherever it is, as in the classic IDE
+    }
+
+    [Fact]
     public async Task The_tree_has_solution_folders_nesting_links_and_dependencies()
     {
         var solution = await OpenEvaluatedAsync();
