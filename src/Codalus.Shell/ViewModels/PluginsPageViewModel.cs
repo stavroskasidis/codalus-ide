@@ -506,7 +506,11 @@ public sealed class PluginEntryViewModel
 
     public double RowOpacity => IsInactive ? 0.6 : 1;
 
-    public string Initial => IsHeader || Name.Length == 0 ? string.Empty : Name[..1].ToUpperInvariant();
+    /// <summary>The avatar's letter: the name's first letter or digit (.NET Tests: N), not a leading dot or symbol.</summary>
+    public string Initial => IsHeader ? string.Empty : AvatarInitial(Name);
+
+    internal static string AvatarInitial(string name) =>
+        name.FirstOrDefault(char.IsLetterOrDigit) is var c and not '\0' ? char.ToUpperInvariant(c).ToString() : string.Empty;
 
     /// <summary>One of the icon palette's colors, by the id (as the Package Manager's avatars).</summary>
     public int AvatarColor => IsHeader ? 0 : Id.Sum(c => char.ToLowerInvariant(c)) % 5;

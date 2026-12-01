@@ -163,6 +163,7 @@
                     <li>Diffs and the merge editor in the editor's colors; diffs open at their first change, with Quick Info and CodeLens on the working tree, and a minimap that marks every added and removed line</li>
                     <li>A branch drop-down in Git Changes: Local and Remote tabs, the branches in folders (or a list), search, outgoing and incoming counts, and each branch's own menu (checkout, merge, rebase, update, push, rename, delete, compare)</li>
                     <li>Update a branch from its remote without checking it out</li>
+                    <li>Checkout with uncommitted changes asks, as the classic IDE does: bring them to the branch (with whether conflicts are expected), stash them, or discard them</li>
                     <li>Manage Branches, the classic IDE's Git Repository window: every branch in folders, the remotes, tags, open pull requests and submodules in a tree, and the selected branch's history with its incoming and outgoing commits; thousands of branches and tags, or a commit of 10,000 files, open without a pause</li>
                     <li>Fetch, pull, push and sync show in Git Changes while they run, with Cancel, as in the classic IDE</li>
                     <li>Solutions in several repositories, all in Git Changes at once: a tree per repository, Commit All Repos, fetch, pull and push in each, and the branches every repository has</li>
@@ -465,6 +466,9 @@
         new("xaml", "Avalonia XAML", "xaml-preview.png",
             "An Avalonia .axaml file in the editor with the XAML Previewer rendering it beside the code",
             "Edit Avalonia XAML with completion and bindings, and watch the previewer follow every change."),
+        new("plugins", "Plugins", "plugins.png",
+            "The Plugins page among the documents: Browse, Installed and Updates over a search box, the installed plugins with the built-in ones under their heading, and .NET Tests selected, its details beside the list with Turn Off, what it is, where it runs and what it contributes",
+            "One Plugins page, shaped like the NuGet Package Manager: browse and install from the Plugin Gallery, turn off or uninstall what you have, update in one place, with each plugin's details beside the list."),
         new("ai-console", "AI Console", "ai-console.png",
             "AI Console at the bottom of the window, beside the Output and the Terminal: the agent's own CLI with its label, the IDE's tools connected, and a reference to Greeter.cs typed into its prompt",
             "Run your agent's own CLI in a console beside the Output and the Terminal, with the IDE's tools connected, and point it at code with a reference instead of the text."),

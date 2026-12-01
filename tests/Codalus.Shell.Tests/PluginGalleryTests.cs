@@ -122,6 +122,15 @@ public sealed class PluginGalleryTests
         Assert.True(page.Details!.CanUninstall);
     }
 
+    [Theory]
+    [InlineData(".NET Tests", "N")]
+    [InlineData("GitHub", "G")]
+    [InlineData("azure tools", "A")]
+    [InlineData("3D viewer", "3")]
+    [InlineData("…", "")]
+    public void A_plugins_avatar_takes_the_first_letter_or_digit_of_its_name(string name, string initial) =>
+        Assert.Equal(initial, PluginEntryViewModel.AvatarInitial(name));
+
     [AvaloniaFact]
     public async Task Updates_lists_the_gallery_plugins_with_newer_versions_and_stages_one_for_the_next_start()
     {

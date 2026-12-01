@@ -409,6 +409,29 @@ public sealed class WatchedServerSessionTests
     }
 
     [Fact]
+    public async Task A_wait_that_finds_no_new_server_says_what_runs_under_dotnet_watch()
+    {
+        // Windows CI's smoke (run 46524659498): after a rude edit's restart, "Now listening on" again, the agent's id still
+        // the old server's (alive), and no process named as the app under dotnet watch, for 300 s; the report didn't say
+        // what dotnet watch ran instead.
+        var hotReload = new HotReloadSession();
+        var tree = new Dictionary<int, int[]> { [10] = [11], [11] = [12] }; // dotnet watch → dotnet run → dotnet
+        var names = new Dictionary<int, string> { [11] = "dotnet", [12] = "dotnet" };
+        var seen = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var app = new WatchedApp(hotReload, new TaskCompletionSource().Task, 10, "App", null)
+        {
+            IsAlive = pid => pid == 200,
+            Children = pid => tree.GetValueOrDefault(pid, []),
+            NameOf = pid => names.GetValueOrDefault(pid),
+            Observed = seen.Enqueue,
+        };
+        hotReload.OnLine("[codalus-hot-reload-agent] Loaded into process 200: /src/App/bin/Debug/net10.0/App.dll");
+
+        Assert.Null(await WatchedServer.WaitForAppAsync(app, 200, hotReload.ListeningCount, TimeSpan.FromMilliseconds(600), Ct));
+        Assert.Equal("candidate none (the agent's 200); \"Now listening on\" 0, waiting for more than 0; previous 200 alive; no address to probe; under dotnet watch: 11 dotnet, 12 dotnet", seen.Last());
+    }
+
+    [Fact]
     public async Task The_probe_reaches_an_app_listening_on_only_one_of_localhosts_addresses()
     {
         // Windows resolves localhost to ::1 first, and a refused connection there takes about two seconds: one

@@ -181,7 +181,7 @@ public sealed partial class ShellHost
         }
 
         GitBranches.IsOpen = false;
-        await Repo.SwitchAsync(new GitBranch(target.Name, target.IsRemote, IsCurrent: false, target.Upstream, target.Commit)).ConfigureAwait(true);
+        await SwitchWithChangesAsync(Repo, new GitBranch(target.Name, target.IsRemote, IsCurrent: false, target.Upstream, target.Commit)).ConfigureAwait(true);
     });
 
     /// <summary>Where a branch is checked out: the drop-down's banner with Open in New Window when it's open (B13), else a notification.</summary>

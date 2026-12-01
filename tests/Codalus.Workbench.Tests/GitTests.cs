@@ -666,6 +666,90 @@ public sealed class GitServiceTests : IAsyncLifetime
         Assert.Empty(_git.Status.Files);
     }
 
+    /// <summary>
+    /// Checkout with uncommitted changes (the classic IDE's Checkout question): the preview names the changed files the
+    /// branch changes too (a merge) and the new files it has too (only a stash moves them); then each way: bring a change
+    /// the branch doesn't touch, bring one it does (merged, here with a conflict), stash (new files too) and discard
+    /// (new files kept).
+    /// </summary>
+    [Fact]
+    public async Task Switching_with_uncommitted_changes_brings_merges_stashes_or_discards_them()
+    {
+        await File.WriteAllTextAsync(Path.Combine(Repo, "b.txt"), "bee\n", Ct);
+        await Git(Repo, "add", "b.txt");
+        await Git(Repo, "commit", "-q", "-m", "b");
+        await Git(Repo, "switch", "-q", "-c", "feature");
+        await Edit((1, "ONE on feature"));
+        await File.WriteAllTextAsync(Path.Combine(Repo, "c.txt"), "added on feature\n", Ct);
+        await Git(Repo, "add", ".");
+        await Git(Repo, "commit", "-q", "-m", "feature");
+        await Git(Repo, "switch", "-q", "main");
+        var feature = new GitBranch("feature", IsRemote: false, IsCurrent: false, null, string.Empty);
+        var main = new GitBranch("main", IsRemote: false, IsCurrent: false, null, string.Empty);
+
+        // Clean: nothing to meet.
+        await _git.RefreshAsync(Ct);
+        Assert.Same(GitSwitchPreview.None, await _git.PreviewSwitchAsync("refs/heads/feature", Ct));
+
+        // A change feature doesn't touch comes along.
+        await File.WriteAllTextAsync(Path.Combine(Repo, "b.txt"), "bee changed\n", Ct);
+        await _git.RefreshAsync(Ct);
+        var preview = await _git.PreviewSwitchAsync("refs/heads/feature", Ct);
+        Assert.Equal((1, 0, 0), (preview.Changes, preview.Conflicts.Count, preview.Untracked.Count));
+        await _git.SwitchAsync(feature, GitSwitchChanges.Bring, cancellationToken: Ct);
+        Assert.Equal("feature", _git.Status!.Branch);
+        Assert.Equal("bee changed\n", await File.ReadAllTextAsync(Path.Combine(Repo, "b.txt"), Ct));
+        await _git.SwitchAsync(main, GitSwitchChanges.Bring, cancellationToken: Ct);
+
+        // A change to a file feature changes too, and a new file feature has too.
+        await Edit((1, "ONE on main"));
+        await File.WriteAllTextAsync(Path.Combine(Repo, "c.txt"), "new here\n", Ct);
+        await _git.RefreshAsync(Ct);
+        preview = await _git.PreviewSwitchAsync("refs/heads/feature", Ct);
+        Assert.Equal(3, preview.Changes);
+        Assert.Equal(["a.txt"], preview.Conflicts);
+        Assert.Equal(["c.txt"], preview.Untracked);
+
+        // Bring can't put the new file over feature's; neither can discard, which keeps new files.
+        await Assert.ThrowsAsync<GitException>(() => _git.SwitchAsync(feature, GitSwitchChanges.Merge, cancellationToken: Ct));
+        await Assert.ThrowsAsync<GitException>(() => _git.SwitchAsync(feature, GitSwitchChanges.Discard, cancellationToken: Ct));
+        Assert.Equal("main", _git.Status!.Branch);
+
+        // Stash: everything, the new file too, in a stash named for the checkout.
+        await _git.SwitchAsync(feature, GitSwitchChanges.Stash, "Before checking out feature", Ct);
+        Assert.Equal("feature", _git.Status!.Branch);
+        Assert.Empty(_git.Status.Files);
+        Assert.Equal("added on feature\n", await File.ReadAllTextAsync(Path.Combine(Repo, "c.txt"), Ct));
+        var stash = Assert.Single(await _git.StashesAsync(Ct));
+        Assert.Equal("On main: Before checking out feature", stash.Message);
+
+        // Back on main with the stash applied but the new file gone: merge brings the change to a.txt, with a conflict.
+        await _git.SwitchAsync(main, GitSwitchChanges.Bring, cancellationToken: Ct);
+        await _git.ApplyStashAsync(stash, pop: true, Ct);
+        File.Delete(Path.Combine(Repo, "c.txt"));
+        await _git.RefreshAsync(Ct);
+        await _git.SwitchAsync(feature, GitSwitchChanges.Merge, cancellationToken: Ct);
+        Assert.Equal("feature", _git.Status!.Branch);
+        Assert.Equal(["a.txt"], _git.Status.Conflicts.Select(f => f.RelativePath));
+
+        // Discard: feature's versions, and a new file stays.
+        await Git(Repo, "checkout", "--theirs", "--", "a.txt");
+        await Git(Repo, "add", "a.txt");
+        await File.WriteAllTextAsync(Path.Combine(Repo, "d.txt"), "mine\n", Ct);
+        await _git.SwitchAsync(main, GitSwitchChanges.Discard, cancellationToken: Ct);
+        Assert.Equal("main", _git.Status!.Branch);
+        Assert.Equal(["d.txt"], _git.Status.Files.Select(f => f.RelativePath));
+        Assert.StartsWith("one\n", await File.ReadAllTextAsync(File1, Ct), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(GitSwitchChanges.Bring, false, "switch feature")]
+    [InlineData(GitSwitchChanges.Merge, false, "switch --merge feature")]
+    [InlineData(GitSwitchChanges.Stash, false, "switch feature")]
+    [InlineData(GitSwitchChanges.Discard, true, "switch --discard-changes --track origin/feature")]
+    public void A_switch_runs_gits_own_options(GitSwitchChanges changes, bool remote, string expected) =>
+        Assert.Equal(expected, string.Join(' ', GitService.SwitchArguments(new GitBranch(remote ? "origin/feature" : "feature", remote, false, null, string.Empty), changes)));
+
     [Fact]
     public async Task Push_fetch_and_pull_with_a_remote()
     {
