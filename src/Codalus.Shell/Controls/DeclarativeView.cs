@@ -111,10 +111,27 @@ public sealed class DeclarativeView : UserControl
     private static IBrush? Brush(string key) =>
         Application.Current?.TryGetResource(key, Application.Current.ActualThemeVariant, out var value) == true ? value as IBrush : null;
 
-    private StackPanel Stack(ViewNodeDto node)
+    /// <summary>
+    /// Elements one under another, or side by side (a row): a row wraps onto a new line in a narrow pane rather than cut its
+    /// last elements off (plugin API 1.5.0), as a toolbar does.
+    /// </summary>
+    private Panel Stack(ViewNodeDto node)
     {
-        var horizontal = node.Orientation == "horizontal";
-        var panel = new StackPanel { Orientation = horizontal ? Orientation.Horizontal : Orientation.Vertical, Spacing = horizontal ? 8 : 6 };
+        if (node.Orientation == "horizontal")
+        {
+            var row = new WrapPanel { Orientation = Orientation.Horizontal };
+            foreach (var child in node.Children ?? [])
+            {
+                var built = Build(child);
+                built.Margin = new Thickness(0, 0, 8, 4);
+                built.VerticalAlignment = VerticalAlignment.Center;
+                row.Children.Add(built);
+            }
+
+            return row;
+        }
+
+        var panel = new StackPanel { Orientation = Orientation.Vertical, Spacing = 6 };
         foreach (var child in node.Children ?? [])
         {
             panel.Children.Add(Build(child));
