@@ -336,7 +336,7 @@ public sealed class DesignerCollectionEditorViewModel : ObservableObject
             case DesignerCollections.Images:
             {
                 imagePath ??= _document.Shell.Window is { } window
-                    ? await window.PickFileAsync(Localizer.Get("msg.winFormsDesigner.pickImage", "Import an Image"), "Images", ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.ico"]).ConfigureAwait(true)
+                    ? await window.PickFileAsync(Localizer.Get("msg.winFormsDesigner.pickImage", "Import an Image"), Localizer.Get("msg.winFormsDesigner.images", "Images"), ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.ico"]).ConfigureAwait(true)
                     : null;
                 if (imagePath is null)
                 {
@@ -835,7 +835,7 @@ public sealed class DesignerResourcePickerViewModel : ObservableObject
 
     private Task<string?> PickAsync() =>
         _document.Shell.Window is { } window
-            ? window.PickFileAsync(Localizer.Get("msg.winFormsDesigner.pickImage", "Import an Image"), "Images", ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.ico"])
+            ? window.PickFileAsync(Localizer.Get("msg.winFormsDesigner.pickImage", "Import an Image"), Localizer.Get("msg.winFormsDesigner.images", "Images"), ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.ico"])
             : Task.FromResult<string?>(null);
 
     /// <summary>Local resource's Import…: the image file (picked when <paramref name="path"/> is null) for the form's resources.</summary>

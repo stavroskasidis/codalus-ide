@@ -336,13 +336,14 @@ public sealed partial class ShellHost : IAsyncDisposable
         {
         }
 
+        var openFolder = Localizer.Get("msg.shellHost.openFolder", "Open Folder");
         var notification = Workbench.Notifications.Warning(
             Localizer.Get("msg.shellHost.codalusStudioCrashedLastTimeA", "Codalus IDE crashed last time. A crash report was saved on this computer; attach it to an issue if you report the problem."),
-            "Open Folder");
+            openFolder);
         _ = notification.Result.ContinueWith(
             t =>
             {
-                if (t.Result == "Open Folder")
+                if (t.Result == openFolder)
                 {
                     OpenCrashReports();
                 }
@@ -526,7 +527,9 @@ public sealed partial class ShellHost : IAsyncDisposable
             }
             else
             {
-                Workbench.Notifications.Error($"'{remoteTarget}' isn't a remote target: use ssh:user@host[:port]{(OperatingSystem.IsWindows() ? " or wsl:<distribution>" : string.Empty)}.");
+                Workbench.Notifications.Error(OperatingSystem.IsWindows()
+                    ? Localizer.Format("msg.shellHost.notARemoteTargetSshOrWsl", "'{0}' isn't a remote target: use ssh:user@host[:port] or wsl:<distribution>.", remoteTarget)
+                    : Localizer.Format("msg.shellHost.notARemoteTargetSsh", "'{0}' isn't a remote target: use ssh:user@host[:port].", remoteTarget));
             }
         }
         else if (Options.Path is { } path)
@@ -812,7 +815,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         catch (Exception ex)
         {
             Workbench.Log.AppendLine($"[command] {commandId} failed: {ex}");
-            ReportError($"“{Title(commandId)}” failed: {ex.Message}");
+            ReportError(Localizer.Format("msg.shellHost.commandFailed", "“{0}” failed: {1}", Title(commandId), ex.Message));
         }
     }
 
@@ -822,11 +825,12 @@ public sealed partial class ShellHost : IAsyncDisposable
     /// </summary>
     public void ReportError(string message, OutputChannel? log = null)
     {
-        var notification = Workbench.Notifications.Error(message, "Show Logs");
+        var showLogs = Localizer.Get("msg.shellHost.showLogs", "Show Logs");
+        var notification = Workbench.Notifications.Error(message, showLogs);
         _ = notification.Result.ContinueWith(
             t =>
             {
-                if (t.Result == "Show Logs")
+                if (t.Result == showLogs)
                 {
                     Ui.Post(() => ShowLogs(log));
                 }
@@ -856,13 +860,13 @@ public sealed partial class ShellHost : IAsyncDisposable
             .Select(x => new QuickPickItem(x.Descriptor.DisplayTitle)
             {
                 KeyLabel = Workbench.Keybindings.GetBinding(x.Descriptor.Id)?.ToLabel(Workbench.Platform),
-                Detail = x.Recent >= 0 ? "recently used" : null,
+                Detail = x.Recent >= 0 ? Localizer.Get("msg.shellHost.recentlyUsed", "recently used") : null,
                 Tag = x.Descriptor.Id,
             })
             .ToList();
 
         context.Set("inCommandPalette", true);
-        var picked = await Palette.ShowAsync(items, "Type the name of a command to run").ConfigureAwait(true);
+        var picked = await Palette.ShowAsync(items, Localizer.Get("msg.shellHost.typeTheNameOfACommand", "Type the name of a command to run")).ConfigureAwait(true);
         if (picked?.Tag is string id)
         {
             Workbench.Commands.MarkRecent(id);
@@ -878,10 +882,10 @@ public sealed partial class ShellHost : IAsyncDisposable
     {
         var current = ThemeService.Normalize(Theme.Setting);
         var choices = Theme.AllChoices;
-        var items = choices.Select(c => new QuickPickItem(c.Title) { Tag = c.Id, Detail = c.Id == current ? "current" : null }).ToList();
+        var items = choices.Select(c => new QuickPickItem(c.Title) { Tag = c.Id, Detail = c.Id == current ? Localizer.Get("msg.shellHost.current", "current") : null }).ToList();
         var active = Math.Max(0, choices.ToList().FindIndex(c => c.Id == current));
         Workbench.Context.Set("inCommandPalette", true);
-        var picked = await Palette.ShowAsync(items, "Select a color theme (Up/Down to preview)", active, item => Theme.Preview(item?.Tag as string)).ConfigureAwait(true);
+        var picked = await Palette.ShowAsync(items, Localizer.Get("msg.shellHost.selectAColorTheme", "Select a color theme (Up/Down to preview)"), active, item => Theme.Preview(item?.Tag as string)).ConfigureAwait(true);
         if (picked?.Tag is string id && id != current)
         {
             await Workbench.Settings.SetAsync(ThemeService.SettingKey, id, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
@@ -933,7 +937,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             var active = ActiveEditor?.Model.LanguageId;
             var languages = Workbench.LanguageDefinitions.Languages.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
             var items = languages
-                .Select(l => new QuickPickItem(l.Name) { Tag = l.Id, Detail = Workbench.Settings.OverriddenLanguages.Contains(l.Id) ? $"{l.Id} · configured" : l.Id })
+                .Select(l => new QuickPickItem(l.Name) { Tag = l.Id, Detail = Workbench.Settings.OverriddenLanguages.Contains(l.Id) ? Localizer.Format("msg.shellHost.languageConfigured", "{0} · configured", l.Id) : l.Id })
                 .ToList();
             var index = Math.Max(0, languages.FindIndex(l => l.Id == active));
             if (await Palette.ShowAsync(items, Localizer.Get("msg.settings.whichLanguage", "Configure the settings of which language?"), index).ConfigureAwait(true) is not { Tag: string picked })

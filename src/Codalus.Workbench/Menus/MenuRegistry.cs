@@ -213,10 +213,7 @@ public sealed class MenuRegistry(CommandRegistry commands, KeybindingService key
     {
         lock (_gate)
         {
-            // The shell's submenu titles in the display language (M23b).
-            foreach (var item in items.Select(i => i is { Submenu: { } submenu, Title: { } title } && i.Source == ContributionSource.Shell
-                         ? i with { Title = Localization.Localizer.Get($"menu.{submenu}", title) }
-                         : i))
+            foreach (var item in items.Select(Localized))
             {
                 _items.Add(item);
                 Index(item);
@@ -225,6 +222,23 @@ public sealed class MenuRegistry(CommandRegistry commands, KeybindingService key
 
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>
+    /// The catalogue key of a shell entry's own title (one that isn't its command's): <c>menuItem.&lt;location&gt;/&lt;command&gt;</c>.
+    /// </summary>
+    public static string TitleKey(MenuItemRule item) => $"menuItem.{item.Location}/{item.Command}";
+
+    /// <summary>
+    /// The shell's titles in the display language (M23b): a submenu's (<c>menu.&lt;submenu&gt;</c>) and an entry's own title
+    /// (<see cref="TitleKey"/>). A plugin translates its own in its manifest.
+    /// </summary>
+    private static MenuItemRule Localized(MenuItemRule item) => item switch
+    {
+        { Title: null } => item,
+        _ when item.Source != ContributionSource.Shell => item,
+        { Submenu: { } submenu } => item with { Title = Localization.Localizer.Get($"menu.{submenu}", item.Title) },
+        _ => item with { Title = Localization.Localizer.Get(TitleKey(item), item.Title) },
+    };
 
     public void RemoveFrom(ContributionSource source)
     {

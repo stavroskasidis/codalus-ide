@@ -263,8 +263,8 @@ public sealed partial class ShellHost
         {
             var folder = Path.GetDirectoryName(created[0])!;
             var notification = Workbench.Notifications.Info(
-                $"Created {string.Join(", ", created.Select(Path.GetFileName))}.",
-                OperatingSystem.IsMacOS() ? "Reveal in Finder" : "Open Folder");
+                Localizer.Format("msg.packages.createdFiles", "Created {0}.", string.Join(", ", created.Select(Path.GetFileName))),
+                OperatingSystem.IsMacOS() ? Localizer.Get("msg.packages.revealInFinder", "Reveal in Finder") : Localizer.Get("msg.packages.openFolder", "Open Folder"));
             _ = notification.Result.ContinueWith(
                 t =>
                 {

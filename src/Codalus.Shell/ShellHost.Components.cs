@@ -6,6 +6,7 @@ using Codalus.Shell.Controls;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Commands;
 using Codalus.Workbench.Components;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Menus;
 using Codalus.Workbench.Node;
 using Codalus.Workbench.ToolWindows;
@@ -221,7 +222,7 @@ public sealed partial class ShellHost
                 return;
             case ("remove", "click") when _selectedComponent >= 0 && _selectedComponent < _componentStatus.Count:
                 var component = _componentStatus[_selectedComponent].Component;
-                if (!await Dialogs.ConfirmAsync($"Remove {component.Name}?", "It is downloaded again when a feature needs it.", "Remove", danger: true).ConfigureAwait(true))
+                if (!await Dialogs.ConfirmAsync(Localizer.Format("msg.components.remove", "Remove {0}?", component.Name), Localizer.Get("msg.components.itIsDownloadedAgainWhenNeeded", "It is downloaded again when a feature needs it."), Localizer.Get("msg.components.removeAction", "Remove"), danger: true).ConfigureAwait(true))
                 {
                     return;
                 }
@@ -239,7 +240,7 @@ public sealed partial class ShellHost
                 await RefreshComponentsAsync().ConfigureAwait(true);
                 return;
             case ("export", "click"):
-                if ((folder ?? (Window is { } exportWindow ? await exportWindow.PickFolderAsync("Export an Offline Layout").ConfigureAwait(true) : null)) is { } target)
+                if ((folder ?? (Window is { } exportWindow ? await exportWindow.PickFolderAsync(Localizer.Get("msg.components.exportAnOfflineLayout", "Export an Offline Layout")).ConfigureAwait(true) : null)) is { } target)
                 {
                     var exported = await Task.Run(() => Components.Export(target)).ConfigureAwait(true);
                     _componentsMessage = exported.Count == 0 ? "Nothing is downloaded yet, so the layout is empty." : $"Exported {string.Join(", ", exported.Select(e => e.Id))} to {target}.";
@@ -247,7 +248,7 @@ public sealed partial class ShellHost
 
                 break;
             case ("import", "click"):
-                if ((folder ?? (Window is { } importWindow ? await importWindow.PickFolderAsync("Import an Offline Layout").ConfigureAwait(true) : null)) is { } layout)
+                if ((folder ?? (Window is { } importWindow ? await importWindow.PickFolderAsync(Localizer.Get("msg.components.importAnOfflineLayout", "Import an Offline Layout")).ConfigureAwait(true) : null)) is { } layout)
                 {
                     try
                     {

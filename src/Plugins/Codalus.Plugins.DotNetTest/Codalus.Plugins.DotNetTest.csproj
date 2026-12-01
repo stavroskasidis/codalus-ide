@@ -40,7 +40,7 @@
     <Copy SourceFiles="@(_CodalusCoverletConsole)" DestinationFiles="@(_CodalusCoverletConsole->'$(OutDir)coverage/console/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
   </Target>
   <ItemGroup>
-    <None Update="codalus-plugin.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="codalus-plugin.json;codalus-plugin.nls*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Codalus.Plugins.Tests" />

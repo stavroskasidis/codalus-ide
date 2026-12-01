@@ -1,4 +1,5 @@
 using System.Text;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Setup;
 using Codalus.Workbench.Terminal;
 
@@ -98,13 +99,13 @@ public sealed partial class ShellHost
     {
         if (ActiveEditor?.Model is not { Path: { } path } model || Path.GetExtension(path).ToLowerInvariant() is not (".fsx" or ".fsscript"))
         {
-            StatusBar.ShowMessage("Open an F# script (.fsx) to run it.", TimeSpan.FromSeconds(4));
+            StatusBar.ShowMessage(Localizer.Get("msg.fsharpInteractive.openAnFSharpScriptToRunIt", "Open an F# script (.fsx) to run it."), TimeSpan.FromSeconds(4));
             return null;
         }
 
         if (model.IsModified)
         {
-            StatusBar.ShowMessage("Save the script first: dotnet fsi runs the file on disk.", TimeSpan.FromSeconds(5));
+            StatusBar.ShowMessage(Localizer.Get("msg.fsharpInteractive.saveTheScriptFirst", "Save the script first: dotnet fsi runs the file on disk."), TimeSpan.FromSeconds(5));
             return null;
         }
 
@@ -122,19 +123,19 @@ public sealed partial class ShellHost
     {
         if (CurrentProject(argument) is not { } project)
         {
-            StatusBar.ShowMessage("Select a project to send to F# Interactive.", TimeSpan.FromSeconds(4));
+            StatusBar.ShowMessage(Localizer.Get("msg.fsharpInteractive.selectAProjectToSend", "Select a project to send to F# Interactive."), TimeSpan.FromSeconds(4));
             return;
         }
 
         if (!await BuildAsync(Codalus.Projects.Protocol.BuildTargets.Build, project).ConfigureAwait(true))
         {
-            StatusBar.ShowMessage($"{Path.GetFileNameWithoutExtension(project)} didn't build; nothing was sent to F# Interactive.", TimeSpan.FromSeconds(5));
+            StatusBar.ShowMessage(Localizer.Format("msg.fsharpInteractive.didntBuildNothingWasSent", "{0} didn't build; nothing was sent to F# Interactive.", Path.GetFileNameWithoutExtension(project)), TimeSpan.FromSeconds(5));
             return;
         }
 
         if (!Solutions.CompilerInputs.TryGetValue(project, out var inputs) || inputs.OutputPath is not { } output)
         {
-            StatusBar.ShowMessage($"{Path.GetFileNameWithoutExtension(project)} has no compiler information yet (its design-time build hasn't finished).", TimeSpan.FromSeconds(5));
+            StatusBar.ShowMessage(Localizer.Format("msg.fsharpInteractive.hasNoCompilerInformationYet", "{0} has no compiler information yet (its design-time build hasn't finished).", Path.GetFileNameWithoutExtension(project)), TimeSpan.FromSeconds(5));
             return;
         }
 

@@ -171,9 +171,9 @@ public sealed partial class ShellHost
             var exchange = await Http.SendAsync(path, text, line, CancellationToken.None).ConfigureAwait(true);
             StatusBar.ShowMessage(exchange switch
             {
-                null => "There is no request on this line.",
-                { Response: { } response } => $"{response.StatusCode} {response.ReasonPhrase} in {exchange.Elapsed.TotalMilliseconds:0} ms",
-                _ => "The request failed: " + exchange.Error,
+                null => Localizer.Get("msg.web.noRequestOnThisLine", "There is no request on this line."),
+                { Response: { } response } => Localizer.Format("msg.web.responseInMs", "{0} {1} in {2:0} ms", response.StatusCode, response.ReasonPhrase, exchange.Elapsed.TotalMilliseconds),
+                _ => Localizer.Format("msg.web.theRequestFailed", "The request failed: {0}", exchange.Error),
             }, TimeSpan.FromSeconds(6));
         }
         catch (OperationCanceledException)
@@ -230,7 +230,7 @@ public sealed partial class ShellHost
     {
         if (ActiveEditor is not { Controller: { } controller } editor || editor.Model.LanguageId != HttpLanguageId)
         {
-            ShowMessage("Open a .http file and put the caret in a request.");
+            ShowMessage(Localizer.Get("msg.web.openAHttpFileAndPutTheCaret", "Open a .http file and put the caret in a request."));
             return Task.CompletedTask;
         }
 
@@ -242,20 +242,20 @@ public sealed partial class ShellHost
     {
         if (ActiveEditor is not { } editor || editor.Model.LanguageId != HttpLanguageId)
         {
-            ShowMessage("Open a .http file to choose its environment.");
+            ShowMessage(Localizer.Get("msg.web.openAHttpFileToChooseItsEnvironment", "Open a .http file to choose its environment."));
             return;
         }
 
         var environments = HttpEnvironments.Load(editor.Model.Path);
         if (environments.Names.Count == 0)
         {
-            ShowMessage("No http-client.env.json next to this file or in a parent folder. Add one to define environments.");
+            ShowMessage(Localizer.Get("msg.web.noHttpClientEnvJson", "No http-client.env.json next to this file or in a parent folder. Add one to define environments."));
             return;
         }
 
         var current = Http.EnvironmentFor(environments.File) ?? environments.Names[0];
-        var items = environments.Names.Select(n => new QuickPickItem(n) { Tag = n, Detail = n == current ? "current" : null }).ToList();
-        if (await Palette.ShowAsync(items, "Environment for .http requests").ConfigureAwait(true) is { Tag: string chosen })
+        var items = environments.Names.Select(n => new QuickPickItem(n) { Tag = n, Detail = n == current ? Localizer.Get("msg.web.current", "current") : null }).ToList();
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.web.environmentForHttpRequests", "Environment for .http requests")).ConfigureAwait(true) is { Tag: string chosen })
         {
             Http.SelectEnvironment(environments.File, chosen);
             StatusBar.ShowMessage(Localizer.Format("msg.web.requestsUseTheEnvironment", "Requests use the '{0}' environment.", chosen), TimeSpan.FromSeconds(4));
@@ -271,10 +271,10 @@ public sealed partial class ShellHost
         if (chosen is null)
         {
             var current = Runs.EnvironmentOverride;
-            var items = new List<QuickPickItem> { new("Use the launch profile's") { Tag = string.Empty, Detail = current is null ? "current" : null } };
-            items.AddRange(s_environments.Select(e => new QuickPickItem(e) { Tag = e, Detail = e == current ? "current" : null }));
-            items.Add(new QuickPickItem("Other…") { Tag = "?" });
-            if (await Palette.ShowAsync(items, "ASP.NET Core environment for Run and Debug").ConfigureAwait(true) is not { Tag: string tag })
+            var items = new List<QuickPickItem> { new(Localizer.Get("msg.web.useTheLaunchProfiles", "Use the launch profile's")) { Tag = string.Empty, Detail = current is null ? Localizer.Get("msg.web.current", "current") : null } };
+            items.AddRange(s_environments.Select(e => new QuickPickItem(e) { Tag = e, Detail = e == current ? Localizer.Get("msg.web.current", "current") : null }));
+            items.Add(new QuickPickItem(Localizer.Get("msg.web.other", "Other…")) { Tag = "?" });
+            if (await Palette.ShowAsync(items, Localizer.Get("msg.web.aspNetCoreEnvironmentForRunAndDebug", "ASP.NET Core environment for Run and Debug")).ConfigureAwait(true) is not { Tag: string tag })
             {
                 return;
             }
@@ -282,12 +282,13 @@ public sealed partial class ShellHost
             chosen = tag;
             if (tag == "?")
             {
-                var other = await Dialogs.ShowAsync(new DialogRequest("ASP.NET Core Environment", "The environment's name (ASPNETCORE_ENVIRONMENT):", ["OK", "Cancel"])
+                var ok = Localizer.Get("msg.web.ok", "OK");
+                var other = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.web.aspNetCoreEnvironment", "ASP.NET Core Environment"), Localizer.Get("msg.web.theEnvironmentsName", "The environment's name (ASPNETCORE_ENVIRONMENT):"), [ok, Localizer.Get("msg.web.cancel", "Cancel")])
                 {
                     Input = current ?? string.Empty,
-                    Validate = text => text.Trim().Length == 0 ? "Enter a name." : null,
+                    Validate = text => text.Trim().Length == 0 ? Localizer.Get("msg.web.enterAName", "Enter a name.") : null,
                 }).ConfigureAwait(true);
-                if (other.Button != "OK")
+                if (other.Button != ok)
                 {
                     return;
                 }
@@ -299,8 +300,8 @@ public sealed partial class ShellHost
         Runs.EnvironmentOverride = string.IsNullOrWhiteSpace(chosen) ? null : chosen.Trim();
         SaveEditorSession();
         StatusBar.ShowMessage(Runs.EnvironmentOverride is { } environment
-            ? $"Run and Debug use the '{environment}' environment."
-            : "Run and Debug use the launch profile's environment.", TimeSpan.FromSeconds(5));
+            ? Localizer.Format("msg.web.runAndDebugUseTheEnvironment", "Run and Debug use the '{0}' environment.", environment)
+            : Localizer.Get("msg.web.runAndDebugUseTheLaunchProfilesEnvironment", "Run and Debug use the launch profile's environment."), TimeSpan.FromSeconds(5));
     }
 
     /// <summary>Checks the HTTPS development certificate and offers to trust it.</summary>
@@ -365,9 +366,10 @@ public sealed partial class ShellHost
     private async Task OfferTrustAsync(DevCertificateState state)
     {
         var message = state == DevCertificateState.Missing
-            ? "There is no ASP.NET Core HTTPS development certificate, so https URLs won't work."
-            : "The ASP.NET Core HTTPS development certificate isn't trusted, so browsers will warn about https URLs.";
-        if (await Workbench.Notifications.Warning(message, "Trust the Certificate", "Not Now").Result.ConfigureAwait(true) == "Trust the Certificate")
+            ? Localizer.Get("msg.web.noDevelopmentCertificate", "There is no ASP.NET Core HTTPS development certificate, so https URLs won't work.")
+            : Localizer.Get("msg.web.developmentCertificateNotTrusted", "The ASP.NET Core HTTPS development certificate isn't trusted, so browsers will warn about https URLs.");
+        var trust = Localizer.Get("msg.web.trustTheCertificate", "Trust the Certificate");
+        if (await Workbench.Notifications.Warning(message, trust, Localizer.Get("msg.web.notNow", "Not Now")).Result.ConfigureAwait(true) == trust)
         {
             await TrustDevCertificateAsync().ConfigureAwait(true);
         }
@@ -382,11 +384,11 @@ public sealed partial class ShellHost
         BuildHostLog.AppendLine(output.TrimEnd());
         if (exitCode == 0)
         {
-            Workbench.Notifications.Info("The HTTPS development certificate is trusted." + (OperatingSystem.IsLinux() ? " " + WebDevelopmentService.LinuxTrustGuidance : string.Empty));
+            Workbench.Notifications.Info(Localizer.Get("msg.web.theHttpsDevelopmentCertificateIsTrusted", "The HTTPS development certificate is trusted.") + (OperatingSystem.IsLinux() ? " " + WebDevelopmentService.LinuxTrustGuidance : string.Empty));
         }
         else
         {
-            Workbench.Notifications.Error($"dotnet dev-certs https --trust failed (exit code {exitCode}); see the Build Host output." + (OperatingSystem.IsLinux() ? " " + WebDevelopmentService.LinuxTrustGuidance : string.Empty));
+            Workbench.Notifications.Error(Localizer.Format("msg.web.devCertsTrustFailed", "dotnet dev-certs https --trust failed (exit code {0}); see the Build Host output.", exitCode) + (OperatingSystem.IsLinux() ? " " + WebDevelopmentService.LinuxTrustGuidance : string.Empty));
         }
     }
 
@@ -396,7 +398,7 @@ public sealed partial class ShellHost
         project ??= Explorer.Selected?.Node.ProjectPath ?? (ActiveEditor is { } editor ? Solutions.Projects.Values.FirstOrDefault(p => editor.Model.Path.StartsWith(Path.GetDirectoryName(p.Path)! + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))?.Path : null) ?? Runs.StartupProject;
         if (project is null)
         {
-            ShowMessage("Select a project in the Solution Explorer to manage its user secrets.");
+            ShowMessage(Localizer.Get("msg.web.selectAProjectToManageUserSecrets", "Select a project in the Solution Explorer to manage its user secrets."));
             return;
         }
 

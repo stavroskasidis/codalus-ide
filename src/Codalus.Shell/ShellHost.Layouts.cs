@@ -45,7 +45,7 @@ public sealed partial class ShellHost
     public async Task SaveWindowLayoutAsync(string? name = null)
     {
         name ??= Plugins.Prompts is { } prompts
-            ? await prompts.InputAsync("Save Window Layout", "A name for this layout", null, null, "Codalus IDE", CancellationToken.None).ConfigureAwait(true)
+            ? await prompts.InputAsync(Localizer.Get("msg.layouts.saveWindowLayout", "Save Window Layout"), Localizer.Get("msg.layouts.aNameForThisLayout", "A name for this layout"), null, null, "Codalus IDE", CancellationToken.None).ConfigureAwait(true)
             : null;
         if (string.IsNullOrWhiteSpace(name))
         {
@@ -65,8 +65,8 @@ public sealed partial class ShellHost
         if (name is null)
         {
             var items = layouts.Keys.Order(StringComparer.CurrentCultureIgnoreCase).Select(n => new QuickPickItem(n) { Tag = n })
-                .Append(new QuickPickItem("Default") { Detail = "The layout Codalus IDE starts with", Tag = string.Empty }).ToList();
-            name = await Palette.ShowAsync(items, "Apply a window layout").ConfigureAwait(true) is { Tag: string picked } ? picked : null;
+                .Append(new QuickPickItem(Localizer.Get("msg.layouts.default", "Default")) { Detail = Localizer.Get("msg.layouts.theLayoutCodalusStartsWith", "The layout Codalus IDE starts with"), Tag = string.Empty }).ToList();
+            name = await Palette.ShowAsync(items, Localizer.Get("msg.layouts.applyAWindowLayout", "Apply a window layout")).ConfigureAwait(true) is { Tag: string picked } ? picked : null;
         }
 
         if (name is null)
@@ -88,7 +88,7 @@ public sealed partial class ShellHost
     public async Task DeleteWindowLayoutAsync(string? name = null)
     {
         var layouts = SavedLayouts();
-        name ??= await Palette.ShowAsync([.. layouts.Keys.Order(StringComparer.CurrentCultureIgnoreCase).Select(n => new QuickPickItem(n) { Tag = n })], "Delete a window layout")
+        name ??= await Palette.ShowAsync([.. layouts.Keys.Order(StringComparer.CurrentCultureIgnoreCase).Select(n => new QuickPickItem(n) { Tag = n })], Localizer.Get("msg.layouts.deleteAWindowLayout", "Delete a window layout"))
             .ConfigureAwait(true) is { Tag: string picked } ? picked : null;
         if (name is not null && layouts.Remove(name))
         {

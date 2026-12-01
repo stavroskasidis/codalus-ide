@@ -144,12 +144,16 @@ public sealed class SettingsService : IDisposable
         }
     }
 
-    /// <summary>The shell's settings in the display language (M23b; plugins translate theirs in their manifests).</summary>
+    /// <summary>
+    /// The shell's settings in the display language (M23b; plugins translate theirs in their manifests). A plugin's
+    /// category that is one of the shell's, by its English name (Testing), shows in the shell's translation, so it stays in
+    /// that category's place in the Options tree.
+    /// </summary>
     private static SettingDescriptor Localized(SettingDescriptor descriptor)
     {
         if (descriptor.Source != Commands.ContributionSource.Shell)
         {
-            return descriptor;
+            return descriptor is { Category: { } own, CategoryTitle: null } ? descriptor with { CategoryTitle = Localization.Localizer.Get($"settingCategory.{own}", own) } : descriptor;
         }
 
         var key = descriptor.Key;

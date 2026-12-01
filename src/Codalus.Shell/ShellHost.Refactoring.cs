@@ -27,7 +27,7 @@ public sealed partial class ShellHost
             return (editor, controller, client);
         }
 
-        ShowMessage(ActiveEditor is null ? "No editor is active." : "This file has no language service.");
+        ShowMessage(ActiveEditor is null ? Localizer.Get("msg.refactoring.noEditorIsActive", "No editor is active.") : Localizer.Get("msg.refactoring.thisFileHasNoLanguageService", "This file has no language service."));
         return null;
     }
 
@@ -76,7 +76,7 @@ public sealed partial class ShellHost
             // Our host classifies references (read, write, declaration) and names their definitions for the References window's groups and columns.
             if (await client.ReferenceItemsAsync(editor.Model.Uri, editor.Model.PositionAt(offset), CancellationToken.None).ConfigureAwait(true) is not { Items.Length: > 0 } classified)
             {
-                ShowMessage("No references found.");
+                ShowMessage(Localizer.Get("msg.refactoring.noReferencesFound", "No references found."));
                 return;
             }
 
@@ -88,7 +88,7 @@ public sealed partial class ShellHost
         var locations = await client.ReferencesAsync(editor.Model.Uri, editor.Model.PositionAt(offset), includeDeclaration: true, CancellationToken.None).ConfigureAwait(true);
         if (locations.Length == 0)
         {
-            ShowMessage("No references found.");
+            ShowMessage(Localizer.Get("msg.refactoring.noReferencesFound", "No references found."));
             return;
         }
 
@@ -112,7 +112,7 @@ public sealed partial class ShellHost
             // Servers without prepareRename (ADR 0016): rename the word at the caret.
             if (word.Length == 0)
             {
-                ShowMessage("You cannot rename this element.");
+                ShowMessage(Localizer.Get("msg.refactoring.youCannotRenameThisElement", "You cannot rename this element."));
                 return;
             }
 
@@ -124,20 +124,21 @@ public sealed partial class ShellHost
         }
         else
         {
-            ShowMessage("You cannot rename this element.");
+            ShowMessage(Localizer.Get("msg.refactoring.youCannotRenameThisElement", "You cannot rename this element."));
             return;
         }
 
         var csharp = editor.Model.LanguageId == CSharpLanguageId;
-        var choice = await Dialogs.ShowAsync(new DialogRequest("Rename", $"New name for '{placeholder}':", ["Preview", "Cancel"])
+        var preview = Localizer.Get("msg.refactoring.preview", "Preview");
+        var choice = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.refactoring.rename", "Rename"), Localizer.Format("msg.refactoring.newNameFor", "New name for '{0}':", placeholder), [preview, Localizer.Get("msg.refactoring.cancel", "Cancel")])
         {
             Input = placeholder,
-            Validate = name => name == placeholder ? "Enter a different name."
-                : string.IsNullOrWhiteSpace(name) ? "Enter a name."
+            Validate = name => name == placeholder ? Localizer.Get("msg.refactoring.enterADifferentName", "Enter a different name.")
+                : string.IsNullOrWhiteSpace(name) ? Localizer.Get("msg.refactoring.enterAName", "Enter a name.")
                 : !csharp || IsIdentifier(name) ? null
-                : "Not a valid C# identifier.",
+                : Localizer.Get("msg.refactoring.notAValidCSharpIdentifier", "Not a valid C# identifier."),
         }).ConfigureAwait(true);
-        if (choice.Button != "Preview" || choice.Input is not { } newName)
+        if (choice.Button != preview || choice.Input is not { } newName)
         {
             return;
         }
@@ -145,11 +146,11 @@ public sealed partial class ShellHost
         var edit = await client.RenameAsync(editor.Model.Uri, position, newName, CancellationToken.None).ConfigureAwait(true);
         if (edit is null || edit.DocumentChanges.Length == 0 && edit.ResourceOperations.Length == 0)
         {
-            ShowMessage("Nothing to rename.");
+            ShowMessage(Localizer.Get("msg.refactoring.nothingToRename", "Nothing to rename."));
             return;
         }
 
-        await PreviewAndApplyAsync($"Rename '{placeholder}' to '{newName}'", edit).ConfigureAwait(true);
+        await PreviewAndApplyAsync(Localizer.Format("msg.refactoring.renameTo", "Rename '{0}' to '{1}'", placeholder, newName), edit).ConfigureAwait(true);
     }
 
     // ------------------------------------------------------------------ the lightbulb
@@ -212,17 +213,17 @@ public sealed partial class ShellHost
         var ai = AiCodeActions(model.Path, diagnostics);
         if (actions.Count == 0 && ai.Count == 0)
         {
-            ShowMessage("No code actions here.");
+            ShowMessage(Localizer.Get("msg.refactoring.noCodeActionsHere", "No code actions here."));
             return;
         }
 
         var items = actions
             .OrderBy(a => a.Action.Kind == CodeActionKind.QuickFix ? 0 : 1)
             .ThenBy(a => a.Action.IsPreferred == true ? 0 : 1)
-            .Select(a => new QuickPickItem(a.Action.Title) { Detail = a.Action.Kind == CodeActionKind.QuickFix ? "Fix" : "Refactoring", Tag = a })
+            .Select(a => new QuickPickItem(a.Action.Title) { Detail = a.Action.Kind == CodeActionKind.QuickFix ? Localizer.Get("msg.refactoring.fix", "Fix") : Localizer.Get("msg.refactoring.refactoring", "Refactoring"), Tag = a })
             .Concat(ai)
             .ToList();
-        var chosen = await Palette.ShowAsync(items, "Quick actions and refactorings").ConfigureAwait(true);
+        var chosen = await Palette.ShowAsync(items, Localizer.Get("msg.refactoring.quickActionsAndRefactorings", "Quick actions and refactorings")).ConfigureAwait(true);
         if (chosen?.Tag is Func<Task> aiAction)
         {
             await aiAction().ConfigureAwait(true);
@@ -253,16 +254,17 @@ public sealed partial class ShellHost
         // Refactorings that ask first (Generate constructor…, Extract interface…, Change signature…; ADR 0018).
         if (await client.CodeActionOptionsAsync(picked, CancellationToken.None).ConfigureAwait(true) is { } options)
         {
-            var answer = await Dialogs.ShowAsync(new DialogRequest(options.Title, options.Message ?? (options.NameLabel ?? string.Empty), ["OK", "Cancel"])
+            var ok = Localizer.Get("msg.refactoring.ok", "OK");
+            var answer = await Dialogs.ShowAsync(new DialogRequest(options.Title, options.Message ?? (options.NameLabel ?? string.Empty), [ok, Localizer.Get("msg.refactoring.cancel", "Cancel")])
             {
                 Input = options.NameLabel is null ? null : options.Name ?? string.Empty,
-                Validate = options.NameLabel is null ? null : name => IsIdentifier(name) ? null : "Not a valid C# identifier.",
+                Validate = options.NameLabel is null ? null : name => IsIdentifier(name) ? null : Localizer.Get("msg.refactoring.notAValidCSharpIdentifier", "Not a valid C# identifier."),
                 Choices = [.. options.Items.Select(i => new DialogChoice(i.Id, i.Label, i.Checked, i.Detail) { Icon = MemberIcon(i.Detail) })],
                 Reorderable = options.Reorderable,
                 Icon = "tools",
                 Context = ActiveEditor?.Model is { } active ? System.IO.Path.GetFileName(active.Path) : null,
             }).ConfigureAwait(true);
-            if (answer.Button != "OK")
+            if (answer.Button != ok)
             {
                 return;
             }
@@ -273,7 +275,7 @@ public sealed partial class ShellHost
         var resolved = await client.ResolveCodeActionAsync(picked, CancellationToken.None).ConfigureAwait(true);
         if (resolved.Edit is not { } edit || edit.DocumentChanges.Length == 0 && edit.ResourceOperations.Length == 0)
         {
-            ShowMessage("The action made no changes (it may need an editor feature Codalus doesn't have yet).");
+            ShowMessage(Localizer.Get("msg.refactoring.theActionMadeNoChanges", "The action made no changes (it may need an editor feature Codalus doesn't have yet)."));
             return;
         }
 
@@ -400,11 +402,12 @@ public sealed partial class ShellHost
     {
         var details = await PreviewAsync(edit).ConfigureAwait(true);
         var files = edit.DocumentChanges.Select(c => c.TextDocument.Uri).Concat(edit.ResourceOperations.Select(o => o.Uri)).Distinct(StringComparer.Ordinal).Count();
-        var choice = await Dialogs.ShowAsync(new DialogRequest(title, files == 1 ? "Changes in 1 file:" : $"Changes in {files} files:", ["Apply", "Cancel"])
+        var apply = Localizer.Get("msg.refactoring.apply", "Apply");
+        var choice = await Dialogs.ShowAsync(new DialogRequest(title, files == 1 ? Localizer.Get("msg.refactoring.changesInOneFile", "Changes in 1 file:") : Localizer.Format("msg.refactoring.changesInFiles", "Changes in {0} files:", files), [apply, Localizer.Get("msg.refactoring.cancel", "Cancel")])
         {
             Details = details,
         }).ConfigureAwait(true);
-        return choice.Button == "Apply" && await ApplyWorkspaceEditAsync(edit).ConfigureAwait(true);
+        return choice.Button == apply && await ApplyWorkspaceEditAsync(edit).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -451,7 +454,7 @@ public sealed partial class ShellHost
 
         if (failed.Count > 0)
         {
-            Workbench.Notifications.Warning("Some changes could not be applied (the files changed meanwhile): " + string.Join(", ", failed));
+            Workbench.Notifications.Warning(Localizer.Format("msg.refactoring.someChangesCouldNotBeApplied", "Some changes could not be applied (the files changed meanwhile): {0}", string.Join(", ", failed)));
             return false;
         }
 
@@ -475,14 +478,14 @@ public sealed partial class ShellHost
 
         if (failed.Count > 0)
         {
-            Workbench.Notifications.Warning("Some files could not be renamed or deleted: " + string.Join(", ", failed));
+            Workbench.Notifications.Warning(Localizer.Format("msg.refactoring.someFilesCouldNotBeRenamed", "Some files could not be renamed or deleted: {0}", string.Join(", ", failed)));
             return false;
         }
 
         var count = edit.DocumentChanges.Length + edit.ResourceOperations.Count(o => !edit.DocumentChanges.Any(c => c.TextDocument.Uri == o.Uri));
         if (!quiet)
         {
-            ShowMessage(count == 1 ? "Changed 1 file." : $"Changed {count} files.");
+            ShowMessage(count == 1 ? Localizer.Get("msg.refactoring.changedOneFile", "Changed 1 file.") : Localizer.Format("msg.refactoring.changedFiles", "Changed {0} files.", count));
         }
         return true;
     }

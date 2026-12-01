@@ -555,7 +555,7 @@ public sealed partial class ShellHost
     /// <summary>Opens a saved session (its folder's session.json) or a <c>.nettrace</c> file someone recorded.</summary>
     public async Task OpenProfilingFileAsync(string? path = null)
     {
-        path ??= Window is null ? null : await Window.PickFileAsync("Open Profiling Session", "Profiling sessions and traces", ["session.json", "*.nettrace"]).ConfigureAwait(true);
+        path ??= Window is null ? null : await Window.PickFileAsync(Localizer.Get("msg.profiling.openProfilingSession", "Open Profiling Session"), Localizer.Get("msg.profiling.sessionsAndTraces", "Profiling sessions and traces"), ["session.json", "*.nettrace"]).ConfigureAwait(true);
         if (path is null)
         {
             return;

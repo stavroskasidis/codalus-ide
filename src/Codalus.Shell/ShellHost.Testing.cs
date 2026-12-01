@@ -243,7 +243,14 @@ public sealed partial class ShellHost
 
         if (!await Tests.RunAsync(kind, keys).ConfigureAwait(true))
         {
-            StatusBar.ShowMessage(keys is { Count: 0 } ? "There are no tests to run." : $"No test provider can {kind.ToString().ToLowerInvariant()} these tests.", TimeSpan.FromSeconds(5));
+            var message = keys is { Count: 0 } ? Localizer.Get("msg.testing.noTestsToRun", "There are no tests to run.")
+                : kind switch
+                {
+                    TestRunKind.Debug => Localizer.Get("msg.testing.noProviderCanDebug", "No test provider can debug these tests."),
+                    TestRunKind.Coverage => Localizer.Get("msg.testing.noProviderCanCollectCoverage", "No test provider can collect coverage for these tests."),
+                    _ => Localizer.Get("msg.testing.noProviderCanRun", "No test provider can run these tests."),
+                };
+            StatusBar.ShowMessage(message, TimeSpan.FromSeconds(5));
         }
     }
 
@@ -383,8 +390,9 @@ public sealed partial class ShellHost
         }
 
         var existing = Playlists.Load(PlaylistAnchor(solution));
-        var choices = existing.Select(p => new QuickPickItem(p.Name) { Detail = $"{p.Tests.Count} items", Tag = p }).Prepend(new QuickPickItem("New Playlist…")).ToList();
-        var picked = existing.Count == 0 ? choices[0] : await Palette.ShowAsync(choices, "Add to playlist").ConfigureAwait(true);
+        var choices = existing.Select(p => new QuickPickItem(p.Name) { Detail = Localizer.Format("msg.testing.playlistItems", "{0} items", p.Tests.Count), Tag = p })
+            .Prepend(new QuickPickItem(Localizer.Get("msg.testing.newPlaylistEllipsis", "New Playlist…"))).ToList();
+        var picked = existing.Count == 0 ? choices[0] : await Palette.ShowAsync(choices, Localizer.Get("msg.testing.addToPlaylist", "Add to playlist")).ConfigureAwait(true);
         if (picked is null)
         {
             return;
@@ -397,7 +405,7 @@ public sealed partial class ShellHost
         }
         else
         {
-            var name = await Dialogs.InputAsync(Localizer.Get("msg.testing.newPlaylist", "New Playlist"), Localizer.Get("msg.testing.nameOfThePlaylist", "Name of the playlist:"), "Playlist " + (existing.Count + 1).ToString(CultureInfo.CurrentCulture)).ConfigureAwait(true);
+            var name = await Dialogs.InputAsync(Localizer.Get("msg.testing.newPlaylist", "New Playlist"), Localizer.Get("msg.testing.nameOfThePlaylist", "Name of the playlist:"), Localizer.Format("msg.testing.defaultPlaylistName", "Playlist {0}", (existing.Count + 1).ToString(CultureInfo.CurrentCulture))).ConfigureAwait(true);
             if (string.IsNullOrWhiteSpace(name))
             {
                 return;
@@ -436,7 +444,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        if (await Palette.ShowAsync([.. existing.Select(p => new QuickPickItem(p.Name) { Tag = p })], "Delete playlist").ConfigureAwait(true) is { Tag: Playlist chosen })
+        if (await Palette.ShowAsync([.. existing.Select(p => new QuickPickItem(p.Name) { Tag = p })], Localizer.Get("msg.testing.deletePlaylist", "Delete playlist")).ConfigureAwait(true) is { Tag: Playlist chosen })
         {
             Playlists.Delete(PlaylistAnchor(solution), chosen.Name);
             TestExplorer.SetPlaylists(Playlists.Load(PlaylistAnchor(solution)));
@@ -450,7 +458,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        if (await Window.PickFileAsync("Import Playlist", "Test playlists (.playlist)", ["*.playlist"]).ConfigureAwait(true) is not { } file)
+        if (await Window.PickFileAsync(Localizer.Get("msg.testing.importPlaylist", "Import Playlist"), Localizer.Get("msg.testing.testPlaylists", "Test playlists (.playlist)"), ["*.playlist"]).ConfigureAwait(true) is not { } file)
         {
             return;
         }
@@ -475,7 +483,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is IOException or System.Xml.XmlException or FormatException or UnauthorizedAccessException)
         {
-            Workbench.Notifications.Error("The playlist could not be imported: " + ex.Message);
+            Workbench.Notifications.Error(Localizer.Format("msg.testing.playlistCouldNotBeImported", "The playlist could not be imported: {0}", ex.Message));
         }
     }
 
@@ -510,7 +518,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Workbench.Notifications.Error("The results could not be exported: " + ex.Message);
+            Workbench.Notifications.Error(Localizer.Format("msg.testing.resultsCouldNotBeExported", "The results could not be exported: {0}", ex.Message));
         }
     }
 
@@ -542,13 +550,13 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Workbench.Notifications.Error("The coverage could not be exported: " + ex.Message);
+            Workbench.Notifications.Error(Localizer.Format("msg.testing.coverageCouldNotBeExported", "The coverage could not be exported: {0}", ex.Message));
         }
     }
 
     public async Task ImportTrxAsync()
     {
-        if (Window is not null && await Window.PickFileAsync("Import Test Results", "Test results", ["*.trx"]).ConfigureAwait(true) is { } file)
+        if (Window is not null && await Window.PickFileAsync(Localizer.Get("msg.testing.importTestResults", "Import Test Results"), Localizer.Get("msg.testing.testResults", "Test results"), ["*.trx"]).ConfigureAwait(true) is { } file)
         {
             await ImportTrxAsync(file).ConfigureAwait(true);
         }
@@ -565,17 +573,17 @@ public sealed partial class ShellHost
                 return (imported, Tests.ApplyImported(Path.GetFileName(file), imported));
             }).ConfigureAwait(true);
             Layout.ShowToolWindow(TestExplorerViewModel.ToolWindowId, focus: false);
-            var message = $"Imported {imported.Count - unmatched.Count} of {imported.Count} results from {Path.GetFileName(file)}.";
+            var message = Localizer.Format("msg.testing.importedResults", "Imported {0} of {1} results from {2}.", imported.Count - unmatched.Count, imported.Count, Path.GetFileName(file));
             if (unmatched.Count > 0)
             {
-                message += $" {unmatched.Count} name tests that are not in this solution (or not discovered yet).";
+                message += " " + Localizer.Format("msg.testing.unmatchedResults", "{0} name tests that are not in this solution (or not discovered yet).", unmatched.Count);
             }
 
             Workbench.Notifications.Info(message);
         }
         catch (Exception ex) when (ex is IOException or System.Xml.XmlException or FormatException or UnauthorizedAccessException)
         {
-            Workbench.Notifications.Error("The results could not be imported: " + ex.Message);
+            Workbench.Notifications.Error(Localizer.Format("msg.testing.resultsCouldNotBeImported", "The results could not be imported: {0}", ex.Message));
         }
     }
 }

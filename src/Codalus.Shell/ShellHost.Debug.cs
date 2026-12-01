@@ -111,7 +111,7 @@ public sealed partial class ShellHost
         Debugger.Stopped += (_, stop) => Ui.Post(() => _ = OnDebugStoppedAsync(stop));
         Debugger.Output += (_, output) => OnDebugOutput(output);
         Debugger.Ended += (_, code) => Ui.Post(() => StatusBar.ShowMessage(
-            code is { } c ? $"The program exited with code {c.ToString(CultureInfo.InvariantCulture)}." : "Debugging stopped.", TimeSpan.FromSeconds(6)));
+            code is { } c ? Localizer.Format("msg.debug.theProgramExitedWithCode", "The program exited with code {0}.", c.ToString(CultureInfo.InvariantCulture)) : Localizer.Get("msg.debug.debuggingStopped", "Debugging stopped."), TimeSpan.FromSeconds(6)));
         Debugger.Breakpoints.Changed += (_, _) => Ui.Post(() => Workbench.Context.Set("hasBreakpoints", Debugger.Breakpoints.All.Count + Debugger.Breakpoints.Functions.Count > 0));
         Watch.Changed += (_, _) => SaveEditorSession();
         Debugger.ProcessesChanged += (_, _) => Ui.Post(() =>
@@ -281,8 +281,8 @@ public sealed partial class ShellHost
         if (project is null)
         {
             Workbench.Notifications.Warning(Solutions.IsOpen
-                ? "There is no startup project: the solution has no executable project. Set one with 'Set as Startup Project'."
-                : "Open a solution to debug it.");
+                ? Localizer.Get("msg.debug.thereIsNoStartupProject", "There is no startup project: the solution has no executable project. Set one with 'Set as Startup Project'.")
+                : Localizer.Get("msg.debug.openASolutionToDebugIt", "Open a solution to debug it."));
             return;
         }
 
@@ -444,7 +444,7 @@ public sealed partial class ShellHost
                 Tag = p.Id,
                 Detail = p.Runtime is { } runtime ? runtime + (p.Title is null ? string.Empty : " · " + p.Title) : p.Title,
             }).ToList();
-            if (await Palette.ShowAsync(items, "Attach to a process (.NET processes are listed first)").ConfigureAwait(true) is not { Tag: int picked })
+            if (await Palette.ShowAsync(items, Localizer.Get("msg.debug.attachToAProcess", "Attach to a process (.NET processes are listed first)")).ConfigureAwait(true) is not { Tag: int picked })
             {
                 return;
             }
@@ -545,46 +545,49 @@ public sealed partial class ShellHost
         var breakpoint = Debugger.Breakpoints.At(editor.Model.Path, line) ?? new BreakpointSpec(editor.Model.Path, line);
         static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
+        var next = Localizer.Get("msg.debug.next", "Next");
+        var cancel = Localizer.Get("msg.debug.cancel", "Cancel");
         var condition = await Dialogs.ShowAsync(new DialogRequest(
-            $"Breakpoint at line {line.ToString(CultureInfo.InvariantCulture)}: condition",
-            "Break only when this C# expression is true (leave empty for always):",
-            ["Next", "Cancel"]) { Input = breakpoint.Condition ?? string.Empty }).ConfigureAwait(true);
-        if (condition.Button != "Next")
+            Localizer.Format("msg.debug.breakpointAtLineCondition", "Breakpoint at line {0}: condition", line.ToString(CultureInfo.InvariantCulture)),
+            Localizer.Get("msg.debug.breakOnlyWhenThisExpressionIsTrue", "Break only when this C# expression is true (leave empty for always):"),
+            [next, cancel]) { Input = breakpoint.Condition ?? string.Empty }).ConfigureAwait(true);
+        if (condition.Button != next)
         {
             return;
         }
 
         var hits = await Dialogs.ShowAsync(new DialogRequest(
-            "Hit count",
-            "Break on the n-th hit (\"n\"), from the n-th hit on (\">= n\") or on every n-th hit (\"% n\"). Leave empty for every hit:",
-            ["Next", "Cancel"])
+            Localizer.Get("msg.debug.hitCount", "Hit count"),
+            Localizer.Get("msg.debug.breakOnTheNthHit", "Break on the n-th hit (\"n\"), from the n-th hit on (\">= n\") or on every n-th hit (\"% n\"). Leave empty for every hit:"),
+            [next, cancel])
         {
             Input = breakpoint.HitCondition ?? string.Empty,
-            Validate = text => Clean(text) is not { } t || System.Text.RegularExpressions.Regex.IsMatch(t, @"^(==|>=|%)?\s*\d+$") ? null : "Use n, >= n or % n.",
+            Validate = text => Clean(text) is not { } t || System.Text.RegularExpressions.Regex.IsMatch(t, @"^(==|>=|%)?\s*\d+$") ? null : Localizer.Get("msg.debug.useNOrN", "Use n, >= n or % n."),
         }).ConfigureAwait(true);
-        if (hits.Button != "Next")
+        if (hits.Button != next)
         {
             return;
         }
 
         var filter = await Dialogs.ShowAsync(new DialogRequest(
-            "Filter",
-            "Break only on these threads or processes, e.g. ThreadName = \"Worker\" || ThreadId = 12 (ThreadId, ThreadName, ProcessId, ProcessName with =, != , &, ||, !). Leave empty for all:",
-            ["Next", "Cancel"])
+            Localizer.Get("msg.debug.filter", "Filter"),
+            Localizer.Get("msg.debug.breakOnlyOnTheseThreads", "Break only on these threads or processes, e.g. ThreadName = \"Worker\" || ThreadId = 12 (ThreadId, ThreadName, ProcessId, ProcessName with =, != , &, ||, !). Leave empty for all:"),
+            [next, cancel])
         {
             Input = breakpoint.Filter ?? string.Empty,
             Validate = text => Clean(text) is not { } t || BreakpointFilter.TryParse(t, out _, out var error) ? null : error,
         }).ConfigureAwait(true);
-        if (filter.Button != "Next")
+        if (filter.Button != next)
         {
             return;
         }
 
+        var ok = Localizer.Get("msg.debug.ok", "OK");
         var log = await Dialogs.ShowAsync(new DialogRequest(
-            "Log message",
-            "Make it a logpoint: write this message (with {expressions}, $FUNCTION and $TID) and continue, instead of breaking. Leave empty to break:",
-            ["OK", "Cancel"]) { Input = breakpoint.LogMessage ?? string.Empty }).ConfigureAwait(true);
-        if (log.Button != "OK")
+            Localizer.Get("msg.debug.logMessage", "Log message"),
+            Localizer.Get("msg.debug.makeItALogpoint", "Make it a logpoint: write this message (with {expressions}, $FUNCTION and $TID) and continue, instead of breaking. Leave empty to break:"),
+            [ok, cancel]) { Input = breakpoint.LogMessage ?? string.Empty }).ConfigureAwait(true);
+        if (log.Button != ok)
         {
             return;
         }
@@ -599,8 +602,9 @@ public sealed partial class ShellHost
             return;
         }
 
-        var choice = await Dialogs.ShowAsync(new DialogRequest("Delete all breakpoints?", $"{Debugger.Breakpoints.All.Count.ToString(CultureInfo.InvariantCulture)} breakpoint(s) will be deleted.", ["Delete", "Cancel"])).ConfigureAwait(true);
-        if (choice.Button == "Delete")
+        var delete = Localizer.Get("msg.debug.delete", "Delete");
+        var choice = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.debug.deleteAllBreakpoints", "Delete all breakpoints?"), Localizer.Format("msg.debug.breakpointsWillBeDeleted", "{0} breakpoint(s) will be deleted.", Debugger.Breakpoints.All.Count.ToString(CultureInfo.InvariantCulture)), [delete, Localizer.Get("msg.debug.cancel", "Cancel")])).ConfigureAwait(true);
+        if (choice.Button == delete)
         {
             Debugger.Breakpoints.Clear();
         }

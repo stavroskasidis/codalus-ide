@@ -378,7 +378,7 @@ public sealed partial class WinFormsDesignerDocument
     public async Task ImportImageAsync(string component, string property, string? path, bool toProject)
     {
         path ??= _shell.Window is { } window
-            ? await window.PickFileAsync(Localizer.Get("msg.winFormsDesigner.pickImage", "Import an Image"), "Images", ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.ico"]).ConfigureAwait(true)
+            ? await window.PickFileAsync(Localizer.Get("msg.winFormsDesigner.pickImage", "Import an Image"), Localizer.Get("msg.winFormsDesigner.images", "Images"), ["*.png", "*.jpg", "*.jpeg", "*.gif", "*.bmp", "*.ico"]).ConfigureAwait(true)
             : null;
         if (path is null)
         {

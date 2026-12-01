@@ -89,8 +89,9 @@ public sealed partial class ShellHost
 
         if (!solution.Trusted)
         {
-            var notification = Workbench.Notifications.Warning(Localizer.Get("msg.build.buildsRunOnlyInTrustedFolders", "Builds run only in trusted folders."), "Trust Folder");
-            if (await notification.Result.ConfigureAwait(true) == "Trust Folder")
+            var trustFolder = Localizer.Get("msg.build.trustFolder", "Trust Folder");
+            var notification = Workbench.Notifications.Warning(Localizer.Get("msg.build.buildsRunOnlyInTrustedFolders", "Builds run only in trusted folders."), trustFolder);
+            if (await notification.Result.ConfigureAwait(true) == trustFolder)
             {
                 await TrustSolutionAsync().ConfigureAwait(true);
             }
@@ -247,8 +248,8 @@ public sealed partial class ShellHost
         if (project is null)
         {
             Workbench.Notifications.Warning(Solutions.IsOpen
-                ? "There is no startup project: the solution has no executable project. Set one with 'Set as Startup Project'."
-                : "Open a solution to run it.");
+                ? Localizer.Get("msg.build.thereIsNoStartupProject", "There is no startup project: the solution has no executable project. Set one with 'Set as Startup Project'.")
+                : Localizer.Get("msg.build.openASolutionToRunIt", "Open a solution to run it."));
             return;
         }
 
@@ -258,7 +259,7 @@ public sealed partial class ShellHost
         {
             if (hotReload)
             {
-                Workbench.Notifications.Warning(reason + " Start Without Debugging (Ctrl+F5) runs it without Hot Reload.");
+                Workbench.Notifications.Warning(Localizer.Format("msg.build.startWithoutDebuggingRunsItWithoutHotReload", "{0} Start Without Debugging (Ctrl+F5) runs it without Hot Reload.", reason));
                 return;
             }
 
@@ -475,7 +476,7 @@ public sealed partial class ShellHost
             .Select(p => new QuickPickItem(p.Name)
             {
                 Tag = p.Path,
-                Detail = !Runs.MultipleStartup && SolutionService.PathComparer.Equals(p.Path, current) ? "startup project" : Runs.IsExecutable(p.Path) ? null : "not executable",
+                Detail = !Runs.MultipleStartup && SolutionService.PathComparer.Equals(p.Path, current) ? Localizer.Get("msg.build.startupProject", "startup project") : Runs.IsExecutable(p.Path) ? null : Localizer.Get("msg.build.notExecutable", "not executable"),
             })
             .Concat(LaunchSetChoices().Select(c => new QuickPickItem(c.Name)
             {
@@ -484,7 +485,7 @@ public sealed partial class ShellHost
             }))
             .ToList();
         var active = Math.Max(0, items.FindIndex(i => (string)i.Tag! == current));
-        if (await Palette.ShowAsync(items, "Select the startup project", active).ConfigureAwait(true) is { Tag: string picked })
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.build.selectTheStartupProject", "Select the startup project"), active).ConfigureAwait(true) is { Tag: string picked })
         {
             SelectToolbarStartup(picked);
         }
@@ -510,7 +511,7 @@ public sealed partial class ShellHost
             (_, profiles, var error) = await Runs.GetProfilesAsync(project, CancellationToken.None).ConfigureAwait(true);
             if (error is not null)
             {
-                Workbench.Notifications.Warning("The launch settings could not be read: " + error);
+                Workbench.Notifications.Warning(Localizer.Format("msg.build.theLaunchSettingsCouldNotBeRead", "The launch settings could not be read: {0}", error));
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException)
@@ -530,11 +531,11 @@ public sealed partial class ShellHost
             .Select(p => new QuickPickItem(p.Name)
             {
                 Tag = p.Name,
-                Detail = p.IsRunnable ? p.CommandLineArgs : $"'{p.CommandName}' profiles can't run in Codalus IDE",
+                Detail = p.IsRunnable ? p.CommandLineArgs : Localizer.Format("msg.build.profilesCantRunInCodalus", "'{0}' profiles can't run in Codalus IDE", p.CommandName),
             })
             .ToList();
         var active = Math.Max(0, items.FindIndex(i => (string)i.Tag! == current));
-        if (await Palette.ShowAsync(items, $"Select the launch profile of {Path.GetFileNameWithoutExtension(project)}", active).ConfigureAwait(true) is { Tag: string picked })
+        if (await Palette.ShowAsync(items, Localizer.Format("msg.build.selectTheLaunchProfileOf", "Select the launch profile of {0}", Path.GetFileNameWithoutExtension(project)), active).ConfigureAwait(true) is { Tag: string picked })
         {
             Runs.SetProfile(project, picked);
             SaveEditorSession();

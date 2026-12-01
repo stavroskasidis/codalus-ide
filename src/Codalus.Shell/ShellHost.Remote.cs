@@ -316,12 +316,17 @@ public sealed partial class ShellHost
 
     private async Task OfferBrowserAsync(ForwardedPort port)
     {
-        var choice = await Workbench.Notifications.Info($"Port {port.RemotePort.ToString(CultureInfo.InvariantCulture)}{(port.ProcessName is { } name ? " (" + name + ")" : string.Empty)} on {Remote?.Display} is forwarded to {port.LocalAddress}.", "Open in Browser", "Show Ports").Result.ConfigureAwait(true);
-        if (choice == "Open in Browser")
+        var openInBrowser = Localizer.Get("msg.remote.openInBrowser", "Open in Browser");
+        var showPorts = Localizer.Get("msg.remote.showPorts", "Show Ports");
+        var message = port.ProcessName is { } name
+            ? Localizer.Format("msg.remote.portOfProcessOnIsForwardedTo", "Port {0} ({1}) on {2} is forwarded to {3}.", port.RemotePort.ToString(CultureInfo.InvariantCulture), name, Remote?.Display, port.LocalAddress)
+            : Localizer.Format("msg.remote.portOnIsForwardedTo", "Port {0} on {1} is forwarded to {2}.", port.RemotePort.ToString(CultureInfo.InvariantCulture), Remote?.Display, port.LocalAddress);
+        var choice = await Workbench.Notifications.Info(message, openInBrowser, showPorts).Result.ConfigureAwait(true);
+        if (choice == openInBrowser)
         {
             RemoteBrowser(new Uri("http://" + port.LocalAddress + "/"));
         }
-        else if (choice == "Show Ports")
+        else if (choice == showPorts)
         {
             ShowPorts();
         }
@@ -370,12 +375,12 @@ public sealed partial class ShellHost
         var spec = RemoteTargetSpec.Parse(argument, containerTool: ContainerEngine.Tool);
         if (spec is null)
         {
-            List<QuickPickItem> items = [new("SSH…") { Tag = "ssh", Detail = "A Linux or macOS machine, through your ssh: its config, keys and agent" }];
+            List<QuickPickItem> items = [new("SSH…") { Tag = "ssh", Detail = Localizer.Get("msg.remote.sshDetail", "A Linux or macOS machine, through your ssh: its config, keys and agent") }];
             if (OperatingSystem.IsWindows())
             {
                 foreach (var distribution in await RemoteTargets.WslDistributionsAsync(CancellationToken.None).ConfigureAwait(true))
                 {
-                    items.Add(new QuickPickItem("WSL: " + distribution) { Tag = "wsl:" + distribution, Detail = "A distribution of the Windows Subsystem for Linux" });
+                    items.Add(new QuickPickItem("WSL: " + distribution) { Tag = "wsl:" + distribution, Detail = Localizer.Get("msg.remote.wslDetail", "A distribution of the Windows Subsystem for Linux") });
                 }
             }
 
@@ -385,7 +390,7 @@ public sealed partial class ShellHost
                 using var listing = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 foreach (var container in (await ContainerEngine.ContainersAsync(listing.Token).ConfigureAwait(true)).Where(c => c.IsRunning))
                 {
-                    items.Add(new QuickPickItem("Container: " + container.Name) { Tag = "container:" + container.Name, Detail = container.Image });
+                    items.Add(new QuickPickItem(Localizer.Format("msg.remote.containerItem", "Container: {0}", container.Name)) { Tag = "container:" + container.Name, Detail = container.Image });
                 }
             }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException or IOException)
@@ -393,7 +398,7 @@ public sealed partial class ShellHost
                 Workbench.Log.AppendLine($"[remote] No containers listed: {ex.Message}");
             }
 
-            if (await Palette.ShowAsync(items, "Open a remote window on…").ConfigureAwait(true) is not { Tag: string picked })
+            if (await Palette.ShowAsync(items, Localizer.Get("msg.remote.openARemoteWindowOn", "Open a remote window on…")).ConfigureAwait(true) is not { Tag: string picked })
             {
                 return;
             }
@@ -401,7 +406,7 @@ public sealed partial class ShellHost
             if (picked == "ssh")
             {
                 var host = await Dialogs.InputAsync(Localizer.Get("msg.remote.openRemoteOverSsh", "Open Remote over SSH"), Localizer.Get("msg.remote.theHostAsForSshUser", "The host, as for ssh: user@host, user@host:port, or a Host of ~/.ssh/config. Keys and agents only; a password prompt can't appear."), string.Empty,
-                    text => RemoteTargetSpec.Parse("ssh:" + text) is null ? "That isn't a host ssh takes." : null).ConfigureAwait(true);
+                    text => RemoteTargetSpec.Parse("ssh:" + text) is null ? Localizer.Get("msg.remote.notAnSshHost", "That isn't a host ssh takes.") : null).ConfigureAwait(true);
                 if (host is null)
                 {
                     return;
@@ -418,7 +423,7 @@ public sealed partial class ShellHost
         }
 
         var path = await Dialogs.InputAsync(Localizer.Get("msg.remote.openRemote", "Open Remote"), Localizer.Format("msg.remote.theFolderSolutionOrProjectTo", "The folder, solution or project to open on {0} (an absolute path there; ~ is the home folder).", spec.Display), "~",
-            text => text.Trim().Length > 0 && (text.Trim().StartsWith('/') || text.Trim().StartsWith('~')) ? null : "An absolute path, or one in ~.").ConfigureAwait(true);
+            text => text.Trim().Length > 0 && (text.Trim().StartsWith('/') || text.Trim().StartsWith('~')) ? null : Localizer.Get("msg.remote.anAbsolutePathOrOneInHome", "An absolute path, or one in ~.")).ConfigureAwait(true);
         if (path is null)
         {
             return;
@@ -448,16 +453,16 @@ public sealed partial class ShellHost
     /// <summary>The remote actions (the status bar item's menu).</summary>
     public async Task ShowRemoteMenuAsync()
     {
-        List<QuickPickItem> items = [new("Open Remote Window…") { Tag = "remote.open" }];
+        List<QuickPickItem> items = [new(Localizer.Get("msg.remote.openRemoteWindow", "Open Remote Window…")) { Tag = "remote.open" }];
         if (Remote is { } remote)
         {
-            items.Insert(0, new QuickPickItem("Show Forwarded Ports") { Tag = "remote.ports", Detail = $"{remote.Ports.Forwarded.Count.ToString(CultureInfo.InvariantCulture)} forwarded" });
-            items.Insert(1, new QuickPickItem("Forward a Port…") { Tag = "remote.forwardPort" });
-            items.Add(new QuickPickItem("Show the Remote Log") { Tag = "remote.showLog" });
-            items.Add(new QuickPickItem("Close Remote Connection") { Tag = "remote.close", Detail = remote.Display });
+            items.Insert(0, new QuickPickItem(Localizer.Get("msg.remote.showForwardedPorts", "Show Forwarded Ports")) { Tag = "remote.ports", Detail = Localizer.Format("msg.remote.forwardedCount", "{0} forwarded", remote.Ports.Forwarded.Count.ToString(CultureInfo.InvariantCulture)) });
+            items.Insert(1, new QuickPickItem(Localizer.Get("msg.remote.forwardAPortEllipsis", "Forward a Port…")) { Tag = "remote.forwardPort" });
+            items.Add(new QuickPickItem(Localizer.Get("msg.remote.showTheRemoteLog", "Show the Remote Log")) { Tag = "remote.showLog" });
+            items.Add(new QuickPickItem(Localizer.Get("msg.remote.closeRemoteConnection", "Close Remote Connection")) { Tag = "remote.close", Detail = remote.Display });
         }
 
-        if (await Palette.ShowAsync(items, Remote?.Display ?? "Remote").ConfigureAwait(true) is { Tag: string command })
+        if (await Palette.ShowAsync(items, Remote?.Display ?? Localizer.Get("msg.remote.remote", "Remote")).ConfigureAwait(true) is { Tag: string command })
         {
             await Workbench.Commands.ExecuteAsync(command, [], CancellationToken.None).ConfigureAwait(true);
         }
@@ -481,7 +486,7 @@ public sealed partial class ShellHost
         }
 
         argument ??= await Dialogs.InputAsync(Localizer.Get("msg.remote.forwardAPort", "Forward a Port"), Localizer.Format("msg.remote.thePortOnToReachFrom", "The port on {0} to reach from this machine.", remote.Display), string.Empty,
-            text => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var p) && p is > 0 and < 65536 ? null : "A port number, 1 to 65535.").ConfigureAwait(true);
+            text => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var p) && p is > 0 and < 65536 ? null : Localizer.Get("msg.remote.aPortNumber", "A port number, 1 to 65535.")).ConfigureAwait(true);
         if (argument is null || !int.TryParse(argument, NumberStyles.None, CultureInfo.InvariantCulture, out var port))
         {
             return;

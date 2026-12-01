@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "displayName": "Azure DevOps",
   "publisher": "codalus",
-  "description": "Pull requests, review comments, pipelines, work items and publishing for Azure DevOps. Inactive until you sign in.",
+  "description": "%description%",
   "engines": { "codalus": "^1.0.0" },
   "entry": { "runtime": "dotnet", "assembly": "Codalus.Plugins.AzureDevOps.dll" },
   "contributes": {
@@ -14,27 +14,31 @@
       "title": "Azure DevOps",
       "properties": {
         "azureDevOps.serverUrl": {
+          "title": "%setting.azureDevOps.serverUrl.title%",
           "type": "string",
           "default": "https://dev.azure.com",
-          "description": "The Azure DevOps server: https://dev.azure.com, or an Azure DevOps Server's address without the collection (https://tfs.contoso.com/tfs). Set when you sign in from a repository whose remote is on an Azure DevOps Server.",
+          "description": "%setting.azureDevOps.serverUrl.description%",
           "scope": "user"
         },
         "azureDevOps.authorityUrl": {
+          "title": "%setting.azureDevOps.authorityUrl.title%",
           "type": "string",
           "default": "https://login.microsoftonline.com/organizations",
-          "description": "The Microsoft Entra ID authority for signing in with a device code.",
+          "description": "%setting.azureDevOps.authorityUrl.description%",
           "scope": "user"
         },
         "azureDevOps.profileUrl": {
+          "title": "%setting.azureDevOps.profileUrl.title%",
           "type": "string",
           "default": "https://app.vssps.visualstudio.com",
-          "description": "The Azure DevOps profile service (who is signed in, their organizations).",
+          "description": "%setting.azureDevOps.profileUrl.description%",
           "scope": "user"
         },
         "azureDevOps.oauthClientId": {
+          "title": "%setting.azureDevOps.oauthClientId.title%",
           "type": "string",
           "default": "743f360d-cef1-4e57-86fe-27c15c10eae0",
-          "description": "The client id of the Microsoft Entra ID app used to sign in with a device code. The default is Codalus IDE's app, for Azure DevOps Services (dev.azure.com). An Azure DevOps Server signs in with your Windows account or a token instead. Empty: sign in with a personal access token.",
+          "description": "%setting.azureDevOps.oauthClientId.description%",
           "scope": "user"
         }
       }
