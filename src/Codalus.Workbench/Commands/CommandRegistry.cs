@@ -71,10 +71,13 @@ public sealed class CommandRegistry(ContextKeyService context)
 
     public CommandDescriptor? Find(string id) => _descriptors.GetValueOrDefault(id);
 
-    /// <summary>The shell's commands in the display language (M23b; plugins translate theirs in their manifests).</summary>
+    /// <summary>
+    /// The shell's commands in the display language (M23b; plugins translate theirs in their manifests). A plugin's
+    /// category that is one of the shell's, by its English name (Test), shows in the shell's translation.
+    /// </summary>
     private static CommandDescriptor Localized(CommandDescriptor descriptor) =>
         descriptor.Source != ContributionSource.Shell
-            ? descriptor
+            ? descriptor.Category is { Length: > 0 } own ? descriptor with { Category = Localization.Localizer.Get($"category.{own}", own) } : descriptor
             : descriptor with
             {
                 Title = Localization.Localizer.Get($"command.{descriptor.Id}", descriptor.Title),

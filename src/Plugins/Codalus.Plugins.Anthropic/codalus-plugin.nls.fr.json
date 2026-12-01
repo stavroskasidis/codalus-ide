@@ -1,0 +1,10 @@
+{
+  "displayName": "Modèles Anthropic",
+  "description": "Assistance IA via l'API Messages d'Anthropic (modèles Claude). Inactive tant que vous ne la choisissez pas ; votre clé est conservée dans le magasin d'informations d'identification du système d'exploitation.",
+  "provider.anthropic.description": "Modèles Claude via l'API d'Anthropic, avec votre clé.",
+  "settings.title": "IA : Anthropic",
+  "setting.ai.anthropic.endpoint.title": "Point de terminaison",
+  "setting.ai.anthropic.endpoint.description": "L'URL de base de l'API d'Anthropic (ou d'une passerelle qui sert l'API Messages).",
+  "setting.ai.anthropic.maxOutputTokens.title": "Nombre maximal de jetons de sortie",
+  "setting.ai.anthropic.maxOutputTokens.description": "Le nombre maximal de jetons d'une réponse, quand une fonctionnalité n'en demande pas moins."
+}

@@ -1,0 +1,12 @@
+{
+  "displayName": "Μοντέλα συμβατά με OpenAI",
+  "description": "Βοήθεια ΤΝ μέσω του chat completions API της OpenAI: OpenAI, οποιοδήποτε συμβατό τελικό σημείο (LM Studio, llama.cpp, vLLM, μια πύλη) και Ollama σε αυτόν τον υπολογιστή. Ανενεργό μέχρι να επιλέξετε έναν από τους παρόχους του.",
+  "provider.openai.label": "Συμβατό με OpenAI",
+  "provider.openai.description": "OpenAI ή οποιοδήποτε τελικό σημείο εξυπηρετεί το chat completions API του. Ένα κλειδί, όταν το τελικό σημείο χρειάζεται, φυλάσσεται στον χώρο αποθήκευσης διαπιστευτηρίων του λειτουργικού συστήματος.",
+  "provider.ollama.description": "Μοντέλα που εκτελούνται στο Ollama σε αυτόν τον υπολογιστή: τίποτα δεν φεύγει από αυτόν.",
+  "settings.title": "ΤΝ: Συμβατό με OpenAI",
+  "setting.ai.openai.endpoint.title": "Τελικό σημείο συμβατό με OpenAI",
+  "setting.ai.openai.endpoint.description": "Η βασική διεύθυνση URL του chat completions API: της OpenAI ή ενός συμβατού διακομιστή (για παράδειγμα http://localhost:1234/v1 για το LM Studio).",
+  "setting.ai.ollama.endpoint.title": "Τελικό σημείο Ollama",
+  "setting.ai.ollama.endpoint.description": "Η βασική διεύθυνση URL του API του Ollama που είναι συμβατό με OpenAI."
+}

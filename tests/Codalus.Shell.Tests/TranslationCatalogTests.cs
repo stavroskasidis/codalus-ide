@@ -99,6 +99,83 @@ public sealed partial class TranslationCatalogTests
     }
 
     /// <summary>
+    /// A built-in plugin's text is translated with the shell's: each language the shell offers has the plugin's
+    /// <c>codalus-plugin.nls.&lt;locale&gt;.json</c>, with every string of its <c>codalus-plugin.nls.json</c>.
+    /// </summary>
+    [Fact]
+    public async Task Every_offered_language_translates_every_built_in_plugin()
+    {
+        var shell = Path.Combine(ShellFixture.RepoRoot, "src", "Codalus.Shell", "Localization");
+        var offered = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(shell, "*.json").Where(f => Path.GetFileName(f) != "en.json").Order(StringComparer.Ordinal))
+        {
+            if (Strings(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken), out _).GetValueOrDefault("language.name") is { Length: > 0 })
+            {
+                offered.Add(LocaleOf(path));
+            }
+        }
+
+        var gaps = new List<string>();
+        foreach (var (englishPath, _) in Catalogues().Skip(1))
+        {
+            var english = Strings(await File.ReadAllTextAsync(englishPath, TestContext.Current.CancellationToken), out _);
+            foreach (var locale in offered)
+            {
+                var path = Path.Combine(Path.GetDirectoryName(englishPath)!, $"codalus-plugin.nls.{locale}.json");
+                var translation = File.Exists(path) ? Strings(await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken), out _) : [];
+                var missing = english.Keys.Where(k => translation.GetValueOrDefault(k) is not { Length: > 0 }).ToList();
+                if (missing.Count > 0)
+                {
+                    gaps.Add($"{Relative(path)}: {missing.Count} strings untranslated: {string.Join(", ", missing.Take(15))}");
+                }
+            }
+        }
+
+        Assert.NotEmpty(offered);
+        Assert.True(gaps.Count == 0, "Translate a built-in plugin's text into every language that ships (CLAUDE.md, docs/translating.md):\n" + string.Join("\n", gaps));
+    }
+
+    /// <summary>
+    /// What a built-in plugin's manifest shows (its name and description, command titles, setting texts, providers' labels)
+    /// comes from its <c>nls</c> files as a <c>%key%</c>, so it's translated. Names that read the same in every language stay
+    /// as written, and so does a category that is the shell's own (Testing, Test), which the shell translates.
+    /// </summary>
+    [Fact]
+    public void Every_built_in_plugin_manifest_text_is_translatable()
+    {
+        HashSet<string> asWritten = ["GitHub", "GitLab", "Azure DevOps", "Anthropic", "Ollama", "x64", "x86", "ARM64", "Testing", "Test"];
+        string[] textFields = ["displayName", "description", "title", "label", "category"];
+        var problems = new List<string>();
+        foreach (var manifest in Directory.EnumerateFiles(Path.Combine(ShellFixture.RepoRoot, "src", "Plugins"), "codalus-plugin.json", SearchOption.AllDirectories)
+                     .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                                 && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                     .Order(StringComparer.Ordinal))
+        {
+            var root = JsonNode.Parse(File.ReadAllText(manifest))!;
+            foreach (var (path, text) in Texts(root, "$"))
+            {
+                if (!(text.StartsWith('%') && text.EndsWith('%')) && !asWritten.Contains(text))
+                {
+                    problems.Add($"{Relative(manifest)} {path}: \"{text}\"");
+                }
+            }
+        }
+
+        Assert.True(problems.Count == 0, "Put a built-in plugin's text in its codalus-plugin.nls.json and use %key% (docs/plugins.md):\n" + string.Join("\n", problems));
+
+        IEnumerable<(string Path, string Text)> Texts(JsonNode node, string path) => node switch
+        {
+            JsonObject o => o.SelectMany(p => p.Value is JsonValue v && v.TryGetValue<string>(out var s) && textFields.Contains(p.Key)
+                ? [($"{path}.{p.Key}", s)]
+                : p.Key == "enumDescriptions" && p.Value is JsonArray names
+                    ? names.Select((n, i) => ($"{path}.{p.Key}[{i}]", n!.GetValue<string>()))
+                    : p.Value is { } child ? Texts(child, $"{path}.{p.Key}") : []),
+            JsonArray a => a.SelectMany((n, i) => n is null ? [] : Texts(n, $"{path}[{i}]")),
+            _ => [],
+        };
+    }
+
+    /// <summary>
     /// The strings of <paramref name="english"/> an offered translation leaves out or empty; none for one still in progress
     /// (no <c>language.name</c>: it isn't offered, and its gaps show in English).
     /// </summary>

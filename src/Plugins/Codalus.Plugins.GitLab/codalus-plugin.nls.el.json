@@ -1,0 +1,7 @@
+{
+  "description": "Merge request, συζητήσεις αναθεώρησης, pipeline, ζητήματα και δημοσίευση για GitLab.com και αυτοδιαχειριζόμενο GitLab. Ανενεργό μέχρι να συνδεθείτε.",
+  "setting.gitlab.serverUrl.title": "Διακομιστής",
+  "setting.gitlab.serverUrl.description": "Ο διακομιστής GitLab: https://gitlab.com ή η διεύθυνση ενός αυτοδιαχειριζόμενου GitLab.",
+  "setting.gitlab.oauthClientId.title": "Αναγνωριστικό εφαρμογής OAuth",
+  "setting.gitlab.oauthClientId.description": "Το αναγνωριστικό εφαρμογής της εφαρμογής OAuth που χρησιμοποιείται για σύνδεση με κωδικό συσκευής (GitLab 17.2 ή νεότερο). Η προεπιλογή είναι η εφαρμογή του Codalus IDE στο gitlab.com· ένα αυτοδιαχειριζόμενο GitLab χρειάζεται τη δική του. Κενό: σύνδεση με προσωπικό διακριτικό πρόσβασης."
+}

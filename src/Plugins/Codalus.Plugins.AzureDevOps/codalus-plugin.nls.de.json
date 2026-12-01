@@ -1,0 +1,11 @@
+{
+  "description": "Pull Requests, Reviewkommentare, Pipelines, Arbeitselemente und Veröffentlichen für Azure DevOps. Inaktiv, bis Sie sich anmelden.",
+  "setting.azureDevOps.serverUrl.title": "Server",
+  "setting.azureDevOps.serverUrl.description": "Der Azure DevOps-Server: https://dev.azure.com oder die Adresse eines Azure DevOps Servers ohne die Sammlung (https://tfs.contoso.com/tfs). Wird festgelegt, wenn Sie sich aus einem Repository anmelden, dessen Remote auf einem Azure DevOps Server liegt.",
+  "setting.azureDevOps.authorityUrl.title": "Anmeldeautorität",
+  "setting.azureDevOps.authorityUrl.description": "Die Microsoft Entra ID-Autorität für die Anmeldung per Gerätecode.",
+  "setting.azureDevOps.profileUrl.title": "Profildienst",
+  "setting.azureDevOps.profileUrl.description": "Der Profildienst von Azure DevOps (wer angemeldet ist, seine Organisationen).",
+  "setting.azureDevOps.oauthClientId.title": "OAuth-Client-ID",
+  "setting.azureDevOps.oauthClientId.description": "Die Client-ID der Microsoft Entra ID-App, mit der die Anmeldung per Gerätecode erfolgt. Standard ist die App von Codalus IDE für Azure DevOps Services (dev.azure.com). Ein Azure DevOps Server meldet sich stattdessen mit Ihrem Windows-Konto oder einem Token an. Leer: Anmeldung mit einem persönlichen Zugriffstoken."
+}
