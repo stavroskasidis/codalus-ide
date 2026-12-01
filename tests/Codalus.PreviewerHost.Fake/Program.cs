@@ -13,7 +13,9 @@ using Avalonia.Remote.Protocol.Viewport;
 // XAML containing "<!--frame-->" loads without an error and sends its frame. XAML containing "<!--held frame-->" loads
 // without an error too, and from then on each frame it renders (for that update, and for each new render scale) waits
 // the same way until it sends anything else: the answer to a viewport measure. A new render scale's frame takes 2.5 s
-// to render first, so an answer sent before then goes ahead of it.
+// to render first, so an answer sent before then goes ahead of it. With "<!--late frame-->" too, a new render scale
+// first sends one more frame at the old scale at once (a render queued before the scale changed, such as the theme's
+// second one), as the real designer can.
 var transport = args[Array.IndexOf(args, "--transport") + 1];
 var sessionId = args[Array.IndexOf(args, "--session-id") + 1];
 var port = new Uri(transport).Port;
@@ -22,6 +24,7 @@ var gate = new object();
 var seen = new Dictionary<string, int>(StringComparer.Ordinal);
 object? held = null;
 var holdFrames = false;
+var lateFrame = false;
 var scale = 1.0;
 long sequence = 0;
 var closed = new TaskCompletionSource();
@@ -62,6 +65,11 @@ connection.OnMessage += (sender, message) =>
                 Send(new MeasureViewportMessage { Width = measure.Width, Height = measure.Height });
                 return;
             case ClientRenderInfoMessage render:
+                if (lateFrame)
+                {
+                    Send(Frame());
+                }
+
                 scale = render.DpiX / 96;
                 if (holdFrames)
                 {
@@ -101,6 +109,7 @@ connection.OnMessage += (sender, message) =>
         if (xaml.Contains("<!--held frame-->", StringComparison.Ordinal))
         {
             holdFrames = true;
+            lateFrame = xaml.Contains("<!--late frame-->", StringComparison.Ordinal);
             Send(new UpdateXamlResultMessage());
             held = Frame();
             return;

@@ -59,7 +59,19 @@ internal sealed class DbgShimDebugger : IClrDebugger
                 var corDebug = new CorDebug(ClrDebug.Extensions.GetObjectForIUnknown<ICorDebug>(corDebugUnknown));
                 corDebug.Initialize();
                 var target = new CorDebugTarget(corDebug, RuntimeVersion(shim, pid), arguments.JustMyCode) { Launched = launched };
-                target.Attach(System.Diagnostics.Process.GetProcessById(pid));
+                var attaching = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    target.Attach(System.Diagnostics.Process.GetProcessById(pid));
+                }
+                catch (ClrException ex) when (ex.InnerException is COMException { HResult: CordbgTimeout })
+                {
+                    // TODO(issue): find why: once in a local Linux validation run (2026-12-01, HotReloadDebuggingTests), the
+                    // attach in this callback timed out, and not in 65 runs after it under load. Says how long it waited and how
+                    // the program and the machine were then.
+                    throw new ClrException(string.Create(CultureInfo.InvariantCulture, $"{ex.Message} (after {attaching.Elapsed.TotalSeconds:0.0} s; {Load()}) {StartState(pid, id => LoadedRuntime(shim, id))}"), ex);
+                }
+
                 attached.TrySetResult(target);
             }
             catch (Exception ex)
@@ -551,6 +563,24 @@ internal sealed class DbgShimDebugger : IClrDebugger
     /// callback never came.
     /// </summary>
     /// <param name="loadedRuntime">The path of the CoreCLR library a process loaded, or null.</param>
+    /// <summary>CORDBG_E_TIMEOUT: the runtime didn't answer the debugger in time.</summary>
+    private const int CordbgTimeout = unchecked((int)HRESULT.CORDBG_E_TIMEOUT);
+
+    /// <summary>The machine's load average and processor count, where the OS has one (Linux's /proc/loadavg).</summary>
+    private static string Load()
+    {
+        try
+        {
+            return File.Exists("/proc/loadavg")
+                ? $"load {File.ReadAllText("/proc/loadavg").Trim()} on {Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture)} processors"
+                : $"{Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture)} processors";
+        }
+        catch (IOException)
+        {
+            return "load unknown";
+        }
+    }
+
     internal static string StartState(int processId, Func<int, string?> loadedRuntime)
     {
         try
