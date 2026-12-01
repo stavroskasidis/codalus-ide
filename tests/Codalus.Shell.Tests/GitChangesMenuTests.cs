@@ -495,6 +495,77 @@ public sealed class GitChangesMenuTests
     /// a remote branch has its own confirmation; Compare with Current Branch opens "main → x" with name-status letters,
     /// or no differences with View History; during a merge, a new branch is made without being checked out.
     /// </summary>
+    /// <summary>
+    /// Checkout with uncommitted changes asks, as the classic IDE does: bring them to the branch (no conflicts expected,
+    /// with a check), stash them, or discard them; Cancel leaves everything as it was. A new file the branch has too is
+    /// in the way: Stash is picked and Bring says why. Setting git.switchWithChanges to stash answers without asking.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Checkout_with_uncommitted_changes_asks_to_bring_stash_or_discard_them()
+    {
+        await using var f = ShellFixture.Create();
+        var (folder, _) = BranchRepository(f.UserData);
+        await OpenAsync(f, folder);
+        var dialogs = f.Shell.Dialogs;
+        var git = f.Shell.Git;
+        var ct = TestContext.Current.CancellationToken;
+        var readme = Path.Combine(folder, "README.md");
+        File.WriteAllText(readme, "changed here\n");
+        await git.RefreshAsync(ct);
+
+        async Task AskAsync(string reference)
+        {
+            f.Shell.Run("git.switchBranch", [Json(reference)]);
+            await ShellFixture.PumpUntil(() => dialogs.IsOpen);
+        }
+
+        // The question as drawn; Cancel: still on main, the change still here.
+        await AskAsync("refs/heads/feature/sign-in");
+        Assert.Equal(("Checkout 'feature/sign-in'", "You have 1 uncommitted file. What do you want to do?"), (dialogs.Title, dialogs.Message));
+        Assert.Equal(["bring", "stash", "discard"], dialogs.Alternatives.Select(a => a.Id));
+        Assert.Equal(["Bring the changes to 'feature/sign-in'", "Stash the changes", "Discard changes (force checkout)"], dialogs.Alternatives.Select(a => a.Label));
+        Assert.Equal([true, false, false], dialogs.Alternatives.Select(a => a.IsSelected));
+        Assert.Equal("Uncommitted changes will be available on 'feature/sign-in' after the checkout.", dialogs.Alternatives[0].Description);
+        Assert.Equal(("No conflicts expected in checkout", "check"), (dialogs.Alternatives[0].Note, dialogs.Alternatives[0].NoteIcon));
+        Assert.Equal(["Continue checkout", "Cancel"], dialogs.Buttons.Select(b => b.Label));
+        dialogs.Cancel();
+        await ShellFixture.PumpUntil(() => !dialogs.IsOpen);
+        Assert.Equal(("main", "changed here\n"), (git.Status!.Branch, File.ReadAllText(readme)));
+
+        // Bring: on feature/sign-in with the change.
+        await AskAsync("refs/heads/feature/sign-in");
+        dialogs.Accept();
+        await ShellFixture.PumpUntil(() => git.Status is { Branch: "feature/sign-in" });
+        Assert.Equal("changed here\n", File.ReadAllText(readme));
+
+        // Stash: back on main, clean, the change in a stash named for the checkout.
+        await AskAsync("refs/heads/main");
+        dialogs.Alternatives[1].IsSelected = true;
+        dialogs.Accept();
+        await ShellFixture.PumpUntil(() => git.Status is { Branch: "main", Files.Count: 0 });
+        Assert.Equal("On feature/sign-in: Before checking out main", Assert.Single(await git.StashesAsync(ct)).Message);
+
+        // A new file feature/sign-in has too: Stash picked, Bring says why.
+        File.WriteAllText(Path.Combine(folder, "mine.txt"), "a new file here\n");
+        await git.RefreshAsync(ct);
+        await AskAsync("refs/heads/feature/sign-in");
+        Assert.Equal([false, true, false], dialogs.Alternatives.Select(a => a.IsSelected));
+        Assert.Equal(("New files are in the way: 'feature/sign-in' has 'mine.txt' too, and git can't bring a new file over it. Stash the changes instead.", "warning"), (dialogs.Alternatives[0].Note, dialogs.Alternatives[0].NoteIcon));
+        Assert.Equal("New files are kept, so the ones in the way stop the checkout.", dialogs.Alternatives[2].Note);
+        dialogs.Cancel();
+        await ShellFixture.PumpUntil(() => !dialogs.IsOpen);
+        File.Delete(Path.Combine(folder, "mine.txt"));
+
+        // The setting answers it: stashed without a question.
+        await f.Shell.Workbench.Settings.SetAsync(BuiltIns.SwitchWithChangesSetting, ShellHost.SwitchWithChangesStash, Codalus.Workbench.Settings.SettingScope.User, CancellationToken.None);
+        File.WriteAllText(readme, "changed again\n");
+        await git.RefreshAsync(ct);
+        f.Shell.Run("git.switchBranch", [Json("refs/heads/release/0.6")]);
+        await ShellFixture.PumpUntil(() => git.Status is { Branch: "release/0.6", Files.Count: 0 });
+        Assert.False(dialogs.IsOpen);
+        Assert.Equal(2, (await git.StashesAsync(ct)).Count);
+    }
+
     [AvaloniaFact]
     public async Task New_branch_rename_delete_and_compare_prompt_as_drawn()
     {

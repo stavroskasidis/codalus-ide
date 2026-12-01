@@ -393,7 +393,7 @@ public sealed partial class ShellHost
                 await CreateBranchAsync().ConfigureAwait(true);
                 break;
             case { Tag: GitBranch { IsCurrent: false } branch }:
-                await Git.SwitchAsync(branch).ConfigureAwait(true);
+                await SwitchWithChangesAsync(Git, branch).ConfigureAwait(true);
                 break;
         }
     });
@@ -547,7 +547,7 @@ public sealed partial class ShellHost
                 }
 
                 var diverged = Workbench.Notifications.Warning(divergedText, checkout);
-                _ = diverged.Result.ContinueWith(t => { if (t.Result == checkout) { Ui.Post(() => _ = GitActionAsync(() => Git.SwitchAsync(branch))); } }, TaskScheduler.Default);
+                _ = diverged.Result.ContinueWith(t => { if (t.Result == checkout) { Ui.Post(() => _ = GitActionAsync(() => SwitchWithChangesAsync(Git, branch))); } }, TaskScheduler.Default);
                 break;
             case GitBranchUpdateOutcome.CheckedOutElsewhere:
                 var where = update.WorktreePath ?? Localizer.Get("msg.git.anotherWorktree", "another worktree");

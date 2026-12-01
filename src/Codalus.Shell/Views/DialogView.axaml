@@ -174,7 +174,7 @@
                                          FontFamily="Cascadia Mono, Consolas, Menlo, DejaVu Sans Mono, Noto Sans Mono, Ubuntu Mono, Liberation Mono, Noto Mono, monospace" FontSize="12" />
                   </Border>
                   <DockPanel Margin="28,0,0,0" IsVisible="{Binding HasNote}">
-                    <controls:Icon DockPanel.Dock="Left" Kind="warning" Width="12" Height="12" Margin="0,2,6,0" VerticalAlignment="Top" />
+                    <controls:Icon DockPanel.Dock="Left" Kind="{Binding NoteIcon}" Width="12" Height="12" Margin="0,2,6,0" VerticalAlignment="Top" />
                     <TextBlock Classes="small" Text="{Binding Note}" TextWrapping="Wrap" />
                   </DockPanel>
                 </StackPanel>
