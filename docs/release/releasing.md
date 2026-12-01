@@ -144,7 +144,8 @@ own, its project's `<Version>`, not the IDE's `VERSION`; a version already on nu
 So a release ships a package only when its version changed:
 
 - `Codalus.Plugins.Abstractions` and `Codalus.Plugins.Testing` carry the plugin API's version ([plugins.md](../plugins.md)):
-  bump both with an API change, and the template's `codalusVersion` default
+  bump both with an API change (Abstractions' `PluginApiVersion`, which is also its assembly's version whatever the app's
+  version, and Testing's `Version`), and the template's `codalusVersion` default
   (`src/Codalus.Templates/content/CodalusPlugin/.template.config/template.json`) with them.
 - `Codalus.Templates`: bump it with any change to the template, including a new `codalusVersion` default.
 
