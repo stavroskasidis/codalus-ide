@@ -181,8 +181,10 @@ public sealed class SettingsViewModel : ObservableObject
         get
         {
             var modified = Items.Count(i => i.IsModified);
-            var count = Items.Count == 1 ? "1 setting" : $"{Items.Count.ToString(CultureInfo.CurrentCulture)} settings";
-            return modified == 0 ? count : $"{count} · {modified.ToString(CultureInfo.CurrentCulture)} modified";
+            var count = Items.Count == 1
+                ? Localizer.Get("msg.settings.oneSetting", "1 setting")
+                : Localizer.Format("msg.settings.nSettings", "{0} settings", Items.Count.ToString(CultureInfo.CurrentCulture));
+            return modified == 0 ? count : Localizer.Format("msg.settings.countModified", "{0} · {1} modified", count, modified.ToString(CultureInfo.CurrentCulture));
         }
     }
 
