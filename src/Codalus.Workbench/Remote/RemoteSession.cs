@@ -24,9 +24,9 @@ public sealed record RemoteTargetSpec(string Kind, string Name, RemoteTarget? Ta
     public string Display => Kind switch
     {
         Ssh => "SSH: " + Name,
-        Wsl => "WSL: " + (Name.Length == 0 ? "default" : Name),
-        Container => "Container: " + Name,
-        _ => "Local server",
+        Wsl => Name.Length == 0 ? Localizer.Get("msg.remoteSession.wslDefault", "WSL: default") : "WSL: " + Name,
+        Container => Localizer.Format("msg.remoteSession.container", "Container: {0}", Name),
+        _ => Localizer.Get("msg.remoteSession.localServer", "Local server"),
     };
 
     /// <summary>A short id for the local root of its paths (<see cref="RemotePathMap"/>).</summary>

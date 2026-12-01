@@ -1,6 +1,7 @@
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.CustomTools;
 
@@ -181,12 +182,12 @@ public sealed class ResxFile
         {
             if (string.IsNullOrWhiteSpace(name))
             {
-                return "Every resource needs a name.";
+                return Localizer.Get("msg.resxFile.everyResourceNeedsAName", "Every resource needs a name.");
             }
 
             if (!seen.Add(name))
             {
-                return $"There are two resources named {name}.";
+                return Localizer.Format("msg.resxFile.twoResourcesNamed", "There are two resources named {0}.", name);
             }
         }
 

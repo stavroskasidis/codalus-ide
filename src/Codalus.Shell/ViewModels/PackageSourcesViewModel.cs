@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Codalus.Projects.Protocol;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Notifications;
 using Codalus.Workbench.Packages;
 
@@ -15,7 +16,7 @@ public sealed class PackageSourcesDocument : ShellDocument
     public PackageSourcesDocument(PackageSourcesViewModel viewModel)
     {
         Id = DocumentId;
-        Title = "Package Sources";
+        Title = Localizer.Get("msg.packageSources.title", "Package Sources");
         ViewModel = viewModel;
     }
 
@@ -40,7 +41,7 @@ public sealed class PackageSourceRowViewModel(PackageSourceInfo source, IEnumera
 
     public string? ConfigFile { get; } = source.ConfigFile;
 
-    public string Origin => IsMachineWide ? "machine-wide (read-only)" : ConfigFile ?? "new: saved to the solution's nuget.config hierarchy";
+    public string Origin => IsMachineWide ? Localizer.Get("msg.packageSources.machineWide", "machine-wide (read-only)") : ConfigFile ?? Localizer.Get("msg.packageSources.newSource", "new: saved to the solution's nuget.config hierarchy");
 
     public string Name
     {
@@ -202,8 +203,8 @@ public sealed class PackageSourcesViewModel : ObservableObject
                 Sources.Add(new PackageSourceRowViewModel(source, patterns, MarkModified));
             }
 
-            ConfigFiles = "Configuration files (most specific first):\n" + string.Join("\n", result.ConfigFiles);
-            GlobalPackagesFolder = "Global packages folder: " + result.GlobalPackagesFolder;
+            ConfigFiles = Localizer.Format("msg.packageSources.configurationFiles", "Configuration files (most specific first):\n{0}", string.Join("\n", result.ConfigFiles));
+            GlobalPackagesFolder = Localizer.Format("msg.packageSources.globalPackagesFolder", "Global packages folder: {0}", result.GlobalPackagesFolder);
             Selected = Sources.FirstOrDefault(s => s.OriginalName == selected) ?? Sources.FirstOrDefault();
             IsModified = false;
             Error = null;
@@ -266,7 +267,7 @@ public sealed class PackageSourcesViewModel : ObservableObject
         {
             var mappings = Sources.Where(s => s.PatternList.Length > 0).Select(s => new PackageSourceMapping(s.Name.Trim(), s.PatternList)).ToArray();
             await _packages.SetSourcesAsync([.. Sources.Select(s => s.ToInfo())], mappings, CancellationToken.None).ConfigureAwait(true);
-            _notifications.Info("Package sources saved.");
+            _notifications.Info(Localizer.Get("msg.packageSources.saved", "Package sources saved."));
             await LoadAsync().ConfigureAwait(true);
         }
         catch (Exception ex) when (PackageManagerViewModel.IsExpected(ex))
@@ -293,7 +294,7 @@ public sealed class DotnetToolsDocument : ShellDocument
     public DotnetToolsDocument(DotnetToolsViewModel viewModel)
     {
         Id = DocumentId;
-        Title = ".NET Tools";
+        Title = Localizer.Get("msg.packageSources.dotnetToolsTitle", ".NET Tools");
         ViewModel = viewModel;
     }
 
@@ -366,7 +367,7 @@ public sealed class DotnetToolsViewModel : ObservableObject
         }
     }
 
-    public string ManifestText => _manifest is null ? "No local tool manifest (.config/dotnet-tools.json) in the solution folder or above it." : "Manifest: " + _manifest;
+    public string ManifestText => _manifest is null ? Localizer.Get("msg.packageSources.noLocalToolManifest", "No local tool manifest (.config/dotnet-tools.json) in the solution folder or above it.") : Localizer.Format("msg.packageSources.manifest", "Manifest: {0}", _manifest);
 
     public bool HasManifest => _manifest is not null;
 
@@ -429,15 +430,16 @@ public sealed class DotnetToolsViewModel : ObservableObject
 
     private async Task InstallAsync(bool global)
     {
+        var install = Localizer.Get("msg.packageSources.install", "Install");
         var answer = await _dialogs.ShowAsync(new DialogRequest(
-            global ? "Install a Global Tool" : "Install a Local Tool",
-            "The tool's package id, optionally with a version (id@1.2.3).",
-            ["Install", "Cancel"])
+            global ? Localizer.Get("msg.packageSources.installAGlobalTool", "Install a Global Tool") : Localizer.Get("msg.packageSources.installALocalTool", "Install a Local Tool"),
+            Localizer.Get("msg.packageSources.toolPackageIdHint", "The tool's package id, optionally with a version (id@1.2.3)."),
+            [install, Localizer.Get("msg.packageSources.cancel", "Cancel")])
         {
             Input = string.Empty,
-            Validate = text => string.IsNullOrWhiteSpace(text) ? "Enter a package id." : null,
+            Validate = text => string.IsNullOrWhiteSpace(text) ? Localizer.Get("msg.packageSources.enterAPackageId", "Enter a package id.") : null,
         }).ConfigureAwait(true);
-        if (answer.Button != "Install" || answer.Input is not { } input)
+        if (answer.Button != install || answer.Input is not { } input)
         {
             return;
         }
@@ -453,7 +455,7 @@ public sealed class DotnetToolsViewModel : ObservableObject
         try
         {
             var result = await _packages.RunToolCommandAsync(new ToolCommandParams(action, id, version, global), CancellationToken.None).ConfigureAwait(true);
-            Output = (result.Succeeded ? string.Empty : "Failed.\n") + result.Output;
+            Output = result.Succeeded ? result.Output : Localizer.Format("msg.packageSources.failed", "Failed.\n{0}", result.Output);
         }
         catch (Exception ex) when (PackageManagerViewModel.IsExpected(ex))
         {

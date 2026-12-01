@@ -38,7 +38,7 @@ public sealed partial class ShellHost
     public const string RemoteLatencyVariable = "CODALUS_REMOTE_LATENCY_MS";
 
     /// <summary>The terminal profile of a remote window: the user's login shell on the remote machine.</summary>
-    public static readonly TerminalProfile RemoteShellProfile = new("remote", "Remote shell", "$remote-login-shell", [], "remote");
+    public static TerminalProfile RemoteShellProfile => new("remote", Localizer.Get("msg.remote.remoteShell", "Remote shell"), "$remote-login-shell", [], "remote");
 
     private IReadOnlyList<TerminalProfile>? _localProfiles;
 

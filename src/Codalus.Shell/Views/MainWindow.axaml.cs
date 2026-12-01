@@ -738,9 +738,9 @@ public sealed partial class MainWindow : Window, IShellWindow
         }
     }
 
-    public Task<string?> PickSolutionAsync() => PickAsync("Open Solution or Project", "Solutions, filters and projects", ["*.slnx", "*.sln", "*.slnf", "*.csproj", "*.fsproj", "*.vbproj"]);
+    public Task<string?> PickSolutionAsync() => PickAsync(Localizer.Get("msg.mainWindowaxaml.openSolutionOrProject", "Open Solution or Project"), Localizer.Get("msg.mainWindowaxaml.solutionsFiltersAndProjects", "Solutions, filters and projects"), ["*.slnx", "*.sln", "*.slnf", "*.csproj", "*.fsproj", "*.vbproj"]);
 
-    public Task<string?> PickProjectAsync() => PickAsync("Add Existing Project", "Projects", ["*.csproj", "*.fsproj", "*.vbproj"]);
+    public Task<string?> PickProjectAsync() => PickAsync(Localizer.Get("msg.mainWindowaxaml.addExistingProject", "Add Existing Project"), Localizer.Get("msg.mainWindowaxaml.projects", "Projects"), ["*.csproj", "*.fsproj", "*.vbproj"]);
 
     public Task<string?> PickFileAsync(string title, string filterName, string[] patterns) => PickAsync(title, filterName, patterns);
 

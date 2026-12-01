@@ -220,7 +220,7 @@ public sealed partial class ShellHost
             if (!ReportHostRuntimeMissing(ex))
             {
                 // Not the IDE's own build host (CODALUS_BUILDHOST elsewhere), or nothing says it: the open's own error.
-                ReportError($"Could not open {Path.GetFileName(path)}: {ex.Message}", BuildHostLog);
+                ReportError(Localizer.Format("msg.solutions.couldNotOpen", "Could not open {0}: {1}", Path.GetFileName(path), ex.Message), BuildHostLog);
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or IOException or System.ComponentModel.Win32Exception)
@@ -230,7 +230,7 @@ public sealed partial class ShellHost
             if (ex is not HostExitedException { ExitCode: SolutionService.NoSdkExitCode })
             {
                 // No SDK (exit 3): the crash handler's notification says why, with Check Environment; not twice.
-                ReportError($"Could not open {Path.GetFileName(path)}: {ex.Message}", BuildHostLog);
+                ReportError(Localizer.Format("msg.solutions.couldNotOpen", "Could not open {0}: {1}", Path.GetFileName(path), ex.Message), BuildHostLog);
             }
         }
 
@@ -572,7 +572,7 @@ public sealed partial class ShellHost
             Workbench.StatusBar.Set(new StatusBarItem(ProgressItem, progress, StatusBarAlignment.Left, 40, source)
             {
                 Command = command,
-                Tooltip = command == "solution.trust" ? "Projects aren't loaded until you trust this folder (click to trust)" : null,
+                Tooltip = command == "solution.trust" ? Localizer.Get("msg.solutions.projectsNotLoadedUntilTrusted", "Projects aren't loaded until you trust this folder (click to trust)") : null,
             });
         }
     }

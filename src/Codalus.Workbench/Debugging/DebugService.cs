@@ -4,6 +4,7 @@ using System.Text;
 using Codalus.Debugging;
 using Codalus.Platform;
 using Codalus.Workbench.Build;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
 
 namespace Codalus.Workbench.Debugging;
@@ -2067,13 +2068,13 @@ public sealed class DebugService : IAsyncDisposable
     {
         if (_adapter is not { } adapter || State != DebugState.Stopped)
         {
-            return "The program isn't stopped.";
+            return Localizer.Get("msg.debugService.programIsntStopped", "The program isn't stopped.");
         }
 
         var thread = CurrentThread;
         if (!adapter.CapabilitiesOf(thread).SupportsGotoTargetsRequest)
         {
-            return "This debugger can't set the next statement.";
+            return Localizer.Get("msg.debugService.cantSetNextStatement", "This debugger can't set the next statement.");
         }
 
         try
@@ -2081,7 +2082,7 @@ public sealed class DebugService : IAsyncDisposable
             var targets = await adapter.GotoTargetsAsync(thread, path, line, _session.Token).ConfigureAwait(false);
             if (targets.Length == 0)
             {
-                return "There's no code on that line.";
+                return Localizer.Get("msg.debugService.noCodeOnThatLine", "There's no code on that line.");
             }
 
             await adapter.GotoAsync(thread, targets[0].Id, _session.Token).ConfigureAwait(false);
@@ -2093,7 +2094,7 @@ public sealed class DebugService : IAsyncDisposable
         }
         catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException)
         {
-            return "The debug session ended.";
+            return Localizer.Get("msg.debugService.sessionEnded", "The debug session ended.");
         }
     }
 
@@ -2123,7 +2124,7 @@ public sealed class DebugService : IAsyncDisposable
     {
         if (_adapter is not { } adapter || State == DebugState.Idle)
         {
-            return "There's no debug session.";
+            return Localizer.Get("msg.debugService.noDebugSession", "There's no debug session.");
         }
 
         try
@@ -2139,7 +2140,7 @@ public sealed class DebugService : IAsyncDisposable
         }
         catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException)
         {
-            return "The debug session ended.";
+            return Localizer.Get("msg.debugService.sessionEnded", "The debug session ended.");
         }
     }
 
@@ -2492,12 +2493,12 @@ public sealed class DebugService : IAsyncDisposable
     {
         if (_adapter is not { } adapter || State == DebugState.Idle)
         {
-            return "There's no debug session.";
+            return Localizer.Get("msg.debugService.noDebugSession", "There's no debug session.");
         }
 
         try
         {
-            return await adapter.LoadSymbolsAsync(moduleId, _session.Token).ConfigureAwait(false) ? null : "This debugger doesn't look symbols up (the Codalus debugger does).";
+            return await adapter.LoadSymbolsAsync(moduleId, _session.Token).ConfigureAwait(false) ? null : Localizer.Get("msg.debugService.doesntLookSymbolsUp", "This debugger doesn't look symbols up (the Codalus debugger does).");
         }
         catch (DapException ex)
         {
@@ -2505,7 +2506,7 @@ public sealed class DebugService : IAsyncDisposable
         }
         catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException)
         {
-            return "The debug session ended.";
+            return Localizer.Get("msg.debugService.sessionEnded", "The debug session ended.");
         }
     }
 
@@ -2543,7 +2544,7 @@ public sealed class DebugService : IAsyncDisposable
     {
         if (_adapter is not { } adapter || State != DebugState.Stopped)
         {
-            return "Memory can be written only while the program is stopped.";
+            return Localizer.Get("msg.debugService.memoryOnlyWhileStopped", "Memory can be written only while the program is stopped.");
         }
 
         try
@@ -2557,7 +2558,7 @@ public sealed class DebugService : IAsyncDisposable
         }
         catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException)
         {
-            return "The debug session ended.";
+            return Localizer.Get("msg.debugService.sessionEnded", "The debug session ended.");
         }
     }
 
@@ -2612,7 +2613,7 @@ public sealed class DebugService : IAsyncDisposable
     {
         if (_adapter is not { } adapter || State != DebugState.Stopped)
         {
-            return (null, "Object IDs can be made only while the program is stopped.");
+            return (null, Localizer.Get("msg.debugService.objectIdsOnlyWhileStopped", "Object IDs can be made only while the program is stopped."));
         }
 
         try
@@ -2625,7 +2626,7 @@ public sealed class DebugService : IAsyncDisposable
         }
         catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException)
         {
-            return (null, "The debug session ended.");
+            return (null, Localizer.Get("msg.debugService.sessionEnded", "The debug session ended."));
         }
     }
 

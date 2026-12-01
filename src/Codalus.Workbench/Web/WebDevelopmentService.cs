@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Xml.Linq;
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Web;
 
@@ -60,10 +61,7 @@ public sealed class WebDevelopmentService(Func<string?> dotnetRoot)
         RunAsync(["dev-certs", "https", "--trust"], null, cancellationToken);
 
     /// <summary>Linux trust stores differ by distribution; what to do when <c>--trust</c> isn't enough.</summary>
-    public const string LinuxTrustGuidance =
-        "On Linux, 'dotnet dev-certs https --trust' trusts the certificate for .NET and, where it can, for browsers (NSS databases of Firefox and Chromium) and OpenSSL (SSL_CERT_DIR). " +
-        "If a browser still warns, import the certificate exported with 'dotnet dev-certs https --export-path ~/aspnetcore-dev.crt --format PEM' into that browser, " +
-        "or add it to the system store (for example, copy it to /usr/local/share/ca-certificates/ and run 'sudo update-ca-certificates' on Debian and Ubuntu).";
+    public static string LinuxTrustGuidance => Localizer.Get("msg.webDevelopment.linuxTrustGuidance", "On Linux, 'dotnet dev-certs https --trust' trusts the certificate for .NET and, where it can, for browsers (NSS databases of Firefox and Chromium) and OpenSSL (SSL_CERT_DIR). If a browser still warns, import the certificate exported with 'dotnet dev-certs https --export-path ~/aspnetcore-dev.crt --format PEM' into that browser, or add it to the system store (for example, copy it to /usr/local/share/ca-certificates/ and run 'sudo update-ca-certificates' on Debian and Ubuntu).");
 
     /// <summary>The project's <c>UserSecretsId</c>, or null.</summary>
     public static string? UserSecretsId(string projectPath)

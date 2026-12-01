@@ -37,7 +37,7 @@ public sealed partial class ShellHost
         string? reason;
         if (!Workbench.Settings.GetBoolean(DebugHotReloadSetting, true))
         {
-            reason = "Hot Reload while debugging (debug.hotReload) is off";
+            reason = Localizer.Get("msg.debugHotReload.settingOff", "Hot Reload while debugging (debug.hotReload) is off");
         }
         else
         {

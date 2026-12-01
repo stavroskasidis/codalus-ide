@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Previewer;
 
@@ -83,7 +84,7 @@ public static class XamlBreakpoints
         }
 
         return new XamlBreakpointTarget(XamlBreakpointKind.None, line, 0, string.Empty, string.Empty, false,
-            "No element or attribute starts on this line: put a XAML breakpoint on an element's start tag or on an attribute's line.");
+            Localizer.Get("msg.xamlBreakpoints.nothingOnThisLine", "No element or attribute starts on this line: put a XAML breakpoint on an element's start tag or on an attribute's line."));
     }
 
     private static string LocalName(string name) => name[(name.IndexOf(':', StringComparison.Ordinal) + 1)..];
@@ -98,7 +99,7 @@ public static class XamlBreakpoints
 
         if (name == "xmlns" || name.StartsWith("xmlns:", StringComparison.Ordinal))
         {
-            return (name, "A namespace declaration sets no property.");
+            return (name, Localizer.Get("msg.xamlBreakpoints.namespaceDeclaration", "A namespace declaration sets no property."));
         }
 
         var colon = name.IndexOf(':', StringComparison.Ordinal);
@@ -108,7 +109,7 @@ public static class XamlBreakpoints
             var local = name[(colon + 1)..];
             if (prefix is "x" or "d" or "mc" && !local.Contains('.', StringComparison.Ordinal))
             {
-                return (name, $"{name} is a directive or a design-time attribute: the running app sets no property for it.");
+                return (name, Localizer.Format("msg.xamlBreakpoints.directive", "{0} is a directive or a design-time attribute: the running app sets no property for it.", name));
             }
 
             return (local, null);

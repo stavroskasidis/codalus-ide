@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Build;
 
@@ -355,7 +356,7 @@ public sealed class HotReloadSession(string? workingDirectory = null)
         if (e.Applied is not null && Interlocked.Exchange(ref _browserError, null) is { } error)
         {
             // The browser refused the update this "changes applied" reports (SDK 10 says applied regardless).
-            e = new HotReloadEvent(HotReloadState.NotApplied, $"The browser couldn't apply the changes: {error}");
+            e = new HotReloadEvent(HotReloadState.NotApplied, Localizer.Format("msg.hotReload.browserCouldntApply", "The browser couldn't apply the changes: {0}", error));
         }
 
         lock (_gate)

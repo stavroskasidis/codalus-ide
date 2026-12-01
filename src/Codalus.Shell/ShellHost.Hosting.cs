@@ -830,12 +830,12 @@ public sealed partial class ShellHost : IHostingActions
             var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             if (thread.Thread.Url is { } url)
             {
-                var open = new Button { Content = "Open in Browser", Classes = { "link" } };
+                var open = new Button { Content = Localizer.Get("msg.hosting.openInBrowser", "Open in Browser"), Classes = { "link" } };
                 open.Click += (_, _) => OpenUrl(url);
                 links.Children.Add(open);
             }
 
-            var show = new Button { Content = "Show in Pull Requests", Classes = { "link" } };
+            var show = new Button { Content = Localizer.Get("msg.hosting.showInPullRequests", "Show in Pull Requests"), Classes = { "link" } };
             show.Click += (_, _) => Layout.ShowToolWindow(PullRequestsViewModel.ToolWindowId, focus: true);
             links.Children.Add(show);
             panel.Children.Add(links);

@@ -1,4 +1,5 @@
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Setup;
 
 namespace Codalus.Workbench.Mobile;
@@ -175,18 +176,18 @@ public sealed class AndroidToolchain(PlatformKind platform, Func<string, string?
     /// <summary>How the SDK and JDK stand, as Check Environment rows.</summary>
     public IReadOnlyList<ToolStatus> Status(Locations locations)
     {
-        const string NeededFor = "Building, running and debugging .NET MAUI and .NET for Android apps";
+        var neededFor = Localizer.Get("msg.androidToolchain.neededFor", "Building, running and debugging .NET MAUI and .NET for Android apps");
         var sdk = locations.Sdk is { } s
-            ? new ToolStatus("android-sdk", "Android SDK", false, locations.Adb is null ? ToolState.Mismatch : ToolState.Found, NeededFor)
+            ? new ToolStatus("android-sdk", "Android SDK", false, locations.Adb is null ? ToolState.Mismatch : ToolState.Found, neededFor)
             {
                 Path = s,
                 Version = Platforms(s) is { Count: > 0 } platforms ? platforms[^1] : null,
-                Detail = locations.Adb is null ? "The SDK has no platform-tools (adb)." : null,
+                Detail = locations.Adb is null ? Localizer.Get("msg.androidToolchain.noPlatformTools", "The SDK has no platform-tools (adb).") : null,
             }
-            : new ToolStatus("android-sdk", "Android SDK", false, ToolState.Missing, NeededFor) { Detail = "No Android SDK was found (ANDROID_HOME, or " + DefaultSdkDirectory + ")." };
+            : new ToolStatus("android-sdk", "Android SDK", false, ToolState.Missing, neededFor) { Detail = Localizer.Format("msg.androidToolchain.noAndroidSdk", "No Android SDK was found (ANDROID_HOME, or {0}).", DefaultSdkDirectory) };
         var jdk = locations.Jdk is { } j
-            ? new ToolStatus("jdk", "Java Development Kit", false, ToolState.Found, NeededFor) { Path = j, Version = JdkMajor(JdkFolderName(j)) is > 0 and var major ? major.ToString(System.Globalization.CultureInfo.InvariantCulture) : null }
-            : new ToolStatus("jdk", "Java Development Kit", false, ToolState.Missing, NeededFor) { Detail = "No JDK was found (JAVA_HOME, or the usual folders)." };
+            ? new ToolStatus("jdk", "Java Development Kit", false, ToolState.Found, neededFor) { Path = j, Version = JdkMajor(JdkFolderName(j)) is > 0 and var major ? major.ToString(System.Globalization.CultureInfo.InvariantCulture) : null }
+            : new ToolStatus("jdk", "Java Development Kit", false, ToolState.Missing, neededFor) { Detail = Localizer.Get("msg.androidToolchain.noJdk", "No JDK was found (JAVA_HOME, or the usual folders).") };
         return [sdk, jdk];
     }
 }

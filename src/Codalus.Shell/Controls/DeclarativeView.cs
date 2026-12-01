@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.VisualTree;
 using Codalus.Plugins.Protocol;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Controls;
 
@@ -36,7 +37,7 @@ public sealed class DeclarativeView : UserControl
     public Func<string, IReadOnlyList<int>, ContextMenu?>? RowMenu { get; set; }
 
     /// <summary>The empty state while the plugin hasn't set its view yet.</summary>
-    public string EmptyText { get; set; } = "Loading…";
+    public string EmptyText { get; set; } = Localizer.Get("msg.declarativeView.loading", "Loading…");
 
     public ViewNodeDto? Root
     {

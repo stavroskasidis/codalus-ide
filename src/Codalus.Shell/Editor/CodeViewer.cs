@@ -12,6 +12,7 @@ using Codalus.LanguageServices.Protocol;
 using Location = Codalus.LanguageServices.Protocol.Location;
 using Codalus.Shell.Controls;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Editor;
 
@@ -55,7 +56,7 @@ public sealed class CodeViewer : UserControl
         // Long lines are cut as in the editor (M56): Peek Definition into a minified file drew its whole line at each redraw.
         _longLines = new LongLineCutter(Editor.TextArea, () => this.TryFindResource("Shell.Editor.InlayHint.Foreground", ActualThemeVariant, out var value) && value is IBrush brush ? brush : Brushes.Gray);
         Editor.TextArea.TextView.LineTransformers.Add(_longLines);
-        AutomationProperties.SetName(Editor, "Definition (read-only)");
+        AutomationProperties.SetName(Editor, Localizer.Get("msg.codeViewer.definitionReadOnly", "Definition (read-only)"));
         Content = Editor;
         services.ThemeChanged += OnThemeChanged;
     }
@@ -335,11 +336,11 @@ public sealed class PeekPresenter
     public PeekPresenter(Control owner, IEditorServices services, EditorFont font, Func<Location, Task> open)
     {
         _viewer = new CodeViewer(services, font) { Height = 260 };
-        var openButton = new Button { Content = "Open", Classes = { "toolbar" }, Margin = new Thickness(4, 2) };
+        var openButton = new Button { Content = Localizer.Get("msg.codeViewer.open", "Open"), Classes = { "toolbar" }, Margin = new Thickness(4, 2) };
         openButton.Click += (_, _) => OpenAndClose(open);
         var closeButton = new Button { Classes = { "toolbar" }, Content = new Icon { Kind = "close", Width = 12, Height = 12 }, Margin = new Thickness(0, 2, 4, 2) };
         closeButton.Click += (_, _) => Close();
-        AutomationProperties.SetName(closeButton, "Close peek");
+        AutomationProperties.SetName(closeButton, Localizer.Get("msg.codeViewer.closePeek", "Close peek"));
         var header = new DockPanel { Children = { closeButton, openButton, _title } };
         DockPanel.SetDock(closeButton, Avalonia.Controls.Dock.Right);
         DockPanel.SetDock(openButton, Avalonia.Controls.Dock.Right);
@@ -373,7 +374,7 @@ public sealed class PeekPresenter
             }
         };
         _viewer.Editor.TextArea.DoubleTapped += (_, _) => OpenAndClose(open);
-        AutomationProperties.SetName(frame, "Peek Definition");
+        AutomationProperties.SetName(frame, Localizer.Get("msg.codeViewer.peekDefinition", "Peek Definition"));
     }
 
     public bool IsOpen => _popup.IsOpen;

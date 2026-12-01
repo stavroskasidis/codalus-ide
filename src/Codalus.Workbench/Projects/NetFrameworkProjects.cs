@@ -1,5 +1,6 @@
 using System.Globalization;
 using Codalus.Projects.Protocol;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Projects;
 
@@ -94,23 +95,23 @@ public static class NetFrameworkProjects
         {
             var enough = installed is not null && installed >= modern;
             rows.Add(new Setup.ToolStatus(RuntimeToolId, ".NET Framework", false, enough ? Setup.ToolState.Found : installed is null ? Setup.ToolState.Missing : Setup.ToolState.Mismatch,
-                "Running the solution's .NET Framework apps (building needs only the reference assemblies packages)")
+                Localizer.Get("msg.netFrameworkProjects.runtimeNeededFor", "Running the solution's .NET Framework apps (building needs only the reference assemblies packages)"))
             {
                 Version = installed?.ToString(),
                 WantedVersion = modern.ToString(),
                 Detail = enough ? null
-                    : installed is null ? $"No .NET Framework 4.5 or later was found (the registry's {RuntimeKey}). The solution targets {modern}."
-                    : $"The solution targets .NET Framework {modern}; {installed} is installed. Apps of newer versions fail to start.",
+                    : installed is null ? Localizer.Format("msg.netFrameworkProjects.noNetFramework", "No .NET Framework 4.5 or later was found (the registry's {0}). The solution targets {1}.", RuntimeKey, modern)
+                    : Localizer.Format("msg.netFrameworkProjects.olderNetFramework", "The solution targets .NET Framework {0}; {1} is installed. Apps of newer versions fail to start.", modern, installed),
             });
         }
 
         if (targeted.Any(v => v.Major < 4))
         {
             rows.Add(new Setup.ToolStatus(RuntimeToolId + ":3.5", ".NET Framework 3.5", false, has35 == true ? Setup.ToolState.Found : Setup.ToolState.Missing,
-                "Running the solution's apps for .NET Framework 2.0 to 3.5")
+                Localizer.Get("msg.netFrameworkProjects.net35NeededFor", "Running the solution's apps for .NET Framework 2.0 to 3.5"))
             {
                 Version = has35 == true ? "3.5" : null,
-                Detail = has35 == true ? null : "Turn it on in Windows Features (\".NET Framework 3.5 (includes .NET 2.0 and 3.0)\").",
+                Detail = has35 == true ? null : Localizer.Get("msg.netFrameworkProjects.turnOnNet35", "Turn it on in Windows Features (\".NET Framework 3.5 (includes .NET 2.0 and 3.0)\")."),
             });
         }
 
@@ -120,7 +121,7 @@ public static class NetFrameworkProjects
     /// <summary>The install plan of one of <see cref="ToolRows"/>' rows: Microsoft's download page.</summary>
     public static Setup.InstallPlan? PlanFor(Setup.ToolStatus tool) =>
         tool.Id.StartsWith(RuntimeToolId, StringComparison.Ordinal)
-            ? new Setup.InstallPlan(tool.Id, Setup.InstallKind.OpenPage, ".NET Framework's download page", DownloadPage)
+            ? new Setup.InstallPlan(tool.Id, Setup.InstallKind.OpenPage, Localizer.Get("msg.netFrameworkProjects.downloadPage", ".NET Framework's download page"), DownloadPage)
             : null;
 
     /// <summary>The <c>Release</c> value read from the registry (a DWORD), or null.</summary>

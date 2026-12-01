@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Codalus.Shell.Controls;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
@@ -41,11 +42,11 @@ public sealed partial class TaskRunnerView : UserControl, IPaneView
             var items = new List<MenuItem>();
             if (!row.IsHeader)
             {
-                items.Add(Controls.MenuEntry.Create("Run", "play", click: () => _ = vm.RunAsync(row)));
+                items.Add(Controls.MenuEntry.Create(Localizer.Get("msg.taskRunnerView.run", "Run"), "play", click: () => _ = vm.RunAsync(row)));
             }
 
-            items.Add(Controls.MenuEntry.Create("Restore Packages", "package", click: () => _ = vm.RestoreAsync(row)));
-            items.Add(Controls.MenuEntry.Create("Open package.json", "file", click: () => _ = vm.OpenAsync(row)));
+            items.Add(Controls.MenuEntry.Create(Localizer.Get("msg.taskRunnerView.restorePackages", "Restore Packages"), "package", click: () => _ = vm.RestoreAsync(row)));
+            items.Add(Controls.MenuEntry.Create(Localizer.Get("msg.taskRunnerView.openPackageJson", "Open package.json"), "file", click: () => _ = vm.OpenAsync(row)));
             new ContextMenu { ItemsSource = items }.Open(List);
             e.Handled = true;
         };

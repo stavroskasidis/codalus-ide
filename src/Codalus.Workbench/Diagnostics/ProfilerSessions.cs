@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Diagnostics;
 
@@ -35,15 +36,15 @@ public static class ProfilerTools
     /// <summary>A tool's name as the Performance Profiler shows it.</summary>
     public static string Title(string tool) => tool switch
     {
-        Cpu => "CPU Usage",
-        Counters => ".NET Counters",
-        Allocations => ".NET Object Allocation",
-        Async => ".NET Async",
-        Threads => "Threads and Contention",
-        Exceptions => "Exceptions",
-        FileIo => "File I/O",
-        Activities => "Activities",
-        Memory => "Memory Usage",
+        Cpu => Localizer.Get("msg.profilerTools.cpuUsage", "CPU Usage"),
+        Counters => Localizer.Get("msg.profilerTools.counters", ".NET Counters"),
+        Allocations => Localizer.Get("msg.profilerTools.objectAllocation", ".NET Object Allocation"),
+        Async => Localizer.Get("msg.profilerTools.async", ".NET Async"),
+        Threads => Localizer.Get("msg.profilerTools.threadsAndContention", "Threads and Contention"),
+        Exceptions => Localizer.Get("msg.profilerTools.exceptions", "Exceptions"),
+        FileIo => Localizer.Get("msg.profilerTools.fileIo", "File I/O"),
+        Activities => Localizer.Get("msg.profilerTools.activities", "Activities"),
+        Memory => Localizer.Get("msg.profilerTools.memoryUsage", "Memory Usage"),
         _ => tool,
     };
 }

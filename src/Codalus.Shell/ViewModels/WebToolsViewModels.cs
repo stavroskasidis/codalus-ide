@@ -60,9 +60,9 @@ public sealed class ScaffoldTextField : ScaffoldFieldViewModel
 
     public string Placeholder => Parameter.Kind switch
     {
-        ScaffoldParameterKind.Model => "Shop.Models.Product, or Product",
-        ScaffoldParameterKind.DbContext => "An existing context, or a new name",
-        ScaffoldParameterKind.Folder => "A folder in the project",
+        ScaffoldParameterKind.Model => Localizer.Get("msg.webTools.modelPlaceholder", "Shop.Models.Product, or Product"),
+        ScaffoldParameterKind.DbContext => Localizer.Get("msg.webTools.dbContextPlaceholder", "An existing context, or a new name"),
+        ScaffoldParameterKind.Folder => Localizer.Get("msg.webTools.folderPlaceholder", "A folder in the project"),
         _ => string.Empty,
     };
 
@@ -123,9 +123,9 @@ public sealed record ScaffolderRow(Scaffolder Scaffolder)
 
     public string Engine => Scaffolder.Engine switch
     {
-        ScaffoldEngine.DotnetNew => $"SDK item template (dotnet new {Scaffolder.Command})",
+        ScaffoldEngine.DotnetNew => Localizer.Format("msg.webTools.sdkItemTemplate", "SDK item template (dotnet new {0})", Scaffolder.Command),
         ScaffoldEngine.CodeGenerator => $"dotnet aspnet-codegenerator {Scaffolder.Command}",
-        _ => "Written by the IDE",
+        _ => Localizer.Get("msg.webTools.writtenByTheIde", "Written by the IDE"),
     };
 
     public string Icon => Scaffolder.Engine == ScaffoldEngine.CodeGenerator ? "database" : "file";
@@ -169,7 +169,7 @@ public sealed class ScaffoldViewModel : ObservableObject
 
     public string Project { get; }
 
-    public string Title => $"Add New Scaffolded Item — {Path.GetFileNameWithoutExtension(Project)}";
+    public string Title => Localizer.Format("msg.webTools.addNewScaffoldedItemTitle", "Add New Scaffolded Item — {0}", Path.GetFileNameWithoutExtension(Project));
 
     public IReadOnlyList<string> Categories => Scaffolders.Categories;
 
@@ -235,8 +235,10 @@ public sealed class ScaffoldViewModel : ObservableObject
         && (!status.ToolAvailable || status.DesignPackageVersion is null || (Scaffolder.UsesEntityFramework && status.EfToolsVersion is null));
 
     public string? ToolMessage => Scaffolder?.Engine != ScaffoldEngine.CodeGenerator ? null
-        : _status is null ? "Checking dotnet-aspnet-codegenerator…"
-        : NeedsTool ? (_status.Message ?? "The Entity Framework scaffolders need Microsoft.EntityFrameworkCore.Tools.") + " Install adds what is missing (a local tool and packages)."
+        : _status is null ? Localizer.Get("msg.webTools.checkingCodegenerator", "Checking dotnet-aspnet-codegenerator…")
+        : NeedsTool ? _status.Message is { } message
+            ? Localizer.Format("msg.webTools.messageInstallAddsWhatIsMissing", "{0} Install adds what is missing (a local tool and packages).", message)
+            : Localizer.Get("msg.webTools.efScaffoldersNeedEfTools", "The Entity Framework scaffolders need Microsoft.EntityFrameworkCore.Tools. Install adds what is missing (a local tool and packages).")
         : $"dotnet-aspnet-codegenerator {_status.ToolVersion} ({_status.ToolSource}), {SolutionDesignPackage}";
 
     private string SolutionDesignPackage => $"Microsoft.VisualStudio.Web.CodeGeneration.Design {_status?.DesignPackageVersion}";
@@ -402,8 +404,21 @@ public sealed record ServiceReferenceRow(ServiceReferenceInfo? Info, WcfReferenc
           + (wcf.Sync ? Localizer.Get("msg.serviceReferences.wcfSync", ", synchronous too") : string.Empty)
           + (wcf.Internal ? Localizer.Get("msg.serviceReferences.wcfInternal", ", internal") : string.Empty)
         : Info!.Kind == ServiceReferenceKinds.OpenApi
-            ? $"{Info.CodeGenerator ?? "NSwagCSharp"}{(Info.ClassName is { } name ? ", class " + name : string.Empty)}{(Info.Namespace is { } ns ? ", namespace " + ns : string.Empty)}"
-            : $"Services: {Info.GrpcServices ?? GrpcServiceKinds.Both}{(Info.Access is { } access ? ", " + access.ToLowerInvariant() : string.Empty)}";
+            ? OpenApiDetail(Info)
+            : Info.Access is { } access
+                ? Localizer.Format("msg.serviceReferences.grpcDetailWithAccess", "Services: {0}, {1}", Info.GrpcServices ?? GrpcServiceKinds.Both, access.ToLowerInvariant())
+                : Localizer.Format("msg.serviceReferences.grpcDetail", "Services: {0}", Info.GrpcServices ?? GrpcServiceKinds.Both);
+
+    private static string OpenApiDetail(ServiceReferenceInfo info)
+    {
+        var detail = info.CodeGenerator ?? "NSwagCSharp";
+        if (info.ClassName is { } name)
+        {
+            detail = Localizer.Format("msg.serviceReferences.openApiDetailClass", "{0}, class {1}", detail, name);
+        }
+
+        return info.Namespace is { } ns ? Localizer.Format("msg.serviceReferences.openApiDetailNamespace", "{0}, namespace {1}", detail, ns) : detail;
+    }
 
     public string Source => Wcf is { } reference ? string.Join(", ", reference.Inputs) : Info!.SourceUrl ?? Info.Include;
 
@@ -469,7 +484,7 @@ public sealed class ServiceReferencesViewModel : ObservableObject
 
     public string Project { get; }
 
-    public string Title => $"Service References — {Path.GetFileNameWithoutExtension(Project)}";
+    public string Title => Localizer.Format("msg.serviceReferences.title", "Service References — {0}", Path.GetFileNameWithoutExtension(Project));
 
     public ObservableCollection<ServiceReferenceRow> References { get; } = [];
 
@@ -828,7 +843,7 @@ public sealed class ServiceReferencesViewModel : ObservableObject
             References.Add(new ServiceReferenceRow(null, reference));
         }
 
-        Packages = result.Packages.Length == 0 ? "No code generation packages yet." : string.Join(", ", result.Packages.Select(p => $"{p.Id} {p.Version}".Trim()));
+        Packages = result.Packages.Length == 0 ? Localizer.Get("msg.serviceReferences.noCodeGenerationPackages", "No code generation packages yet.") : string.Join(", ", result.Packages.Select(p => $"{p.Id} {p.Version}".Trim()));
         Selected = References.FirstOrDefault(r => r.Location == selected) ?? References.FirstOrDefault();
         if (wcf is not null)
         {

@@ -25,7 +25,9 @@ public sealed record ExceptionGroupRow(ExceptionGroup Group)
 
     public string? Location => Group.File is { } file ? $"{Path.GetFileName(file)}:{Group.Line?.ToString(CultureInfo.InvariantCulture)}" : null;
 
-    public string AccessibleName => $"{Group.Type} thrown {Count} times by {Group.ThrowSite}{(Location is null ? string.Empty : " at " + Location)}";
+    public string AccessibleName => Location is null
+        ? Localizer.Format("msg.profilingToolViewModels.exceptionGroupAccessibleName", "{0} thrown {1} times by {2}", Group.Type, Count, Group.ThrowSite)
+        : Localizer.Format("msg.profilingToolViewModels.exceptionGroupAccessibleNameAt", "{0} thrown {1} times by {2} at {3}", Group.Type, Count, Group.ThrowSite, Location);
 }
 
 /// <summary>An exception as it was thrown.</summary>
@@ -35,7 +37,7 @@ public sealed record ExceptionEventRow(ExceptionEvent Event)
 
     public string Text => Event.Message is { } message ? $"{Event.Type}: {message}" : Event.Type;
 
-    public string AccessibleName => $"At {Time}: {Text}";
+    public string AccessibleName => Localizer.Format("msg.profilingToolViewModels.atTime", "At {0}: {1}", Time, Text);
 }
 
 /// <summary>A task or async method in the .NET Async tab, with its bar on the trace's time axis.</summary>
@@ -47,13 +49,13 @@ public sealed record AsyncTaskRow(AsyncTask Task, double TraceDuration)
 
     public string Start => (Task.Start / 1000).ToString("0.000 's'", CultureInfo.CurrentCulture);
 
-    public string Status => Task.Status ?? "running at the end";
+    public string Status => Task.Status ?? Localizer.Get("msg.profilingToolViewModels.runningAtTheEnd", "running at the end");
 
     public double BarStart => TraceDuration <= 0 ? 0 : Task.Start / TraceDuration;
 
     public double BarLength => TraceDuration <= 0 ? 0 : Task.Duration / TraceDuration;
 
-    public string AccessibleName => $"{Name}: {Duration} from {Start}, {Status}";
+    public string AccessibleName => Localizer.Format("msg.profilingToolViewModels.asyncTaskAccessibleName", "{0}: {1} from {2}, {3}", Name, Duration, Start, Status);
 }
 
 /// <summary>A thread's states over time in the Threads tab.</summary>
@@ -63,7 +65,7 @@ public sealed record ThreadTimelineRow(ThreadTimeline Thread)
 
     public string States => Thread.States;
 
-    public string Summary => string.Create(CultureInfo.CurrentCulture, $"running {Thread.Running:N0} ms · waiting {Thread.Waiting:N0} ms · blocked {Thread.Contention:N0} ms");
+    public string Summary => Localizer.Format("msg.profilingToolViewModels.threadSummary", "running {0:N0} ms · waiting {1:N0} ms · blocked {2:N0} ms", Thread.Running, Thread.Waiting, Thread.Contention);
 
     public string AccessibleName => $"{Name}: {Summary}";
 }
@@ -75,14 +77,14 @@ public sealed record ThreadPoolRow(ThreadPoolEvent Event)
 
     public string Text => Event.Kind switch
     {
-        "adjustment" => $"Worker threads → {Event.Workers.ToString(CultureInfo.CurrentCulture)} ({Event.Reason})",
-        "start" => $"A worker thread started ({Event.Workers.ToString(CultureInfo.CurrentCulture)} active)",
-        _ => $"A worker thread retired ({Event.Workers.ToString(CultureInfo.CurrentCulture)} active)",
+        "adjustment" => Localizer.Format("msg.profilingToolViewModels.workerThreadsAdjusted", "Worker threads → {0} ({1})", Event.Workers.ToString(CultureInfo.CurrentCulture), Event.Reason),
+        "start" => Localizer.Format("msg.profilingToolViewModels.workerThreadStarted", "A worker thread started ({0} active)", Event.Workers.ToString(CultureInfo.CurrentCulture)),
+        _ => Localizer.Format("msg.profilingToolViewModels.workerThreadRetired", "A worker thread retired ({0} active)", Event.Workers.ToString(CultureInfo.CurrentCulture)),
     };
 
     public bool IsStarvation => Event.Reason is "Starvation" or "CooperativeBlocking";
 
-    public string AccessibleName => $"At {Time}: {Text}";
+    public string AccessibleName => Localizer.Format("msg.profilingToolViewModels.atTime", "At {0}: {1}", Time, Text);
 }
 
 /// <summary>A request, command or span in the Activities tab, indented by its depth, with its bar.</summary>
@@ -104,7 +106,9 @@ public sealed record ActivityRow(ActivityItem Item, double TraceDuration)
 
     public bool Failed => Item.Failed;
 
-    public string AccessibleName => $"{Name}: {Duration} from {Start}{(Detail is null ? string.Empty : ", " + Detail)}";
+    public string AccessibleName => Detail is null
+        ? Localizer.Format("msg.profilingToolViewModels.activityAccessibleName", "{0}: {1} from {2}", Name, Duration, Start)
+        : Localizer.Format("msg.profilingToolViewModels.activityAccessibleNameDetail", "{0}: {1} from {2}, {3}", Name, Duration, Start, Detail);
 }
 
 /// <summary>An event in the events viewer.</summary>
@@ -118,7 +122,7 @@ public sealed record TraceEventRowViewModel(TraceEventRow Event)
 
     public string Payload => Event.Payload;
 
-    public string AccessibleName => $"At {Time}, {Name} on thread {Thread}: {Payload}";
+    public string AccessibleName => Localizer.Format("msg.profilingToolViewModels.traceEventAccessibleName", "At {0}, {1} on thread {2}: {3}", Time, Name, Thread, Payload);
 }
 
 /// <summary>An event's count by provider and name (the events viewer's summary).</summary>
@@ -128,13 +132,13 @@ public sealed record EventCountRow(EventCount Count)
 
     public string Text => Count.Count.ToString("N0", CultureInfo.CurrentCulture);
 
-    public string AccessibleName => $"{Name}: {Text} events";
+    public string AccessibleName => Localizer.Format("msg.profilingToolViewModels.eventCountAccessibleName", "{0}: {1} events", Name, Text);
 }
 
 /// <summary>A heap snapshot of the session.</summary>
 public sealed record HeapSnapshotRow(int Number, string Path, HeapSnapshot Snapshot)
 {
-    public string Text => string.Create(CultureInfo.CurrentCulture, $"Snapshot {Number}: {Snapshot.Summary.Objects:N0} objects, {DumpHeapRow.Bytes(Snapshot.Summary.Bytes)}");
+    public string Text => Localizer.Format("msg.profilingToolViewModels.heapSnapshot", "Snapshot {0}: {1:N0} objects, {2}", Number, Snapshot.Summary.Objects, DumpHeapRow.Bytes(Snapshot.Summary.Bytes));
 
     public string AccessibleName => Text;
 }
@@ -155,7 +159,9 @@ public sealed record HeapTypeRow(HeapType Type)
 
     public string? SizeDiff => Type.BytesDelta is { } delta ? (delta >= 0 ? "+" : "-") + DumpHeapRow.Bytes(Math.Abs(delta)) : null;
 
-    public string AccessibleName => $"{Name}: {Count} objects, {Size}{(CountDiff is null ? string.Empty : $", {CountDiff} objects and {SizeDiff} since the baseline")}";
+    public string AccessibleName => CountDiff is null
+        ? Localizer.Format("msg.profilingToolViewModels.heapTypeAccessibleName", "{0}: {1} objects, {2}", Name, Count, Size)
+        : Localizer.Format("msg.profilingToolViewModels.heapTypeAccessibleNameDiff", "{0}: {1} objects, {2}, {3} objects and {4} since the baseline", Name, Count, Size, CountDiff, SizeDiff);
 }
 
 /// <summary>A referrer in the paths to roots tree: a type holding the objects (expandable) or a root.</summary>
@@ -172,7 +178,7 @@ public sealed class HeapReferrerNodeViewModel : ObservableObject
         Path = path;
         if (referrer.HasChildren)
         {
-            Children.Add(new HeapReferrerNodeViewModel(owner, new HeapReferrer(int.MaxValue, "Loading…", 0, 0, false), []));
+            Children.Add(new HeapReferrerNodeViewModel(owner, new HeapReferrer(int.MaxValue, Localizer.Get("msg.profilingToolViewModels.loading", "Loading…"), 0, 0, false), []));
         }
     }
 
@@ -183,13 +189,15 @@ public sealed class HeapReferrerNodeViewModel : ObservableObject
 
     public string Name => Referrer.Name;
 
-    public string Count => Referrer.Id == int.MaxValue ? string.Empty : Referrer.Count.ToString("N0", CultureInfo.CurrentCulture) + " objects";
+    public string Count => Referrer.Id == int.MaxValue ? string.Empty : Localizer.Format("msg.profilingToolViewModels.objects", "{0:N0} objects", Referrer.Count);
 
     public string Size => Referrer.Id == int.MaxValue ? string.Empty : DumpHeapRow.Bytes(Referrer.Bytes);
 
     public bool IsRoot => Referrer.Id < 0;
 
-    public string AccessibleName => Referrer.Id == int.MaxValue ? "Loading" : $"{Name}{(IsRoot ? " (a root)" : string.Empty)}: holds {Count}, {Size}";
+    public string AccessibleName => Referrer.Id == int.MaxValue ? Localizer.Get("msg.profilingToolViewModels.loadingAccessibleName", "Loading")
+        : IsRoot ? Localizer.Format("msg.profilingToolViewModels.rootReferrerAccessibleName", "{0} (a root): holds {1}, {2}", Name, Count, Size)
+        : Localizer.Format("msg.profilingToolViewModels.referrerAccessibleName", "{0}: holds {1}, {2}", Name, Count, Size);
 
     public ObservableCollection<HeapReferrerNodeViewModel> Children { get; } = [];
 
@@ -323,10 +331,10 @@ public sealed partial class ProfilingReportViewModel
         {
             var text = profile.Kind switch
             {
-                ProfileKinds.Cpu => "CPU Usage (samples)",
-                ProfileKinds.Allocations => "Allocations (KB allocated)",
-                ProfileKinds.Contention => "Lock Contention (µs waited)",
-                ProfileKinds.Exceptions => "Exceptions (thrown)",
+                ProfileKinds.Cpu => Localizer.Get("msg.profilingToolViewModels.profileCpu", "CPU Usage (samples)"),
+                ProfileKinds.Allocations => Localizer.Get("msg.profilingToolViewModels.profileAllocations", "Allocations (KB allocated)"),
+                ProfileKinds.Contention => Localizer.Get("msg.profilingToolViewModels.profileContention", "Lock Contention (µs waited)"),
+                ProfileKinds.Exceptions => Localizer.Get("msg.profilingToolViewModels.profileExceptions", "Exceptions (thrown)"),
                 _ => profile.Kind,
             };
             Profiles.Add(new ProfileChoice(profile.Kind, text, profile.Unit));
@@ -334,7 +342,7 @@ public sealed partial class ProfilingReportViewModel
 
         if (Profiles.Count == 0)
         {
-            Profiles.Add(new ProfileChoice(ProfileKinds.Cpu, "CPU Usage (samples)", "samples"));
+            Profiles.Add(new ProfileChoice(ProfileKinds.Cpu, Localizer.Get("msg.profilingToolViewModels.profileCpu", "CPU Usage (samples)"), "samples"));
         }
 
         _selectedProfile = Profiles.FirstOrDefault(p => p.Kind == ProfileKinds.Cpu) ?? Profiles[0];
@@ -836,7 +844,7 @@ public sealed partial class ProfilingReportViewModel
 
         var speedscope = format == ExportFormats.Speedscope;
         var name = $"{Session.ProcessName}-{_selectedProfile?.Kind ?? "cpu"}{(speedscope ? ".speedscope.json" : ".trace.json")}";
-        path ??= SaveFile is null ? null : await SaveFile(speedscope ? "Export for Speedscope" : "Export as a Chromium Trace", name, "JSON files", ["*.json"]).ConfigureAwait(true);
+        path ??= SaveFile is null ? null : await SaveFile(speedscope ? Localizer.Get("msg.profilingToolViewModels.exportForSpeedscope", "Export for Speedscope") : Localizer.Get("msg.profilingToolViewModels.exportAsChromiumTrace", "Export as a Chromium Trace"), name, Localizer.Get("msg.profilingToolViewModels.jsonFiles", "JSON files"), ["*.json"]).ConfigureAwait(true);
         if (path is null)
         {
             return null;
@@ -863,7 +871,7 @@ public sealed partial class ProfilingReportViewModel
             return null;
         }
 
-        path ??= SaveFile is null ? null : await SaveFile("Save Trace As", Session.ProcessName + ".nettrace", "EventPipe traces", ["*.nettrace"]).ConfigureAwait(true);
+        path ??= SaveFile is null ? null : await SaveFile(Localizer.Get("msg.profilingToolViewModels.saveTraceAs", "Save Trace As"), Session.ProcessName + ".nettrace", Localizer.Get("msg.profilingToolViewModels.eventPipeTraces", "EventPipe traces"), ["*.nettrace"]).ConfigureAwait(true);
         if (path is null)
         {
             return null;
@@ -985,10 +993,10 @@ public sealed partial class ProfilingReportViewModel
     private void SyncBaselines()
     {
         Baselines.Clear();
-        Baselines.Add(new HeapBaselineChoice(null, "No baseline (types by size)"));
+        Baselines.Add(new HeapBaselineChoice(null, Localizer.Get("msg.profilingToolViewModels.noBaseline", "No baseline (types by size)")));
         foreach (var snapshot in Snapshots.Where(s => s != _selectedSnapshot))
         {
-            Baselines.Add(new HeapBaselineChoice(snapshot, $"Compared with snapshot {snapshot.Number.ToString(CultureInfo.CurrentCulture)} (growth)"));
+            Baselines.Add(new HeapBaselineChoice(snapshot, Localizer.Format("msg.profilingToolViewModels.comparedWithSnapshot", "Compared with snapshot {0} (growth)", snapshot.Number.ToString(CultureInfo.CurrentCulture))));
         }
 
         // A later snapshot is compared with the one before it by default: the leak hunt.
@@ -1084,7 +1092,7 @@ public sealed record CompareRowViewModel(CpuCompareRow Row)
 
     public bool Worse => Row.Delta > 0;
 
-    public string AccessibleName => $"{Name}: total {Baseline} before, {Current} now ({Delta}); self {Self}";
+    public string AccessibleName => Localizer.Format("msg.profilingToolViewModels.compareRowAccessibleName", "{0}: total {1} before, {2} now ({3}); self {4}", Name, Baseline, Current, Delta, Self);
 }
 
 /// <summary>
@@ -1114,7 +1122,7 @@ public sealed class ProfilingComparisonViewModel : ObservableObject, ILoadable, 
 
     public ProfilerSession Session { get; }
 
-    public string Title => $"{Session.Name} compared with {Baseline.Name}";
+    public string Title => Localizer.Format("msg.profilingToolViewModels.comparisonTitle", "{0} compared with {1}", Session.Name, Baseline.Name);
 
     public ObservableCollection<CompareRowViewModel> Functions { get; } = [];
 

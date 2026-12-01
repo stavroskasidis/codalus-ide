@@ -47,7 +47,7 @@ public sealed class ThemePicture
         [
             Line(1, Keyword("public "), Keyword("class "), Type("Cart")),
             Line(2, Plain("{")),
-            Line(3, Comment("    // The total")),
+            Line(3, Comment("    " + Localizer.Get("msg.themePicture.codeComment", "// The total"))),
             Line(4, Keyword("    int "), Method("Count"), Plain("()")),
             Line(5, Plain("        => "), Number("42"), Plain(";")),
             Line(6, Keyword("    string "), Plain("Id = "), String("\"A\""), Plain(";")),

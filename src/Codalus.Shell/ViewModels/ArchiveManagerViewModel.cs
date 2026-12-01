@@ -69,7 +69,7 @@ public sealed class ArchiveRowViewModel(AppArchive archive)
 /// </summary>
 public sealed class ArchiveManagerViewModel : ObservableObject
 {
-    public const string AllApps = "All apps";
+    public static string AllApps => Localizer.Get("msg.archiveManager.allApps", "All apps");
 
     private readonly ArchiveService _service;
     private readonly ArchiveManagerActions _actions;
@@ -184,7 +184,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
         }
     }
 
-    public string Title => App is { } app ? "Archives: " + app.Name : "Archive Manager";
+    public string Title => App is { } app ? Localizer.Format("msg.archiveManager.titleOfApp", "Archives: {0}", app.Name) : Localizer.Get("msg.archiveManager.title", "Archive Manager");
 
     // ------------------------------------------------------------------ a new archive
 
@@ -667,7 +667,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
         var publisher = _selected?.Archive.Publisher;
         foreach (var store in _storeCertificates.Where(c => Distribution.SubjectMatches(c.Subject, publisher)))
         {
-            Certificates.Add(new Choice<object>($"{store.Subject} ({store.Thumbprint[..8]}…, certificate store)", store));
+            Certificates.Add(new Choice<object>(Localizer.Format("msg.archiveManager.storeCertificate", "{0} ({1}…, certificate store)", store.Subject, store.Thumbprint[..8]), store));
         }
 
         foreach (var file in _service.Identities.Certificates())
@@ -811,8 +811,10 @@ public sealed class ArchiveManagerViewModel : ObservableObject
             return;
         }
 
-        var where = row.Archive.IsXcodeArchive ? " It is Xcode's archive too: Xcode's Organizer won't list it either." : string.Empty;
-        if (!await _actions.Confirm("Delete Archive", $"Delete the archive of {row.Name} {row.Version} for {row.Platform} from {row.Created}, and its distributions? This can't be undone.{where}", "Delete").ConfigureAwait(true))
+        var question = row.Archive.IsXcodeArchive
+            ? Localizer.Format("msg.archiveManager.deleteXcodeArchiveQuestion", "Delete the archive of {0} {1} for {2} from {3}, and its distributions? This can't be undone. It is Xcode's archive too: Xcode's Organizer won't list it either.", row.Name, row.Version, row.Platform, row.Created)
+            : Localizer.Format("msg.archiveManager.deleteArchiveQuestion", "Delete the archive of {0} {1} for {2} from {3}, and its distributions? This can't be undone.", row.Name, row.Version, row.Platform, row.Created);
+        if (!await _actions.Confirm(Localizer.Get("msg.archiveManager.deleteArchiveTitle", "Delete Archive"), question, Localizer.Get("msg.archiveManager.delete", "Delete")).ConfigureAwait(true))
         {
             return;
         }
@@ -890,7 +892,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
     private async Task RemoveKeystoreAsync()
     {
         if (_keystore is not { } keystore
-            || !await _actions.Confirm("Remove Signing Key", $"Remove {keystore.Label} from your signing keys, and its passwords from the credential store? The keystore file stays where it is.", "Remove").ConfigureAwait(true))
+            || !await _actions.Confirm(Localizer.Get("msg.archiveManager.removeSigningKeyTitle", "Remove Signing Key"), Localizer.Format("msg.archiveManager.removeSigningKeyQuestion", "Remove {0} from your signing keys, and its passwords from the credential store? The keystore file stays where it is.", keystore.Label), Localizer.Get("msg.archiveManager.remove", "Remove")).ConfigureAwait(true))
         {
             return;
         }

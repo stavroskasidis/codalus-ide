@@ -246,7 +246,7 @@ public sealed class ThreadRow(DapThread thread, string location, bool isCurrent,
 
     public string IdText => DisplayId.ToString(CultureInfo.InvariantCulture);
 
-    public string Name => string.IsNullOrEmpty(Thread.Name) ? "<No Name>" : Thread.Name;
+    public string Name => string.IsNullOrEmpty(Thread.Name) ? Localizer.Get("msg.debugDepth.noName", "<No Name>") : Thread.Name;
 
     public string Location { get; } = location;
 
@@ -294,7 +294,24 @@ public sealed class ThreadRow(DapThread thread, string location, bool isCurrent,
         }
     }
 
-    public string AccessibleName => $"Thread {IdText} {Name}, {Location}{(IsCurrent ? ", current" : string.Empty)}{(IsFlagged ? ", flagged" : string.Empty)}{(IsFrozen ? ", frozen" : string.Empty)}";
+    public string AccessibleName
+    {
+        get
+        {
+            var name = Localizer.Format("msg.debugDepth.threadAccessibleName", "Thread {0} {1}, {2}", IdText, Name, Location);
+            if (IsCurrent)
+            {
+                name = Localizer.Format("msg.debugDepth.threadCurrent", "{0}, current", name);
+            }
+
+            if (IsFlagged)
+            {
+                name = Localizer.Format("msg.debugDepth.threadFlagged", "{0}, flagged", name);
+            }
+
+            return IsFrozen ? Localizer.Format("msg.debugDepth.threadFrozen", "{0}, frozen", name) : name;
+        }
+    }
 }
 
 /// <summary>
@@ -389,7 +406,7 @@ public sealed class ThreadsViewModel : ObservableObject, IShownAware
         var rows = new List<ThreadRow>();
         foreach (var thread in _debugger.Threads.Where(t => !_flaggedOnly || _flagged.Contains(t.Id)))
         {
-            var location = tops.TryGetValue(thread.Id, out var frame) ? frame.Name : "[External Code]";
+            var location = tops.TryGetValue(thread.Id, out var frame) ? frame.Name : Localizer.Get("msg.debugDepth.externalCode", "[External Code]");
             rows.Add(new ThreadRow(thread, location, thread.Id == _debugger.SelectedThreadId, _flagged.Contains(thread.Id), (row, flagged) =>
             {
                 if (flagged)
@@ -443,9 +460,9 @@ public sealed record ModuleRow(DebugModule Module)
 
     public string SymbolStatus => Module.SymbolStatus ?? string.Empty;
 
-    public string Optimized => Module.IsOptimized switch { true => "Yes", false => "No", _ => string.Empty };
+    public string Optimized => Module.IsOptimized switch { true => Localizer.Get("msg.debugDepth.yes", "Yes"), false => Localizer.Get("msg.debugDepth.no", "No"), _ => string.Empty };
 
-    public string UserCode => Module.IsUserCode switch { true => "Yes", false => "No", _ => string.Empty };
+    public string UserCode => Module.IsUserCode switch { true => Localizer.Get("msg.debugDepth.yes", "Yes"), false => Localizer.Get("msg.debugDepth.no", "No"), _ => string.Empty };
 
     public string Order => (Module.Order + 1).ToString(CultureInfo.InvariantCulture);
 
@@ -558,7 +575,13 @@ public sealed class ExceptionTypeRow(string type, bool breaks, ExceptionSettings
         set => settings.SetCondition(Type, value);
     }
 
-    public string AccessibleName => $"{Type}, {(BreakWhenThrown ? "breaks when thrown" : "doesn't break when thrown")}{(settings.ConditionOf(Type) is { } c ? ", in modules " + c : string.Empty)}";
+    public string AccessibleName => (BreakWhenThrown, settings.ConditionOf(Type)) switch
+    {
+        (true, { } modules) => Localizer.Format("msg.debugDepth.breaksWhenThrownInModules", "{0}, breaks when thrown, in modules {1}", Type, modules),
+        (true, null) => Localizer.Format("msg.debugDepth.breaksWhenThrown", "{0}, breaks when thrown", Type),
+        (false, { } modules) => Localizer.Format("msg.debugDepth.doesntBreakWhenThrownInModules", "{0}, doesn't break when thrown, in modules {1}", Type, modules),
+        (false, null) => Localizer.Format("msg.debugDepth.doesntBreakWhenThrown", "{0}, doesn't break when thrown", Type),
+    };
 }
 
 /// <summary>The Exception Settings window (ADR 0021): which exception types break when thrown.</summary>
@@ -667,12 +690,12 @@ public static class Visualizers
 {
     public static string Title(VisualizerKind kind) => kind switch
     {
-        VisualizerKind.Json => "JSON Visualizer",
-        VisualizerKind.Xml => "XML Visualizer",
-        VisualizerKind.Html => "HTML Visualizer",
-        VisualizerKind.Grid => "Grid Visualizer",
-        VisualizerKind.Image => "Image Visualizer",
-        _ => "Text Visualizer",
+        VisualizerKind.Json => Localizer.Get("msg.debugDepth.jsonVisualizer", "JSON Visualizer"),
+        VisualizerKind.Xml => Localizer.Get("msg.debugDepth.xmlVisualizer", "XML Visualizer"),
+        VisualizerKind.Html => Localizer.Get("msg.debugDepth.htmlVisualizer", "HTML Visualizer"),
+        VisualizerKind.Grid => Localizer.Get("msg.debugDepth.gridVisualizer", "Grid Visualizer"),
+        VisualizerKind.Image => Localizer.Get("msg.debugDepth.imageVisualizer", "Image Visualizer"),
+        _ => Localizer.Get("msg.debugDepth.textVisualizer", "Text Visualizer"),
     };
 
     /// <summary>The file extension that picks the visualizer's grammar.</summary>
