@@ -5,6 +5,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 ## 1.2.0
 
 **New since 1.1.1:**
+- **Checkout asks what to do with uncommitted changes** ([user guide](docs/user-guide/git.md#the-branch-drop-down)): as in the classic IDE, checking out a branch with changes offers to bring them to the branch (saying whether conflicts are expected, and merging them when they are), stash them (new files too), or discard them. Every checkout asks, Common branches with all repositories shown once for them all; the setting `git.switchWithChanges` can always bring or stash instead.
 - **The menu in the title bar on Linux** ([user guide](docs/user-guide/settings.md#the-window), [#619](https://github.com/codalus-dev/codalus-ide/issues/619)): as on Windows, the menu, the search box and the solution's name are the window's title bar, with the minimize, maximize and close buttons in the title bar's colors, which leaves more room for code. It works on X11 and on Wayland (through XWayland). **Merge Menu into Title Bar** (Options → Environment → Appearance) turns it off, at the next start, for the window manager's own title bar. On Windows too, the minimize, maximize and close buttons now take the theme's title bar colors, and close turns red under the pointer.
 
 **Fixed and changed since 1.1.1:**
