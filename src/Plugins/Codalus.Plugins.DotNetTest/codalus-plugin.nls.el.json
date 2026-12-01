@@ -1,0 +1,19 @@
+{
+  "displayName": "Έλεγχοι .NET",
+  "description": "Εντοπίζει, εκτελεί και κάνει εντοπισμό σφαλμάτων σε ελέγχους xUnit, NUnit, MSTest και TUnit σε VSTest και Microsoft.Testing.Platform, με κάλυψη από το Coverlet.",
+  "command.dotnettest.createUnitTests.title": "Δημιουργία ελέγχων μονάδας…",
+  "setting.testing.platform.description": "Η πλατφόρμα ελέγχων για έργα που υποστηρίζουν και τις δύο.",
+  "setting.testing.platform.enum.auto": "Microsoft.Testing.Platform για έργα που την ενεργοποιούν, αλλιώς VSTest",
+  "setting.testing.platform.enum.vstest": "Πάντα VSTest",
+  "setting.testing.platform.enum.mtp": "Microsoft.Testing.Platform όπου το έργο την υποστηρίζει",
+  "setting.testing.runSettingsFile.description": "Ένα αρχείο .runsettings για έργα VSTest (σχετικά με τον φάκελο της λύσης). Κενό: κανένα.",
+  "setting.testing.targetFramework.description": "Το πλαίσιο προορισμού που ελέγχεται σε έργα με πολλούς προορισμούς (για παράδειγμα net10.0). Κενό: κάθε πλαίσιο.",
+  "setting.testing.architecture.description": "Η αρχιτεκτονική διεργασίας των κεντρικών υπολογιστών ελέγχων VSTest.",
+  "setting.testing.architecture.enum.default": "Του έργου",
+  "setting.testing.parallel.description": "Παράλληλη εκτέλεση έργων ελέγχων (VSTest: MaxCpuCount).",
+  "setting.testing.environment.description": "Μεταβλητές περιβάλλοντος για διεργασίες ελέγχων, ως NAME=τιμή.",
+  "setting.testing.runAfterBuild.description": "Μετά από μια δόμηση, εκτέλεση των ελέγχων των έργων ελέγχων που δομήθηκαν.",
+  "setting.testing.discoverAfterBuild.description": "Μετά από μια δόμηση, ερώτηση των εκτελεστών ελέγχων για τους ελέγχους (εμφανίζονται θεωρίες, γραμμές δεδομένων και παραγόμενοι έλεγχοι).",
+  "setting.coverage.include.description": "Φίλτρα συμπερίληψης του Coverlet, όπως [MyApp]* (κενό: τα δικά της έργα της λύσης που δεν είναι έλεγχοι).",
+  "setting.coverage.exclude.description": "Φίλτρα εξαίρεσης του Coverlet, όπως [*]MyApp.Generated.*."
+}

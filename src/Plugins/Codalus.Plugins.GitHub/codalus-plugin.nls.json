@@ -1,0 +1,5 @@
+{
+  "description": "Pull requests, review comments, checks, issues and publishing for GitHub and GitHub Enterprise Server. Inactive until you sign in.",
+  "setting.github.serverUrl.description": "The GitHub server: https://github.com, or a GitHub Enterprise Server's address.",
+  "setting.github.oauthClientId.description": "The client id of the OAuth app used to sign in with a device code. The default is Codalus IDE's app on github.com; a GitHub Enterprise Server needs its own. Empty: sign in with a personal access token."
+}

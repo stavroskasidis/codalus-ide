@@ -1,0 +1,7 @@
+{
+  "description": "Pull request, σχόλια αναθεώρησης, pipeline, στοιχεία εργασίας και δημοσίευση για Azure DevOps. Ανενεργό μέχρι να συνδεθείτε.",
+  "setting.azureDevOps.serverUrl.description": "Ο διακομιστής Azure DevOps: https://dev.azure.com ή η διεύθυνση ενός Azure DevOps Server χωρίς τη συλλογή (https://tfs.contoso.com/tfs). Ορίζεται όταν συνδέεστε από ένα αποθετήριο του οποίου το απομακρυσμένο βρίσκεται σε Azure DevOps Server.",
+  "setting.azureDevOps.authorityUrl.description": "Η αρχή Microsoft Entra ID για σύνδεση με κωδικό συσκευής.",
+  "setting.azureDevOps.profileUrl.description": "Η υπηρεσία προφίλ του Azure DevOps (ποιος είναι συνδεδεμένος, οι οργανισμοί του).",
+  "setting.azureDevOps.oauthClientId.description": "Το αναγνωριστικό πελάτη της εφαρμογής Microsoft Entra ID που χρησιμοποιείται για σύνδεση με κωδικό συσκευής. Η προεπιλογή είναι η εφαρμογή του Codalus IDE, για τις υπηρεσίες Azure DevOps (dev.azure.com). Ένας Azure DevOps Server συνδέεται αντί γι' αυτό με τον λογαριασμό σας των Windows ή με ένα διακριτικό. Κενό: σύνδεση με προσωπικό διακριτικό πρόσβασης."
+}

@@ -1,0 +1,7 @@
+{
+  "description": "Pull request, commenti di revisione, pipeline, elementi di lavoro e pubblicazione per Azure DevOps. Inattivo finché non si accede.",
+  "setting.azureDevOps.serverUrl.description": "Il server Azure DevOps: https://dev.azure.com o l'indirizzo di un Azure DevOps Server senza la raccolta (https://tfs.contoso.com/tfs). Viene impostato quando si accede da un repository il cui remoto è su un Azure DevOps Server.",
+  "setting.azureDevOps.authorityUrl.description": "L'autorità Microsoft Entra ID per l'accesso con un codice dispositivo.",
+  "setting.azureDevOps.profileUrl.description": "Il servizio profili di Azure DevOps (chi ha eseguito l'accesso, le sue organizzazioni).",
+  "setting.azureDevOps.oauthClientId.description": "L'ID client dell'app Microsoft Entra ID usata per accedere con un codice dispositivo. Il valore predefinito è l'app di Codalus IDE, per Azure DevOps Services (dev.azure.com). Un Azure DevOps Server accede invece con l'account Windows o un token. Vuoto: accesso con un token di accesso personale."
+}

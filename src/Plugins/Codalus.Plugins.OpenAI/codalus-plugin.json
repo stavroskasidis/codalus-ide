@@ -1,31 +1,31 @@
 {
   "id": "codalus.openai",
   "version": "0.1.0",
-  "displayName": "OpenAI-compatible models",
+  "displayName": "%displayName%",
   "publisher": "codalus",
-  "description": "AI assistance through OpenAI's chat completions API: OpenAI, any compatible endpoint (LM Studio, llama.cpp, vLLM, a gateway), and Ollama on this machine. Inactive until you pick one of its providers.",
+  "description": "%description%",
   "engines": { "codalus": "^1.0.0" },
   "entry": { "runtime": "dotnet", "assembly": "Codalus.Plugins.OpenAI.dll" },
   "enableProposedApi": true,
   "permissions": ["network", "secrets"],
   "contributes": {
     "languageModelProviders": [
-      { "id": "openai", "label": "OpenAI-compatible", "description": "OpenAI, or any endpoint that serves its chat completions API. A key, when the endpoint needs one, is kept in the OS credential store." },
-      { "id": "ollama", "label": "Ollama", "description": "Models running in Ollama on this machine: nothing leaves it.", "local": true }
+      { "id": "openai", "label": "%provider.openai.label%", "description": "%provider.openai.description%" },
+      { "id": "ollama", "label": "Ollama", "description": "%provider.ollama.description%", "local": true }
     ],
     "settings": {
-      "title": "AI: OpenAI-compatible",
+      "title": "%settings.title%",
       "properties": {
         "ai.openai.endpoint": {
           "type": "string",
           "default": "https://api.openai.com/v1",
-          "description": "The base URL of the chat completions API: OpenAI's, or a compatible server's (for example http://localhost:1234/v1 for LM Studio).",
+          "description": "%setting.ai.openai.endpoint.description%",
           "scope": "user"
         },
         "ai.ollama.endpoint": {
           "type": "string",
           "default": "http://localhost:11434/v1",
-          "description": "The base URL of Ollama's OpenAI-compatible API.",
+          "description": "%setting.ai.ollama.endpoint.description%",
           "scope": "user"
         }
       }

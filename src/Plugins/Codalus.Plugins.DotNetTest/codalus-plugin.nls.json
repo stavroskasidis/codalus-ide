@@ -1,0 +1,19 @@
+{
+  "displayName": ".NET Tests",
+  "description": "Discovers, runs and debugs xUnit, NUnit, MSTest and TUnit tests on VSTest and Microsoft.Testing.Platform, with coverage from Coverlet.",
+  "command.dotnettest.createUnitTests.title": "Create Unit Tests…",
+  "setting.testing.platform.description": "The test platform for projects that support both.",
+  "setting.testing.platform.enum.auto": "Microsoft.Testing.Platform for projects that enable it, VSTest otherwise",
+  "setting.testing.platform.enum.vstest": "Always VSTest",
+  "setting.testing.platform.enum.mtp": "Microsoft.Testing.Platform where the project supports it",
+  "setting.testing.runSettingsFile.description": "A .runsettings file for VSTest projects (relative to the solution folder). Empty: none.",
+  "setting.testing.targetFramework.description": "The target framework to test in multi-targeted projects (for example net10.0). Empty: every framework.",
+  "setting.testing.architecture.description": "The process architecture of VSTest test hosts.",
+  "setting.testing.architecture.enum.default": "The project's",
+  "setting.testing.parallel.description": "Run test projects in parallel (VSTest: MaxCpuCount).",
+  "setting.testing.environment.description": "Environment variables for test processes, as NAME=value.",
+  "setting.testing.runAfterBuild.description": "After a build, run the tests of the test projects it built.",
+  "setting.testing.discoverAfterBuild.description": "After a build, ask the test runners for the tests (theories, data rows and generated tests appear).",
+  "setting.coverage.include.description": "Coverlet include filters, such as [MyApp]* (empty: the solution's own non-test projects).",
+  "setting.coverage.exclude.description": "Coverlet exclude filters, such as [*]MyApp.Generated.*."
+}

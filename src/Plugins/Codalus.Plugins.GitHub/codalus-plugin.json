@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "displayName": "GitHub",
   "publisher": "codalus",
-  "description": "Pull requests, review comments, checks, issues and publishing for GitHub and GitHub Enterprise Server. Inactive until you sign in.",
+  "description": "%description%",
   "engines": { "codalus": "^1.0.0" },
   "entry": { "runtime": "dotnet", "assembly": "Codalus.Plugins.GitHub.dll" },
   "contributes": {
@@ -16,13 +16,13 @@
         "github.serverUrl": {
           "type": "string",
           "default": "https://github.com",
-          "description": "The GitHub server: https://github.com, or a GitHub Enterprise Server's address.",
+          "description": "%setting.github.serverUrl.description%",
           "scope": "user"
         },
         "github.oauthClientId": {
           "type": "string",
           "default": "Ov23lieq6uB5CAp48llO",
-          "description": "The client id of the OAuth app used to sign in with a device code. The default is Codalus IDE's app on github.com; a GitHub Enterprise Server needs its own. Empty: sign in with a personal access token.",
+          "description": "%setting.github.oauthClientId.description%",
           "scope": "user"
         }
       }

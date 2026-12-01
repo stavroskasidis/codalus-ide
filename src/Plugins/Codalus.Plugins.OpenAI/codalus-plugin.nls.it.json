@@ -1,0 +1,10 @@
+{
+  "displayName": "Modelli compatibili con OpenAI",
+  "description": "Assistenza IA tramite l'API chat completions di OpenAI: OpenAI, qualsiasi endpoint compatibile (LM Studio, llama.cpp, vLLM, un gateway) e Ollama su questo computer. Inattiva finché non si sceglie uno dei suoi provider.",
+  "provider.openai.label": "Compatibile con OpenAI",
+  "provider.openai.description": "OpenAI, o qualsiasi endpoint che ne serve l'API chat completions. Una chiave, quando l'endpoint ne richiede una, è conservata nell'archivio credenziali del sistema operativo.",
+  "provider.ollama.description": "Modelli eseguiti in Ollama su questo computer: nulla esce dal computer.",
+  "settings.title": "IA: compatibile con OpenAI",
+  "setting.ai.openai.endpoint.description": "L'URL di base dell'API chat completions: quella di OpenAI o quella di un server compatibile (ad esempio http://localhost:1234/v1 per LM Studio).",
+  "setting.ai.ollama.endpoint.description": "L'URL di base dell'API compatibile con OpenAI di Ollama."
+}

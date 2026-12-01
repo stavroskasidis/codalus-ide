@@ -1,0 +1,10 @@
+{
+  "displayName": "OpenAI-compatible models",
+  "description": "AI assistance through OpenAI's chat completions API: OpenAI, any compatible endpoint (LM Studio, llama.cpp, vLLM, a gateway), and Ollama on this machine. Inactive until you pick one of its providers.",
+  "provider.openai.label": "OpenAI-compatible",
+  "provider.openai.description": "OpenAI, or any endpoint that serves its chat completions API. A key, when the endpoint needs one, is kept in the OS credential store.",
+  "provider.ollama.description": "Models running in Ollama on this machine: nothing leaves it.",
+  "settings.title": "AI: OpenAI-compatible",
+  "setting.ai.openai.endpoint.description": "The base URL of the chat completions API: OpenAI's, or a compatible server's (for example http://localhost:1234/v1 for LM Studio).",
+  "setting.ai.ollama.endpoint.description": "The base URL of Ollama's OpenAI-compatible API."
+}
