@@ -507,9 +507,8 @@ public sealed class DeclarativeView : UserControl
                 continue;
             }
 
-            var entry = new MenuItem { Header = child.Text ?? child.Id, IsEnabled = !child.Disabled };
-            Avalonia.Automation.AutomationProperties.SetName(entry, child.Text ?? child.Id ?? string.Empty);
-            entry.Click += (_, _) => Raise(child.Id ?? string.Empty, "click");
+            var entry = MenuEntry.Create(child.Text ?? child.Id ?? string.Empty, null, click: () => Raise(child.Id ?? string.Empty, "click"));
+            entry.IsEnabled = !child.Disabled;
             flyout.Items.Add(entry);
         }
 
