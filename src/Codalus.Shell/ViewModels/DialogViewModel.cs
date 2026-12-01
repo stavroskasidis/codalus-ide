@@ -70,8 +70,11 @@ public sealed record DialogAlternative(string Id, string Label, bool Selected)
     /// <summary>The command it runs, in the editor's font.</summary>
     public string? Command { get; init; }
 
-    /// <summary>What to know before picking it, with the warning icon.</summary>
+    /// <summary>What to know before picking it, with <see cref="NoteIcon"/>.</summary>
     public string? Note { get; init; }
+
+    /// <summary>The note's icon (an <see cref="Controls.Icon"/> kind): the warning icon, or <c>check</c> for good news (Checkout's "No conflicts expected").</summary>
+    public string NoteIcon { get; init; } = "warning";
 }
 
 /// <summary>A radio button of the dialog's alternatives.</summary>
@@ -94,6 +97,8 @@ public sealed class DialogAlternativeViewModel(DialogAlternative alternative) : 
     public string? Note { get; } = alternative.Note;
 
     public bool HasNote => Note is { Length: > 0 };
+
+    public string NoteIcon { get; } = alternative.NoteIcon;
 
     public bool IsSelected
     {
