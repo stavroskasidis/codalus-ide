@@ -128,7 +128,11 @@ public sealed partial class ShellHost
         }
 
         PluginList.Refresh();
-        if (await Workbench.Notifications.Info($"The plugin {pluginId} is turned {(off ? "off" : "on")} from the next start.", "Restart Now").Result.ConfigureAwait(true) == "Restart Now")
+        var restartNow = Localizer.Get("msg.restart.restartNow", "Restart Now");
+        var message = off
+            ? Localizer.Format("msg.restart.pluginTurnedOffFromNextStart", "The plugin {0} is turned off from the next start.", pluginId)
+            : Localizer.Format("msg.restart.pluginTurnedOnFromNextStart", "The plugin {0} is turned on from the next start.", pluginId);
+        if (await Workbench.Notifications.Info(message, restartNow).Result.ConfigureAwait(true) == restartNow)
         {
             Restart();
         }

@@ -44,16 +44,17 @@ public sealed partial class ShellHost
             return Said(Localizer.Format("msg.import.nothingInAppliesToCodalus", "Nothing in {0} applies to Codalus IDE.", folder));
         }
 
+        var import = Localizer.Get("msg.import.import", "Import");
         if (confirm && await Workbench.Notifications.Info(
-                Localizer.Format("msg.import.importSettingsAndKeyboardShortcutsFrom", "Import {0} settings and {1} keyboard shortcuts from VS Code ({2})? They replace yours for the same settings.", settings.Imported.Count, keybindings.Imported.Count, folder), "Import").Result.ConfigureAwait(true) != "Import")
+                Localizer.Format("msg.import.importSettingsAndKeyboardShortcutsFrom", "Import {0} settings and {1} keyboard shortcuts from VS Code ({2})? They replace yours for the same settings.", settings.Imported.Count, keybindings.Imported.Count, folder), import).Result.ConfigureAwait(true) != import)
         {
             return null;
         }
 
         await ApplyImportAsync(folder, settings, keybindings, mergeColors: false).ConfigureAwait(true);
         var skipped = settings.Skipped.Count + keybindings.Skipped.Count;
-        return Said($"Imported {settings.Imported.Count} settings and {keybindings.Imported.Count} keyboard shortcuts from VS Code."
-            + (skipped > 0 ? $" {skipped} didn't apply here (the Codalus IDE log lists them)." : string.Empty));
+        return Said(Localizer.Format("msg.import.importedFromVsCode", "Imported {0} settings and {1} keyboard shortcuts from VS Code.", settings.Imported.Count, keybindings.Imported.Count)
+            + (skipped > 0 ? " " + Localizer.Format("msg.import.didntApplyHere", "{0} didn't apply here (the Codalus IDE log lists them).", skipped) : string.Empty));
     }
 
     /// <summary>
@@ -81,19 +82,22 @@ public sealed partial class ShellHost
         var (settings, keybindings) = (result.Settings, result.Keybindings);
         if (settings.Imported.Count == 0 && keybindings.Imported.Count == 0)
         {
-            return Said($"Nothing in {Path.GetFileName(path)} applies to Codalus IDE" + (settings.Skipped.Count > 0 ? $": {settings.Skipped[0].Name} {settings.Skipped[0].Reason}." : "."));
+            return Said(settings.Skipped.Count > 0
+                ? Localizer.Format("msg.import.nothingInAppliesToCodalusBecause", "Nothing in {0} applies to Codalus IDE: {1} {2}.", Path.GetFileName(path), settings.Skipped[0].Name, settings.Skipped[0].Reason)
+                : Localizer.Format("msg.import.nothingInAppliesToCodalus", "Nothing in {0} applies to Codalus IDE.", Path.GetFileName(path)));
         }
 
+        var import = Localizer.Get("msg.import.import", "Import");
         if (confirm && await Workbench.Notifications.Info(
-                Localizer.Format("msg.import.importSettingsAndKeyboardShortcutsFrom2", "Import {0} settings and {1} keyboard shortcuts from {2}? Colors are added to yours; other settings replace yours.", settings.Imported.Count, keybindings.Imported.Count, Path.GetFileName(path)), "Import").Result.ConfigureAwait(true) != "Import")
+                Localizer.Format("msg.import.importSettingsAndKeyboardShortcutsFrom2", "Import {0} settings and {1} keyboard shortcuts from {2}? Colors are added to yours; other settings replace yours.", settings.Imported.Count, keybindings.Imported.Count, Path.GetFileName(path)), import).Result.ConfigureAwait(true) != import)
         {
             return null;
         }
 
         await ApplyImportAsync(path, settings, keybindings, mergeColors: true).ConfigureAwait(true);
         var skipped = settings.Skipped.Count + keybindings.Skipped.Count;
-        return Said($"Imported {settings.Imported.Count} settings and {keybindings.Imported.Count} keyboard shortcuts from {Path.GetFileName(path)}."
-            + (skipped > 0 ? $" {skipped} didn't apply here (the Codalus IDE log lists them)." : string.Empty));
+        return Said(Localizer.Format("msg.import.importedFromFile", "Imported {0} settings and {1} keyboard shortcuts from {2}.", settings.Imported.Count, keybindings.Imported.Count, Path.GetFileName(path))
+            + (skipped > 0 ? " " + Localizer.Format("msg.import.didntApplyHere", "{0} didn't apply here (the Codalus IDE log lists them).", skipped) : string.Empty));
     }
 
     /// <summary>An import's outcome, as a notification, returned for the first-run setup to show.</summary>

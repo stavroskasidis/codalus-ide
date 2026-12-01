@@ -996,11 +996,12 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var uninstall = Localizer.Get("msg.packageManagerViewModel.uninstall", "Uninstall");
         var answer = await _context.Dialogs.ShowAsync(new DialogRequest(
-            $"Uninstall {details.Id}?",
-            $"{details.Id} will be removed from {string.Join(", ", targets.Select(Path.GetFileNameWithoutExtension))}.",
-            ["Uninstall", "Cancel"]) { IsDanger = true }).ConfigureAwait(true);
-        if (answer.Button != "Uninstall")
+            Localizer.Format("msg.packageManagerViewModel.uninstallPackage", "Uninstall {0}?", details.Id),
+            Localizer.Format("msg.packageManagerViewModel.willBeRemovedFrom", "{0} will be removed from {1}.", details.Id, string.Join(", ", targets.Select(Path.GetFileNameWithoutExtension))),
+            [uninstall, Localizer.Get("msg.packageManagerViewModel.cancel", "Cancel")]) { IsDanger = true }).ConfigureAwait(true);
+        if (answer.Button != uninstall)
         {
             return;
         }
@@ -1062,13 +1063,14 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
 
     private async Task<bool> AcceptLicenseAsync(PackageDetailsViewModel details, string version)
     {
-        var licence = details.LicenseText ?? details.LicenseUrl ?? "(see the package's licence)";
+        var licence = details.LicenseText ?? details.LicenseUrl ?? Localizer.Get("msg.packageManagerViewModel.seeThePackagesLicence", "(see the package's licence)");
+        var accept = Localizer.Get("msg.packageManagerViewModel.iAccept", "I Accept");
+        var decline = Localizer.Get("msg.packageManagerViewModel.iDecline", "I Decline");
         var answer = await _context.Dialogs.ShowAsync(new DialogRequest(
-            "License Acceptance",
-            $"{details.Id} {version} requires you to accept its licence terms before installing it.\n\nLicence: {licence}\n\n"
-            + "By clicking \"I Accept\", you agree to the licence terms of the package. Codalus IDE does not grant licences to third-party packages.",
-            ["I Accept", "I Decline"]) { DefaultButton = "I Decline" }).ConfigureAwait(true);
-        return answer.Button == "I Accept";
+            Localizer.Get("msg.packageManagerViewModel.licenseAcceptance", "License Acceptance"),
+            Localizer.Format("msg.packageManagerViewModel.requiresYouToAcceptItsLicence", "{0} {1} requires you to accept its licence terms before installing it.\n\nLicence: {2}\n\nBy clicking \"{3}\", you agree to the licence terms of the package. Codalus IDE does not grant licences to third-party packages.", details.Id, version, licence, accept),
+            [accept, decline]) { DefaultButton = decline }).ConfigureAwait(true);
+        return answer.Button == accept;
     }
 
     private enum CentralChoice
@@ -1099,17 +1101,17 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
             .Select(p => p.Name)
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        var buttons = targets.Count == 1 ? new[] { "Change Central Version", "Override in This Project", "Cancel" } : ["Change Central Version", "Cancel"];
+        var change = Localizer.Get("msg.packageManagerViewModel.changeCentralVersion", "Change Central Version");
+        var overrideHere = Localizer.Get("msg.packageManagerViewModel.overrideInThisProject", "Override in This Project");
+        var cancel = Localizer.Get("msg.packageManagerViewModel.cancel", "Cancel");
+        var buttons = targets.Count == 1 ? new[] { change, overrideHere, cancel } : [change, cancel];
         var answer = await _context.Dialogs.ShowAsync(new DialogRequest(
-            "Change the central version?",
-            $"{id} {existing.CentralVersion} is set in {string.Join(", ", files.Select(Path.GetFileName))}. Changing it to {version} affects {affected.Count} project(s): {string.Join(", ", affected)}.",
+            Localizer.Get("msg.packageManagerViewModel.changeTheCentralVersion", "Change the central version?"),
+            Localizer.Format("msg.packageManagerViewModel.isSetInChangingItAffects", "{0} {1} is set in {2}. Changing it to {3} affects {4} project(s): {5}.", id, existing.CentralVersion, string.Join(", ", files.Select(Path.GetFileName)), version, affected.Count, string.Join(", ", affected)),
             buttons)).ConfigureAwait(true);
-        return answer.Button switch
-        {
-            "Change Central Version" => CentralChoice.Change,
-            "Override in This Project" => CentralChoice.Override,
-            _ => null,
-        };
+        return answer.Button == change ? CentralChoice.Change
+            : answer.Button == overrideHere ? CentralChoice.Override
+            : (CentralChoice?)null;
     }
 
     // ------------------------------------------------------------------ helpers

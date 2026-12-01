@@ -654,7 +654,7 @@ public sealed partial class ShellHost : IEditorServices
         {
             if (await client.MetadataTextAsync(uri, CancellationToken.None).ConfigureAwait(true) is not { } metadata)
             {
-                ShowMessage("The type could not be decompiled.");
+                ShowMessage(Localizer.Get("msg.editor.theTypeCouldNotBeDecompiled", "The type could not be decompiled."));
                 return null;
             }
 
@@ -667,7 +667,7 @@ public sealed partial class ShellHost : IEditorServices
         }
         else
         {
-            ShowMessage("The generated file is no longer available.");
+            ShowMessage(Localizer.Get("msg.editor.theGeneratedFileIsNoLongerAvailable", "The generated file is no longer available."));
             return null;
         }
 
@@ -958,7 +958,7 @@ public sealed partial class ShellHost : IEditorServices
         {
             var items = locations.Select(l => new QuickPickItem($"{Path.GetFileName(DocumentUris.ToPath(l.Uri) ?? DocumentUris.GeneratedPath(l.Uri))}({l.Range.Start.Line + 1})")
             {
-                Detail = DocumentUris.ToPath(l.Uri) ?? "generated",
+                Detail = DocumentUris.ToPath(l.Uri) ?? Localizer.Get("msg.editor.generated", "generated"),
                 Tag = l,
             }).ToList();
             if (await Palette.ShowAsync(items, title).ConfigureAwait(true) is not { Tag: Location picked })
@@ -1223,8 +1223,9 @@ public sealed partial class ShellHost : IEditorServices
 
     private async Task ResolveConflictAsync(CodeDocument model)
     {
-        var choice = await Workbench.Notifications.Warning(Localizer.Format("msg.editor.changedOnDiskAndYouHave", "{0} changed on disk, and you have unsaved changes.", model.Name), "Reload", "Keep Mine").Result.ConfigureAwait(false);
-        if (choice == "Reload")
+        var reload = Localizer.Get("msg.editor.reload", "Reload");
+        var choice = await Workbench.Notifications.Warning(Localizer.Format("msg.editor.changedOnDiskAndYouHave", "{0} changed on disk, and you have unsaved changes.", model.Name), reload, Localizer.Get("msg.editor.keepMine", "Keep Mine")).Result.ConfigureAwait(false);
+        if (choice == reload)
         {
             await Ui.RunAsync(async () =>
             {
@@ -1369,12 +1370,12 @@ public sealed partial class ShellHost : IEditorServices
         var items = Layout.Documents
             .Select(d => new QuickPickItem(d.Title)
             {
-                Detail = (d.IsPinned ? "pinned · " : d.IsPreview ? "preview · " : string.Empty) + d.FilePath,
+                Detail = d.IsPinned ? Localizer.Format("msg.editor.pinnedDocument", "pinned · {0}", d.FilePath) : d.IsPreview ? Localizer.Format("msg.editor.previewDocument", "preview · {0}", d.FilePath) : d.FilePath,
                 Icon = d.HasTabIcon ? d.TabIcon : null,
                 Tag = d,
             })
             .ToList();
-        if (items.Count > 0 && await Palette.ShowAsync(items, "Open documents").ConfigureAwait(true) is { Tag: Docking.ShellDocument document })
+        if (items.Count > 0 && await Palette.ShowAsync(items, Localizer.Get("msg.editor.openDocuments", "Open documents")).ConfigureAwait(true) is { Tag: Docking.ShellDocument document })
         {
             Layout.OpenDocument(document, focus: true);
         }
@@ -1526,7 +1527,7 @@ public sealed partial class ShellHost : IEditorServices
         }
 
         var items = new[] { new QuickPickItem("LF") { Tag = "\n" }, new QuickPickItem("CRLF") { Tag = "\r\n" } };
-        if (await Palette.ShowAsync(items, "Select the line ending").ConfigureAwait(true) is not { Tag: string lineEnding })
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.editor.selectTheLineEnding", "Select the line ending")).ConfigureAwait(true) is not { Tag: string lineEnding })
         {
             return;
         }

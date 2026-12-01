@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Snippets;
 
 namespace Codalus.Shell.ViewModels;
@@ -181,7 +182,7 @@ public sealed class SnippetsManagerViewModel : ObservableObject, ILoadable
             return;
         }
 
-        if (!await _shell.Dialogs.ConfirmAsync("Remove Snippet", $"Remove your snippet '{snippet.Name}'?", "Remove", danger: true).ConfigureAwait(true))
+        if (!await _shell.Dialogs.ConfirmAsync(Localizer.Get("msg.snippetsManager.removeSnippet", "Remove Snippet"), Localizer.Format("msg.snippetsManager.removeYourSnippet", "Remove your snippet '{0}'?", snippet.Name), Localizer.Get("msg.snippetsManager.remove", "Remove"), danger: true).ConfigureAwait(true))
         {
             return;
         }

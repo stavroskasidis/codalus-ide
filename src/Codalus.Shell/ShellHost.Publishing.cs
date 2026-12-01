@@ -39,7 +39,7 @@ public sealed partial class ShellHost
                 project,
                 info.TargetFrameworks,
                 profile => PublishAsync(project, profile),
-                suggested => Dialogs.InputAsync(Localizer.Get("msg.publishing.newPublishProfile", "New Publish Profile"), Localizer.Get("msg.publishing.theProfilesNameItsFileIs", "The profile's name (its file is Properties/PublishProfiles/<name>.pubxml)."), suggested, text => string.IsNullOrWhiteSpace(text) || text.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? "Enter a file name." : null)),
+                suggested => Dialogs.InputAsync(Localizer.Get("msg.publishing.newPublishProfile", "New Publish Profile"), Localizer.Get("msg.publishing.theProfilesNameItsFileIs", "The profile's name (its file is Properties/PublishProfiles/<name>.pubxml)."), suggested, text => string.IsNullOrWhiteSpace(text) || text.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? Localizer.Get("msg.publishing.enterAFileName", "Enter a file name.") : null)),
             vm => "Publish " + vm.ProjectName);
     }
 
@@ -48,7 +48,7 @@ public sealed partial class ShellHost
     {
         if (Builds.IsBuilding)
         {
-            return "A build is running: publish when it has finished.";
+            return Localizer.Get("msg.publishing.aBuildIsRunning", "A build is running: publish when it has finished.");
         }
 
         var container = profile.Target == PublishTarget.Container;
@@ -58,29 +58,30 @@ public sealed partial class ShellHost
         var name = Path.GetFileNameWithoutExtension(project);
         if (result.Canceled)
         {
-            return "The publish was cancelled.";
+            return Localizer.Get("msg.publishing.thePublishWasCancelled", "The publish was cancelled.");
         }
 
         if (!result.Succeeded)
         {
-            return $"The publish failed: {result.Errors} error(s), see the Error List and Output → Build.";
+            return Localizer.Format("msg.publishing.thePublishFailed", "The publish failed: {0} error(s), see the Error List and Output → Build.", result.Errors);
         }
 
-        var warnings = result.Warnings > 0 ? $" ({result.Warnings} warning(s) in the Error List)" : string.Empty;
+        var warnings = result.Warnings > 0 ? Localizer.Format("msg.publishing.warningsInTheErrorList", " ({0} warning(s) in the Error List)", result.Warnings) : string.Empty;
         if (container)
         {
             var image = $"{(string.IsNullOrEmpty(profile.ContainerRegistry) ? string.Empty : profile.ContainerRegistry + "/")}{profile.ContainerRepository}:{profile.ContainerImageTag ?? "latest"}";
             _ = ContainersWindow.RefreshAsync();
             Workbench.Notifications.Info(Localizer.Format("msg.publishing.isPublishedAsTheImage", "{0} is published as the image {1}{2}.", name, image, warnings));
-            return $"Published the image {image}{warnings}.";
+            return Localizer.Format("msg.publishing.publishedTheImage", "Published the image {0}{1}.", image, warnings);
         }
 
         var folder = PublishProfiles.OutputFolder(project, profile);
-        var notification = Workbench.Notifications.Info(Localizer.Format("msg.publishing.isPublishedTo", "{0} is published to {1}{2}.", name, folder, warnings), "Open Folder");
+        var openFolder = Localizer.Get("msg.publishing.openFolder", "Open Folder");
+        var notification = Workbench.Notifications.Info(Localizer.Format("msg.publishing.isPublishedTo", "{0} is published to {1}{2}.", name, folder, warnings), openFolder);
         _ = notification.Result.ContinueWith(
             t =>
             {
-                if (t.Result == "Open Folder" && Directory.Exists(folder))
+                if (t.Result == openFolder && Directory.Exists(folder))
                 {
                     OpenExternalUrl(new Uri(folder + Path.DirectorySeparatorChar));
                 }
@@ -88,6 +89,6 @@ public sealed partial class ShellHost
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnRanToCompletion,
             TaskScheduler.Default);
-        return $"Published to {folder}{warnings}.";
+        return Localizer.Format("msg.publishing.publishedTo", "Published to {0}{1}.", folder, warnings);
     }
 }

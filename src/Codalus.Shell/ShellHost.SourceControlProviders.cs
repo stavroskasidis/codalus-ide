@@ -5,6 +5,7 @@ using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
 using Codalus.Workbench.Commands;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Menus;
 using Codalus.Workbench.ToolWindows;
 
@@ -113,7 +114,7 @@ public sealed partial class ShellHost
                 var message = _scmMessages.GetValueOrDefault(parts[1]) ?? string.Empty;
                 if (message.Trim().Length == 0)
                 {
-                    StatusBar.ShowMessage("Enter a message first.", TimeSpan.FromSeconds(4));
+                    StatusBar.ShowMessage(Localizer.Get("msg.sourceControlProviders.enterAMessageFirst", "Enter a message first."), TimeSpan.FromSeconds(4));
                     return;
                 }
 
@@ -125,7 +126,7 @@ public sealed partial class ShellHost
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or Codalus.Rpc.JsonRpcRemoteException or Codalus.Rpc.JsonRpcConnectionLostException)
                 {
-                    Workbench.Notifications.Error($"The commit failed: {ex.Message}");
+                    Workbench.Notifications.Error(Localizer.Format("msg.sourceControlProviders.theCommitFailed", "The commit failed: {0}", ex.Message));
                 }
 
                 break;

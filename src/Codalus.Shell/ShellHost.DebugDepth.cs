@@ -59,8 +59,12 @@ public sealed partial class ShellHost
         Views.BreakpointsView.RunCommand = Run;
         Views.BreakpointsView.AskLabels = async row =>
         {
-            var result = await Dialogs.ShowAsync(new DialogRequest($"Labels: {row.Location}", "Labels, separated by commas:", ["OK", "Cancel"]) { Input = row.Labels }).ConfigureAwait(true);
-            return result.Button == "OK" ? result.Input ?? string.Empty : null;
+            var ok = Localizer.Get("msg.debugDepth.ok", "OK");
+            var result = await Dialogs.ShowAsync(new DialogRequest(
+                Localizer.Format("msg.debugDepth.labelsOf", "Labels: {0}", row.Location),
+                Localizer.Get("msg.debugDepth.labelsSeparatedByCommas", "Labels, separated by commas:"),
+                [ok, Localizer.Get("msg.debugDepth.cancel", "Cancel")]) { Input = row.Labels }).ConfigureAwait(true);
+            return result.Button == ok ? result.Input ?? string.Empty : null;
         };
         Debugger.Breakpoints.FunctionsChanged += (_, _) => Ui.Post(() => Workbench.Context.Set("hasBreakpoints", Debugger.Breakpoints.All.Count + Debugger.Breakpoints.Functions.Count > 0));
     }
@@ -326,24 +330,26 @@ public sealed partial class ShellHost
     /// <summary>Debug → New Breakpoint → Function Breakpoint: breaks when a method by that name is entered.</summary>
     public async Task NewFunctionBreakpointAsync()
     {
+        var ok = Localizer.Get("msg.debugDepth.ok", "OK");
+        var cancel = Localizer.Get("msg.debugDepth.cancel", "Cancel");
         var name = await Dialogs.ShowAsync(new DialogRequest(
-            "New Function Breakpoint",
-            "Break when this function is entered: Method, Type.Method or Namespace.Type.Method.",
-            ["OK", "Cancel"])
+            Localizer.Get("msg.debugDepth.newFunctionBreakpoint", "New Function Breakpoint"),
+            Localizer.Get("msg.debugDepth.breakWhenThisFunctionIsEntered", "Break when this function is entered: Method, Type.Method or Namespace.Type.Method."),
+            [ok, cancel])
         {
             Input = ActiveEditor?.Controller?.ExpressionAt(ActiveEditor.Controller.Editor.CaretOffset) ?? string.Empty,
-            Validate = text => text.Trim().Length == 0 ? "Enter a function name." : null,
+            Validate = text => text.Trim().Length == 0 ? Localizer.Get("msg.debugDepth.enterAFunctionName", "Enter a function name.") : null,
         }).ConfigureAwait(true);
-        if (name.Button != "OK" || name.Input?.Trim() is not { Length: > 0 } function)
+        if (name.Button != ok || name.Input?.Trim() is not { Length: > 0 } function)
         {
             return;
         }
 
         var condition = await Dialogs.ShowAsync(new DialogRequest(
-            "Condition",
-            "Break only when this C# expression is true (leave empty for always):",
-            ["OK", "Cancel"]) { Input = string.Empty }).ConfigureAwait(true);
-        if (condition.Button != "OK")
+            Localizer.Get("msg.debugDepth.condition", "Condition"),
+            Localizer.Get("msg.debugDepth.breakOnlyWhenThisExpressionIsTrue", "Break only when this C# expression is true (leave empty for always):"),
+            [ok, cancel]) { Input = string.Empty }).ConfigureAwait(true);
+        if (condition.Button != ok)
         {
             return;
         }
@@ -369,11 +375,12 @@ public sealed partial class ShellHost
             return;
         }
 
+        var next = Localizer.Get("msg.debugDepth.next", "Next");
         var labels = await Dialogs.ShowAsync(new DialogRequest(
-            $"Breakpoint at line {line.ToString(CultureInfo.InvariantCulture)}: labels",
-            "Labels, separated by commas (the Breakpoints window searches them):",
-            ["Next", "Cancel"]) { Input = breakpoint.Labels ?? string.Empty }).ConfigureAwait(true);
-        if (labels.Button != "Next")
+            Localizer.Format("msg.debugDepth.breakpointAtLineLabels", "Breakpoint at line {0}: labels", line.ToString(CultureInfo.InvariantCulture)),
+            Localizer.Get("msg.debugDepth.labelsSeparatedByCommasSearched", "Labels, separated by commas (the Breakpoints window searches them):"),
+            [next, Localizer.Get("msg.debugDepth.cancel", "Cancel")]) { Input = breakpoint.Labels ?? string.Empty }).ConfigureAwait(true);
+        if (labels.Button != next)
         {
             return;
         }
@@ -381,15 +388,15 @@ public sealed partial class ShellHost
         var others = Debugger.Breakpoints.All.Where(b => !b.Location.Matches(breakpoint.Location)).ToList();
         var items = new List<QuickPickItem>
         {
-            new("Always enabled") { Tag = "none", Detail = breakpoint.DependsOn is null ? "current" : null },
+            new(Localizer.Get("msg.debugDepth.alwaysEnabled", "Always enabled")) { Tag = "none", Detail = breakpoint.DependsOn is null ? Localizer.Get("msg.debugDepth.current", "current") : null },
         };
-        items.AddRange(others.Select(b => new QuickPickItem($"Only after {Path.GetFileName(b.Path)}, line {b.Line.ToString(CultureInfo.InvariantCulture)} is hit")
+        items.AddRange(others.Select(b => new QuickPickItem(Localizer.Format("msg.debugDepth.onlyAfterLineIsHit", "Only after {0}, line {1} is hit", Path.GetFileName(b.Path), b.Line.ToString(CultureInfo.InvariantCulture)))
         {
             Tag = b.Location,
-            Detail = breakpoint.DependsOn is { } d && d.Matches(b.Location) ? "current" : null,
+            Detail = breakpoint.DependsOn is { } d && d.Matches(b.Location) ? Localizer.Get("msg.debugDepth.current", "current") : null,
         }));
-        items.Add(new QuickPickItem(breakpoint.Temporary ? "Keep it after it is hit" : "Remove it once it is hit (temporary)") { Tag = "temporary" });
-        var picked = await Palette.ShowAsync(items, "Enable this breakpoint…").ConfigureAwait(true);
+        items.Add(new QuickPickItem(breakpoint.Temporary ? Localizer.Get("msg.debugDepth.keepItAfterItIsHit", "Keep it after it is hit") : Localizer.Get("msg.debugDepth.removeItOnceItIsHit", "Remove it once it is hit (temporary)")) { Tag = "temporary" });
+        var picked = await Palette.ShowAsync(items, Localizer.Get("msg.debugDepth.enableThisBreakpoint", "Enable this breakpoint…")).ConfigureAwait(true);
         var updated = breakpoint with { Labels = BreakpointStore.JoinLabels(BreakpointStore.SplitLabels(labels.Input)) };
         updated = picked?.Tag switch
         {
@@ -411,11 +418,15 @@ public sealed partial class ShellHost
         }
 
         var folder = Solutions.Solution?.Path is { } solution ? Path.GetDirectoryName(solution)! : Environment.CurrentDirectory;
-        var target = await Dialogs.ShowAsync(new DialogRequest("Export Breakpoints", "Save the breakpoints to this file:", ["Export", "Cancel"])
+        var export = Localizer.Get("msg.debugDepth.export", "Export");
+        var target = await Dialogs.ShowAsync(new DialogRequest(
+            Localizer.Get("msg.debugDepth.exportBreakpoints", "Export Breakpoints"),
+            Localizer.Get("msg.debugDepth.saveTheBreakpointsToThisFile", "Save the breakpoints to this file:"),
+            [export, Localizer.Get("msg.debugDepth.cancel", "Cancel")])
         {
             Input = Path.Combine(folder, "breakpoints.json"),
         }).ConfigureAwait(true);
-        if (target.Button != "Export" || string.IsNullOrWhiteSpace(target.Input))
+        if (target.Button != export || string.IsNullOrWhiteSpace(target.Input))
         {
             return;
         }
@@ -427,7 +438,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ReportError("Could not export the breakpoints: " + ex.Message);
+            ReportError(Localizer.Format("msg.debugDepth.couldNotExportTheBreakpoints", "Could not export the breakpoints: {0}", ex.Message));
         }
     }
 
@@ -441,12 +452,16 @@ public sealed partial class ShellHost
     public async Task ImportBreakpointsAsync()
     {
         var folder = Solutions.Solution?.Path is { } solution ? Path.GetDirectoryName(solution)! : Environment.CurrentDirectory;
-        var source = await Dialogs.ShowAsync(new DialogRequest("Import Breakpoints", "Read breakpoints from this file:", ["Import", "Cancel"])
+        var import = Localizer.Get("msg.debugDepth.import", "Import");
+        var source = await Dialogs.ShowAsync(new DialogRequest(
+            Localizer.Get("msg.debugDepth.importBreakpoints", "Import Breakpoints"),
+            Localizer.Get("msg.debugDepth.readBreakpointsFromThisFile", "Read breakpoints from this file:"),
+            [import, Localizer.Get("msg.debugDepth.cancel", "Cancel")])
         {
             Input = Path.Combine(folder, "breakpoints.json"),
-            Validate = text => File.Exists(text.Trim()) ? null : "The file doesn't exist.",
+            Validate = text => File.Exists(text.Trim()) ? null : Localizer.Get("msg.debugDepth.theFileDoesntExist", "The file doesn't exist."),
         }).ConfigureAwait(true);
-        if (source.Button != "Import" || string.IsNullOrWhiteSpace(source.Input))
+        if (source.Button != import || string.IsNullOrWhiteSpace(source.Input))
         {
             return;
         }
@@ -458,7 +473,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            ReportError("Could not import the breakpoints: " + ex.Message);
+            ReportError(Localizer.Format("msg.debugDepth.couldNotImportTheBreakpoints", "Could not import the breakpoints: {0}", ex.Message));
         }
     }
 
