@@ -21,10 +21,10 @@ public enum SetupStep
     Ai,
 }
 
-/// <summary>What the setup window shows: the welcome page (at a first start only), one of the steps, or the summary.</summary>
+/// <summary>What the setup window shows: the welcome page, one of the steps, or the summary.</summary>
 public enum SetupPage
 {
-    /// <summary>"Welcome to Codalus IDE", with where the user comes from. Before the steps, at a first start.</summary>
+    /// <summary>"Welcome to Codalus IDE", with the display language and where the user comes from. Before the steps.</summary>
     Welcome,
 
     /// <summary>The current <see cref="SetupStep"/>.</summary>
@@ -391,8 +391,9 @@ public sealed class SetupIntegrationChoice : ObservableObject
 /// Your settings (import from VS Code, a <c>.vssettings</c> file or an export, or settings sync from a folder or a Git
 /// repository), Tools (M37's check; nothing installs without a yes; and M51's System Integration, off unless checked)
 /// and AI (ADR 0096: no AI, which is preselected, a coding agent, or the built-in assistant with a provider).
-/// A first start opens on a welcome page (<see cref="SetupPage.Welcome"/>) that offers the display language (#620: English
-/// unless chosen, saved as it's chosen and shown after the restart the setup's end brings) and asks where the user comes
+/// The setup opens on a welcome page (<see cref="SetupPage.Welcome"/>), at a first start and from Help alike, that offers the
+/// display language (#620: English unless chosen, saved as it's chosen and shown after the restart the setup's end brings
+/// at a first start, or offers when run again) and asks where the user comes
 /// from, which preselects the keyboard scheme and marks the matching importer; the steps end on a summary
 /// (<see cref="SetupPage.Finish"/>).
 /// Leaving a step with Next or Back saves its choice, except AI's, which is applied only when the summary's button ends
@@ -566,10 +567,7 @@ public sealed class SetupViewModel : ObservableObject
             new(OsIntegrationFeature.FileTypes, shell.Workbench.Platform),
         ];
         Enter(SetupStep.Appearance);
-        if (firstStart)
-        {
-            Show(SetupPage.Welcome, SetupStep.Appearance);
-        }
+        Show(SetupPage.Welcome, SetupStep.Appearance); // run again from Help too: it has the display language
     }
 
     /// <summary>Raised when the setup is done or skipped (the window closes).</summary>
@@ -631,13 +629,8 @@ public sealed class SetupViewModel : ObservableObject
 
     public bool IsAi => _page == SetupPage.Steps && _current == SetupStep.Ai;
 
-    /// <summary>Back: from the summary to AI, from a step to the one before, from the first step to the welcome page (a first start has one).</summary>
-    public bool CanGoBack => _page switch
-    {
-        SetupPage.Welcome => false,
-        SetupPage.Finish => true,
-        _ => _current != SetupStep.Appearance || IsFirstStart,
-    };
+    /// <summary>Back: from the summary to AI, from a step to the one before, from the first step to the welcome page.</summary>
+    public bool CanGoBack => _page != SetupPage.Welcome;
 
     /// <summary>Skip setup shows until the summary, where everything but AI is saved and the button ends the setup.</summary>
     public bool CanSkip => _page != SetupPage.Finish;
@@ -657,8 +650,11 @@ public sealed class SetupViewModel : ObservableObject
         },
     };
 
-    /// <summary>"Use the defaults" on the welcome page (nothing was chosen yet), "Skip setup" on a step.</summary>
-    public string SkipTitle => _page == SetupPage.Welcome
+    /// <summary>
+    /// "Use the defaults" on a first start's welcome page (nothing was chosen yet), "Skip setup" on a step and when the setup
+    /// runs again, as it keeps what was saved.
+    /// </summary>
+    public string SkipTitle => _page == SetupPage.Welcome && IsFirstStart
         ? Localizer.Get("msg.firstRun.useTheDefaults", "Use the defaults")
         : Localizer.Get("msg.firstRun.skipSetup", "Skip setup");
 

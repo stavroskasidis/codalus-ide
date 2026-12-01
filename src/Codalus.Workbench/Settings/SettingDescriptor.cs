@@ -65,9 +65,22 @@ public sealed record SettingDescriptor(string Key, SettingType Type, JsonElement
 
     public string? Category { get; init; }
 
+    /// <summary>
+    /// <see cref="Category"/> in the display language (the shell's settings, from the catalogue), which the Settings page
+    /// shows. <see cref="Category"/> stays the name the category is known by, which places it in the Options tree.
+    /// </summary>
+    public string? CategoryTitle { get; init; }
+
     public IReadOnlyList<string>? Enum { get; init; }
 
     public IReadOnlyList<string>? EnumDescriptions { get; init; }
+
+    /// <summary>
+    /// What the Settings page's drop-down shows for each of <see cref="Enum"/>'s values instead of the value itself
+    /// (<c>enumItemLabels</c> in VS Code), as given: names that read the same in every language, such as each display
+    /// language named in itself.
+    /// </summary>
+    public IReadOnlyList<string>? EnumItemLabels { get; init; }
 
     /// <summary>
     /// False when the enum's names are found at run time and aren't text to translate (the terminal's shells, M23c):
@@ -87,6 +100,9 @@ public sealed record SettingDescriptor(string Key, SettingType Type, JsonElement
     public SettingBrowse Browse { get; init; }
 
     public string DisplayCategory => Category ?? (Key.LastIndexOf('.') is var i and > 0 ? Key[..i] : "General");
+
+    /// <summary>The category as the Settings page shows it: <see cref="CategoryTitle"/>, else <see cref="DisplayCategory"/>.</summary>
+    public string DisplayCategoryTitle => CategoryTitle ?? DisplayCategory;
 
     public string DisplayTitle => Title ?? Humanize(Key[(Key.LastIndexOf('.') + 1)..]);
 

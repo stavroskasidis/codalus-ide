@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows.Input;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Settings;
 
 namespace Codalus.Shell.ViewModels;
@@ -26,11 +27,15 @@ public sealed class SettingsDocument : ShellDocument
 
 /// <summary>
 /// A node of the Options tree (M29): All Settings, a group (Environment, Text Editor…) or a category in it. A group
-/// shows the settings of all its categories.
+/// shows the settings of all its categories. <see cref="Name"/> is the name it's known by (English), which picks its icon and
+/// its group; <see cref="Title"/> is what shows, in the display language.
 /// </summary>
 public sealed record SettingCategoryViewModel(string Name, int Count, bool IsAll = false)
 {
-    public string Label => $"{Name} ({Count})";
+    /// <summary>The node's name in the display language (the name until it's set).</summary>
+    public string Title { get; init; } = Name;
+
+    public string Label => $"{Title} ({Count})";
 
     /// <summary>The node's icon, in its palette color (M34h, docs/design/controls/Options.dc.html).</summary>
     public string Icon => IsAll ? "list" : IconOf(Name);
@@ -165,7 +170,9 @@ public sealed class SettingsViewModel : ObservableObject
     }
 
     /// <summary>The page's header (M34h): the chosen node of the tree, its icon, and how many settings it shows and are changed.</summary>
-    public string PageTitle => _selectedCategory?.Name ?? "All Settings";
+    public string PageTitle => _selectedCategory?.Title ?? AllSettingsTitle;
+
+    private static string AllSettingsTitle => Localizer.Get("msg.settings.allSettings", "All Settings");
 
     public string PageIcon => _selectedCategory?.Icon ?? "list";
 
@@ -285,15 +292,17 @@ public sealed class SettingsViewModel : ObservableObject
 
         var selected = _selectedCategory?.Name;
         Categories.Clear();
-        Categories.Add(new SettingCategoryViewModel("All Settings", _all.Count, IsAll: true));
+        Categories.Add(new SettingCategoryViewModel("All Settings", _all.Count, IsAll: true) { Title = AllSettingsTitle });
+        // Grouped by the categories' own names (OptionsGroup knows them in English), shown and sorted by their titles.
         foreach (var group in _all.GroupBy(i => OptionsGroup(i.Category), StringComparer.Ordinal).OrderBy(g => Array.IndexOf(s_groups, g.Key)))
         {
             var categories = group.GroupBy(i => i.Category, StringComparer.OrdinalIgnoreCase)
-                .OrderBy(c => c.Key, StringComparer.CurrentCultureIgnoreCase)
-                .Select(c => new SettingCategoryViewModel(c.Key, c.Count()))
+                .Select(c => new SettingCategoryViewModel(c.Key, c.Count()) { Title = c.First().CategoryTitle })
+                .OrderBy(c => c.Title, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
             Categories.Add(new SettingCategoryViewModel(group.Key, group.Count())
             {
+                Title = GroupTitle(group.Key),
                 Children = categories,
                 Categories = categories.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase),
             });
@@ -307,6 +316,19 @@ public sealed class SettingsViewModel : ObservableObject
 
     private static readonly string[] s_groups =
         ["Environment", "Text Editor", "Projects and Solutions", "Debugging", "Source Control", "Testing", "Terminal and Interactive", "Other"];
+
+    /// <summary>A group of the Options tree in the display language.</summary>
+    internal static string GroupTitle(string group) => group switch
+    {
+        "Environment" => Localizer.Get("msg.settings.group.environment", "Environment"),
+        "Text Editor" => Localizer.Get("msg.settings.group.textEditor", "Text Editor"),
+        "Projects and Solutions" => Localizer.Get("msg.settings.group.projectsAndSolutions", "Projects and Solutions"),
+        "Debugging" => Localizer.Get("msg.settings.group.debugging", "Debugging"),
+        "Source Control" => Localizer.Get("msg.settings.group.sourceControl", "Source Control"),
+        "Testing" => Localizer.Get("msg.settings.group.testing", "Testing"),
+        "Terminal and Interactive" => Localizer.Get("msg.settings.group.terminalAndInteractive", "Terminal and Interactive"),
+        _ => Localizer.Get("msg.settings.group.other", "Other"),
+    };
 
     /// <summary>The Options group of a category (or of a key prefix, for settings without one), as a classic IDE arranges them.</summary>
     internal static string OptionsGroup(string category)
@@ -397,7 +419,11 @@ public abstract class SettingItemViewModel : ObservableObject
 
     public string Title => Descriptor.DisplayTitle;
 
+    /// <summary>The category's own name (English), which places the setting in the Options tree.</summary>
     public string Category => Descriptor.DisplayCategory;
+
+    /// <summary>The category in the display language.</summary>
+    public string CategoryTitle => Descriptor.DisplayCategoryTitle;
 
     public string? Description => Descriptor.Description;
 
@@ -411,7 +437,7 @@ public abstract class SettingItemViewModel : ObservableObject
 
     public bool HasStatus => !string.IsNullOrEmpty(Status);
 
-    public string Heading => $"{Category}: {Title}";
+    public string Heading => $"{CategoryTitle}: {Title}";
 
     /// <summary>Whether the page shows the category before the title (a group, All Settings or a search; M34h).</summary>
     public bool ShowCategory
@@ -478,6 +504,7 @@ public abstract class SettingItemViewModel : ObservableObject
         Key.Contains(word, StringComparison.OrdinalIgnoreCase)
         || Title.Contains(word, StringComparison.OrdinalIgnoreCase)
         || Category.Contains(word, StringComparison.OrdinalIgnoreCase)
+        || CategoryTitle.Contains(word, StringComparison.OrdinalIgnoreCase)
         || (Description?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false);
 
     public void Refresh()
@@ -565,7 +592,7 @@ public sealed class EnumSettingViewModel : SettingItemViewModel
     public EnumSettingViewModel(SettingDescriptor descriptor, SettingsService settings, Func<SettingScope> scope)
         : base(descriptor, settings, scope)
     {
-        Options = [.. descriptor.Enum!.Select((value, i) => new EnumOption(value, value, descriptor.EnumDescriptions?.ElementAtOrDefault(i)))];
+        Options = [.. descriptor.Enum!.Select((value, i) => new EnumOption(value, descriptor.EnumItemLabels?.ElementAtOrDefault(i) ?? value, descriptor.EnumDescriptions?.ElementAtOrDefault(i)))];
         Refresh();
     }
 
