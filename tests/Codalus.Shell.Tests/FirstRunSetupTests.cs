@@ -1225,6 +1225,20 @@ public sealed class FirstRunSetupTests
     }
 
     /// <summary>
+    /// The setting offers the languages, never the pseudo-languages: they are for testing translations, through
+    /// <c>--locale</c> or <c>CODALUS_LOCALE</c>.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task The_display_language_setting_offers_no_pseudo_languages()
+    {
+        await using var f = ShellFixture.Create();
+        f.Shell.DisplayLanguages = [new("en", "English"), new("it", "Italiano")];
+        var descriptor = f.Shell.Workbench.Settings.Find(ShellHost.LocaleSetting)!;
+        Assert.Equal(["en", "it"], descriptor.Enum);
+        Assert.Equal(["English", "Italiano"], descriptor.EnumDescriptions);
+    }
+
+    /// <summary>
     /// Outside the setup (Options, or the setup run again from Help, which has no welcome page), a changed display language
     /// offers a restart; changed back, it doesn't.
     /// </summary>
