@@ -484,14 +484,6 @@ public static class WordDiff
 }
 
 /// <summary>
-/// A patch made from a diff document's rows (#86, D45 question 7): the chosen changed rows over the exact bytes of the
-/// old text (the index, or HEAD) and the new text (the saved file, or the index), so what is staged is what is drawn,
-/// whatever git's own hunks or <c>diff.algorithm</c> would make of the same edit. Applied forward (staging, to the
-/// index), a removal not chosen stays as context and an addition not chosen is left out; applied in reverse
-/// (unstaging, discarding), the other way around. Line endings, a byte order mark and a last line without a newline
-/// pass unchanged.
-/// </summary>
-/// <summary>
 /// A replacement of a text's lines: <see cref="Count"/> lines from the 0-based line <see cref="Start"/> by
 /// <see cref="Lines"/>; with no lines replaced, an insertion before line <see cref="Start"/> (at the end when it is the
 /// line count).
@@ -581,6 +573,14 @@ public static class DiffRevert
     }
 }
 
+/// <summary>
+/// A patch made from a diff document's rows (#86, D45 question 7): the chosen changed rows over the exact bytes of the
+/// old text (the index, or HEAD) and the new text (the saved file, or the index), so what is staged is what is drawn,
+/// whatever git's own hunks or <c>diff.algorithm</c> would make of the same edit. Applied forward (staging, to the
+/// index), a removal not chosen stays as context and an addition not chosen is left out; applied in reverse
+/// (unstaging, discarding), the other way around. Line endings, a byte order mark and a last line without a newline
+/// pass unchanged.
+/// </summary>
 public static class DiffPatch
 {
     private const int Context = 3;
