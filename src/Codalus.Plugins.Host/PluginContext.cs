@@ -268,6 +268,10 @@ internal sealed class PluginContext : IPluginContext, ICommands, IWindow, IPlugi
         MultiSelect = node.MultiSelect,
         Children = node.Children is { } children ? [.. children.Select(ToDto)] : null,
         Orientation = node.Orientation,
+        Description = node.Description,
+        Icon = node.Icon,
+        Context = node.Context,
+        Expanded = node.Expanded,
     };
 
     public IStatusBarItem CreateStatusBarItem(string id, StatusBarAlignment alignment = StatusBarAlignment.Left, int priority = 0) =>

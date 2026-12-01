@@ -458,7 +458,7 @@ class Codalus.Plugins.ParameterOutline
   Type { get; init; } : System.String
 static class Codalus.Plugins.PluginApi
   DeprecationDiagnostic : System.String = CODALUS0001
-  Version : System.String = 1.4.0
+  Version : System.String = 1.5.0
 class Codalus.Plugins.PluginInfo
   .ctor(System.String Id, System.String Version, System.String InstallPath)
   Deconstruct(out System.String Id, out System.String Version, out System.String InstallPath) -> System.Void
@@ -959,16 +959,22 @@ class Codalus.Plugins.ViewNode
   Checked { get; init; } : System.Nullable<System.Boolean>
   Children { get; init; } : System.Collections.Generic.IReadOnlyList<Codalus.Plugins.ViewNode>?
   Columns { get; init; } : System.Collections.Generic.IReadOnlyList<System.String>?
+  Context { get; init; } : System.String?
   Deconstruct(out System.String Kind) -> System.Void
+  Description { get; init; } : System.String?
   Disabled { get; init; } : System.Boolean
   Dropdown(System.String id, System.Collections.Generic.IReadOnlyList<System.String> options, System.String? selected = null) -> Codalus.Plugins.ViewNode
   Equals(Codalus.Plugins.ViewNode? other) -> System.Boolean
   Equals(System.Object? obj) -> System.Boolean
+  Expanded { get; init; } : System.Nullable<System.Boolean>
   GetHashCode() -> System.Int32
   Heading(System.String text) -> Codalus.Plugins.ViewNode
+  Icon { get; init; } : System.String?
   Id { get; init; } : System.String?
   Kind { get; init; } : System.String
   Label(System.String text, System.String? style = null) -> Codalus.Plugins.ViewNode
+  Link(System.String id, System.String text) -> Codalus.Plugins.ViewNode
+  MenuButton(System.String id, System.String text, params Codalus.Plugins.ViewNode[] items) -> Codalus.Plugins.ViewNode
   MultiSelect { get; init; } : System.Boolean
   Options { get; init; } : System.Collections.Generic.IReadOnlyList<System.String>?
   Orientation { get; init; } : System.String?
@@ -982,9 +988,12 @@ class Codalus.Plugins.ViewNode
   Style { get; init; } : System.String?
   Table(System.String id, System.Collections.Generic.IReadOnlyList<System.String> columns, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.String>> rows) -> Codalus.Plugins.ViewNode
   Text { get; init; } : System.String?
+  TextArea(System.String id, System.String? value = null, System.String? placeholder = null) -> Codalus.Plugins.ViewNode
   TextBox(System.String id, System.String? value = null, System.String? placeholder = null) -> Codalus.Plugins.ViewNode
   ToString() -> System.String
   Toolbar(params Codalus.Plugins.ViewNode[] buttons) -> Codalus.Plugins.ViewNode
+  Tree(System.String id, params Codalus.Plugins.ViewNode[] items) -> Codalus.Plugins.ViewNode
+  TreeItem(System.String id, System.String text, params Codalus.Plugins.ViewNode[] children) -> Codalus.Plugins.ViewNode
   Value { get; init; } : System.String?
 class Codalus.Plugins.VisualizerView
   .ctor()

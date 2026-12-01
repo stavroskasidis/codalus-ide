@@ -92,6 +92,8 @@ public sealed class DeclarativeView : UserControl
             "checkbox" => CheckBox(node),
             "dropdown" => Dropdown(node),
             "table" => Table(node),
+            "tree" => Tree(node),
+            "menubutton" => MenuButton(node),
             "toolbar" => Toolbar(node),
             "separator" => new Border { Height = 1, Margin = new Thickness(0, 4), Classes = { "separator" }, Background = Brush("Shell.Border") },
             _ => new TextBlock { Text = $"(unknown element '{node.Kind}')", Classes = { "muted" } },
@@ -148,6 +150,10 @@ public sealed class DeclarativeView : UserControl
         {
             button.Classes.Add("accent");
         }
+        else if (node.Style == "link")
+        {
+            button.Classes.Add("link"); // plugin API 1.5.0
+        }
 
         button.Click += (_, _) => Raise(node.Id ?? string.Empty, "click");
         return button;
@@ -162,6 +168,15 @@ public sealed class DeclarativeView : UserControl
             PlaceholderText = node.Placeholder,
             MinWidth = 160,
         };
+        var multiline = node.Style == "multiline"; // plugin API 1.5.0: a comment box
+        if (multiline)
+        {
+            box.AcceptsReturn = true;
+            box.TextWrapping = TextWrapping.Wrap;
+            box.MinHeight = 64;
+            box.MaxHeight = 200;
+        }
+
         Avalonia.Automation.AutomationProperties.SetName(box, node.Placeholder ?? id);
         var committed = box.Text;
         void Commit()
@@ -174,14 +189,30 @@ public sealed class DeclarativeView : UserControl
         }
 
         box.TextChanged += (_, _) => _typed[id] = box.Text ?? string.Empty;
-        box.KeyDown += (_, e) =>
+        if (multiline)
         {
-            if (e.Key == Key.Enter)
+            // Before the box takes the key: Enter is a new line, Ctrl+Enter (Cmd+Enter) submits.
+            box.AddHandler(InputElement.KeyDownEvent, (_, e) =>
             {
-                Commit();
-                e.Handled = true;
-            }
-        };
+                if (e.Key == Key.Enter && (e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta)))
+                {
+                    Commit();
+                    Raise(id, "submit", box.Text);
+                    e.Handled = true;
+                }
+            }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        }
+        else
+        {
+            box.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Enter)
+                {
+                    Commit();
+                    e.Handled = true;
+                }
+            };
+        }
         box.LostFocus += (_, _) => Commit();
         return box;
     }
@@ -323,6 +354,155 @@ public sealed class DeclarativeView : UserControl
         }
 
         menu.Open(list);
+    }
+
+    /// <summary>
+    /// A tree (plugin API 1.5.0): items with an icon, a label and a muted description, expanded unless the plugin says not;
+    /// several selected with Ctrl and Shift in a multi-select tree. Events carry the items' ids; the row menu
+    /// (<see cref="RowMenu"/>) gets the items' positions in the tree's pre-order, as <c>ShellHost.PluginViewRows</c> counts them.
+    /// </summary>
+    private TreeView Tree(ViewNodeDto node)
+    {
+        var id = node.Id ?? string.Empty;
+        var flat = new List<(ViewNodeDto Item, TreeViewItem Control)>();
+        TreeViewItem Item(ViewNodeDto item)
+        {
+            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            if (IconKind(item.Icon) is { } kind)
+            {
+                header.Children.Add(new Icon { Kind = kind, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center });
+            }
+
+            header.Children.Add(new TextBlock { Text = item.Text ?? string.Empty, VerticalAlignment = VerticalAlignment.Center });
+            if (item.Description is { Length: > 0 } description)
+            {
+                header.Children.Add(new TextBlock { Text = description, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            }
+
+            var control = new TreeViewItem { Header = header, IsExpanded = item.Expanded ?? true };
+            Avalonia.Automation.AutomationProperties.SetName(control, item.Text ?? item.Id ?? string.Empty);
+            flat.Add((item, control));
+            foreach (var child in item.Children ?? [])
+            {
+                control.Items.Add(Item(child));
+            }
+
+            return control;
+        }
+
+        var tree = new TreeView { SelectionMode = node.MultiSelect ? SelectionMode.Multiple : SelectionMode.Single, MaxHeight = 640 };
+        foreach (var item in node.Children ?? [])
+        {
+            tree.Items.Add(Item(item));
+        }
+
+        Avalonia.Automation.AutomationProperties.SetName(tree, id);
+
+        // A tree's value is its selected items' ids, one per line: a view drawn again keeps showing what's selected.
+        var selected = new HashSet<string>((node.Value ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+        foreach (var (item, control) in flat.Where(x => x.Item.Id is { } itemId && selected.Contains(itemId)).Take(node.MultiSelect ? int.MaxValue : 1))
+        {
+            tree.SelectedItems.Add(control);
+        }
+
+        List<int> Selected() => [.. flat.Select((x, i) => (x.Control, i)).Where(x => tree.SelectedItems.Contains(x.Control)).Select(x => x.i)];
+        string Ids(IEnumerable<int> rows) => string.Join('\n', rows.Select(r => flat[r].Item.Id ?? r.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        tree.SelectionChanged += (_, _) =>
+        {
+            if (Selected() is [var first, ..] rows)
+            {
+                Raise(id, "select", Ids(rows), first);
+            }
+        };
+        void Activate()
+        {
+            if (Selected() is [var first, ..])
+            {
+                Raise(id, "activate", Ids([first]), first);
+            }
+        }
+
+        tree.DoubleTapped += (_, _) => Activate();
+        tree.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                Activate();
+                e.Handled = true;
+            }
+        };
+        tree.ContextRequested += (_, e) =>
+        {
+            if (RowMenu is not { } rowMenu)
+            {
+                return;
+            }
+
+            var container = (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true);
+            var index = container is not null ? flat.FindIndex(x => x.Control == container) : Selected().FirstOrDefault(-1);
+            if (index < 0)
+            {
+                return;
+            }
+
+            if (!tree.SelectedItems.Contains(flat[index].Control))
+            {
+                tree.SelectedItems.Clear();
+                tree.SelectedItems.Add(flat[index].Control);
+            }
+
+            if (rowMenu(id, [index, .. Selected().Where(r => r != index)]) is not { } menu)
+            {
+                return;
+            }
+
+            e.Handled = true;
+            if (!e.TryGetPosition(tree, out Point _))
+            {
+                menu.Placement = PlacementMode.BottomEdgeAlignedLeft;
+                menu.Open(flat[index].Control);
+                return;
+            }
+
+            menu.Open(tree);
+        };
+        return tree;
+    }
+
+    /// <summary>An item's icon: <c>file:&lt;name&gt;</c> and <c>folder:&lt;name&gt;</c> from the icon theme, else a name of the shell's set.</summary>
+    internal static string? IconKind(string? icon) => icon switch
+    {
+        null or "" => null,
+        _ when icon.StartsWith("file:", StringComparison.Ordinal) => FileIcons.ForFile(icon["file:".Length..]),
+        _ when icon.StartsWith("folder:", StringComparison.Ordinal) => FileIcons.ForFolder(icon["folder:".Length..], open: false),
+        _ => icon,
+    };
+
+    /// <summary>A button with a menu of its children (plugin API 1.5.0): choosing one raises its click.</summary>
+    private DropDownButton MenuButton(ViewNodeDto node)
+    {
+        var flyout = new MenuFlyout();
+        foreach (var child in node.Children ?? [])
+        {
+            if (child.Kind == "separator")
+            {
+                flyout.Items.Add(new Separator());
+                continue;
+            }
+
+            var entry = new MenuItem { Header = child.Text ?? child.Id, IsEnabled = !child.Disabled };
+            Avalonia.Automation.AutomationProperties.SetName(entry, child.Text ?? child.Id ?? string.Empty);
+            entry.Click += (_, _) => Raise(child.Id ?? string.Empty, "click");
+            flyout.Items.Add(entry);
+        }
+
+        var button = new DropDownButton { Content = node.Text ?? node.Id, Flyout = flyout };
+        if (node.Style == "link")
+        {
+            button.Classes.Add("link");
+        }
+
+        return button;
     }
 
     /// <summary>A table's selected rows, in order.</summary>

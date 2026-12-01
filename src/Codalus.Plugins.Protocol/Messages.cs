@@ -81,6 +81,10 @@ public sealed record ViewNodeDto(string Kind)
     public bool MultiSelect { get; init; }
     public ViewNodeDto[]? Children { get; init; }
     public string? Orientation { get; init; }
+    public string? Description { get; init; }
+    public string? Icon { get; init; }
+    public string? Context { get; init; }
+    public bool? Expanded { get; init; }
 }
 
 public sealed record ViewSetParams(string PluginId, string ViewId, ViewNodeDto Root);

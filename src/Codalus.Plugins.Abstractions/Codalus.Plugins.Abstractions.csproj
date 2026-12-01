@@ -7,7 +7,7 @@
     <!-- The plugin API's version (PluginApi.Version): the package's, and the assembly's whatever version the app is built
          with. package.sh publishes the app with -p:Version=<app version>, which reaches every project, and a plugin binds
          to the host's copy of this assembly only when its version is at least the one the plugin was compiled against. -->
-    <PluginApiVersion>1.4.0</PluginApiVersion>
+    <PluginApiVersion>1.5.0</PluginApiVersion>
     <Version>$(PluginApiVersion)</Version>
     <AssemblyVersion>$(PluginApiVersion).0</AssemblyVersion>
     <FileVersion>$(PluginApiVersion).0</FileVersion>

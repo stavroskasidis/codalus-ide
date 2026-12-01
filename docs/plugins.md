@@ -2,7 +2,7 @@
 
 Plugins extend Codalus IDE with commands, menus, key bindings, settings, tool windows, notifications, output channels and status bar items. This guide walks through the sample in [`samples/plugins/HelloWorld`](../samples/plugins/HelloWorld). The design and its reasons are in [ADR 0003](adr/0003-plugin-api.md), and the wire protocol is in [plugin-protocol.md](plugin-protocol.md).
 
-**API version 1.4.0** ([ADR 0058](adr/0058-plugin-api-1-0.md)). The API is frozen: minor releases (1.x) only add, and a member goes away only in a major release, after it has been marked obsolete (warning `CODALUS0001`) for at least two minor releases. Ask for `^1.0.0`, or `^1.1.0`, `^1.2.0`, `^1.3.0` or `^1.4.0` when you use what that version added. See the [changelog](#changelog).
+**API version 1.5.0** ([ADR 0058](adr/0058-plugin-api-1-0.md)). The API is frozen: minor releases (1.x) only add, and a member goes away only in a major release, after it has been marked obsolete (warning `CODALUS0001`) for at least two minor releases. Ask for `^1.0.0`, or `^1.1.0`, `^1.2.0`, `^1.3.0`, `^1.4.0` or `^1.5.0` when you use what that version added. See the [changelog](#changelog).
 
 ## How plugins run
 
@@ -164,7 +164,8 @@ context.Window.SetView("todoboard.summary", ViewNode.Stack(
 context.Subscriptions.Add(context.Window.OnViewEvent("todoboard.summary", async (e, ct) => { /* e.ElementId, e.Kind, e.Value, e.Row */ }));
 ```
 
-- Elements: `Stack`, `Row`, `Heading`, `Label` (plain, `muted`, `code`), `Button`, `TextBox`, `CheckBox`, `Dropdown`, `Table`, `Toolbar` and `Separator`.
+- Elements: `Stack`, `Row`, `Heading`, `Label` (plain, `muted`, `code`), `Button`, `TextBox`, `CheckBox`, `Dropdown`, `Table`, `Toolbar` and `Separator`; since 1.5.0 `Tree` with its `TreeItem`s, `Link` (a button drawn as a link), `MenuButton` (a button with a menu of buttons, `Actions ▾`) and `TextArea` (several lines; Ctrl+Enter, Cmd+Enter on macOS, raises `submit` with the text).
+- A tree (since 1.5.0): `ViewNode.Tree(id, items)` of `ViewNode.TreeItem(id, text, children…)`, each with an optional `Description` (muted text after the label), `Icon` (a name of the IDE's set, or `file:<name>` / `folder:<name>` for the icon theme's icon of that file or folder, as Solution Explorer shows it), `Context` (read by its row menu's `viewRowContext`) and `Expanded` (default true). `select` has the selected items' ids, one per line, as the value; `activate` the item's id. The tree's `Value` is the selected ids, one per line, and `MultiSelect` lets users select several. Its row menu (`view/row`, `viewTable` being the tree's id) gets the items' ids. `samples/plugins/TodoBoard`'s summary is a tree of boards and their items.
 - Events: `click`; `change` with the value (a text box when the user presses Enter or leaves it); `select` and `activate` (double-click or Enter) with a table's row.
 - Call `SetView` again to update the view. Elements keep the user's input across updates by their `Id`.
 - A table's selected row (since Codalus IDE 1.1): set its `Value` to the row's index (`ViewNode.Table(…) with { Value = "2" }`), so a view set again keeps showing it.
@@ -213,6 +214,7 @@ Icons are names from the shell's set, so they follow the theme, including high c
 | `git.commit`, `git.refresh`, `git.switchBranch`, `git.createBranch`, `git.merge`, `git.abortMerge`, `git.fetch`, `git.pull`, `git.push`, `git.showDiff`, `git.stageFile`, `git.toggleBlame` | none (file commands act on the active editor) |
 | `editor.activePosition` | none; returns `[documentUri, line, character]` (zero-based) of the active editor's caret, or null. Since 0.2.1. |
 | `workbench.openFile` | a file path or `file:` URI, optional zero-based line. Since 0.2.1. |
+| `workbench.openDiff` | the file's path (it names the document and picks the colors), the left side's title and text, the right side's title and text: opens the two texts in the IDE's diff, a shelved file against the version it was shelved from. Since 1.5.0. |
 | `sourceControl.openChange` | a [source control provider](#source-control)'s id, a file's path: opens the file compared with the provider's original, as opening it in the Source Control Providers window does, for a plugin's own window of changes. Since 1.4.0. |
 | `project.addReferenceTo` | project path, referenced project path. Since 0.2.1. |
 | `testing.runAll`, `testing.debugAll`, `testing.coverAll`, `testing.runFailed`, `testing.runNotRun`, `testing.repeatLast`, `testing.cancel`, `testing.runAtCursor`, `testing.debugAtCursor`, `testing.coverAtCursor`, `testing.refresh`, `testing.nextFailure`, `testing.previousFailure`, `testing.exportTrx`, `testing.importTrx` | none. Since 0.2.1. |
@@ -416,6 +418,10 @@ Plugins are NuGet packages of type `CodalusPlugin` ([ADR 0060](adr/0060-plugin-d
 - An update is a new version: installed copies update at their next start.
 
 ## Changelog
+
+### 1.5.0 (Codalus IDE 1.2)
+
+Added: more of the classic IDE's elements in declarative views. `ViewNode.Tree` and `TreeItem` (an icon, from the icon theme for a file or folder; a description; a context for the row menu; expanded or not; multi-select and `view/row` as tables have), `Link`, `MenuButton` and `TextArea` (Ctrl+Enter raises `submit`); `ViewNode` gains `Description`, `Icon`, `Context` and `Expanded`. The shell command `workbench.openDiff` opens two texts of a file in the IDE's diff. Plugins that use them ask for `^1.5.0`; plugins built for 1.0 to 1.4 keep working. `PublicAPI.txt` adds the properties and the five factory methods. `samples/plugins/TodoBoard` uses each.
 
 ### 1.4.0 (Codalus IDE 1.2)
 
