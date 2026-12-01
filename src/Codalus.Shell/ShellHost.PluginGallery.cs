@@ -223,7 +223,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        var task = Workbench.Progress.Begin("Updating plugins", "plugins");
+        var task = Workbench.Progress.Begin(Localizer.Get("msg.pluginGallery.updatingPlugins", "Updating plugins"), "plugins");
         var page = PluginsPage;
         page.IsBusy = true;
         IReadOnlyList<PluginUpdate> staged;
@@ -251,7 +251,7 @@ public sealed partial class ShellHost
         var store = _pluginStore!;
         var page = PluginsPage;
         page.IsBusy = true;
-        page.Status = $"Downloading {plugin.Id} {version}…";
+        page.Status = Localizer.Format("msg.pluginGallery.downloadingPlugin", "Downloading {0} {1}…", plugin.Id, version);
         PluginPackage package;
         try
         {
@@ -298,7 +298,9 @@ public sealed partial class ShellHost
         }
 
         var now = store.Install(package);
-        page.Status = now ? $"{package.Plugin.DisplayName} {version} is installed." : $"{package.Plugin.DisplayName} {version} is installed at the next start.";
+        page.Status = now
+            ? Localizer.Format("msg.pluginGallery.isInstalled", "{0} {1} is installed.", package.Plugin.DisplayName, version)
+            : Localizer.Format("msg.pluginGallery.isInstalledAtTheNextStart", "{0} {1} is installed at the next start.", package.Plugin.DisplayName, version);
         PluginList.Refresh();
         return true;
     }

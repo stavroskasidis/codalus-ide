@@ -35,8 +35,8 @@ public sealed partial class ShellHost
 
         Workbench.StatusBar.Set(new StatusBarItem("codalus.profile", "$(account) " + active, StatusBarAlignment.Left, -90, ContributionSource.Shell.Id)
         {
-            Tooltip = $"Profile: {active} (switch profiles)",
-            AccessibleName = $"Profile {active}",
+            Tooltip = Localizer.Format("msg.profiles.statusTooltip", "Profile: {0} (switch profiles)", active),
+            AccessibleName = Localizer.Format("msg.profiles.statusAccessible", "Profile {0}", active),
             Command = "workbench.profiles.switch",
         });
     }

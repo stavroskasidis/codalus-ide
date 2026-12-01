@@ -1,5 +1,6 @@
 using System.Formats.Tar;
 using System.IO.Compression;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Node;
 
@@ -56,7 +57,7 @@ public sealed class JsDebug(NodeRuntime node, string cacheFolder, HttpClient? ht
             var url = new Uri($"https://github.com/microsoft/vscode-js-debug/releases/download/v{Version}/js-debug-dap-v{Version}.tar.gz");
             await VerifiedDownload.FetchAsync(http, url, download, Sha256, $"vscode-js-debug {Version}", progress, cancellationToken).ConfigureAwait(false);
 
-            progress?.Report("Unpacking vscode-js-debug…");
+            progress?.Report(Localizer.Get("msg.jsDebug.unpacking", "Unpacking vscode-js-debug…"));
             var staging = Folder + ".staging";
             if (Directory.Exists(staging))
             {
@@ -80,7 +81,7 @@ public sealed class JsDebug(NodeRuntime node, string cacheFolder, HttpClient? ht
             Directory.Move(top, Folder);
             Directory.Delete(staging, recursive: true);
             File.Delete(download);
-            progress?.Report($"vscode-js-debug {Version} is ready.");
+            progress?.Report(Localizer.Format("msg.jsDebug.isReady", "vscode-js-debug {0} is ready.", Version));
         }
         finally
         {

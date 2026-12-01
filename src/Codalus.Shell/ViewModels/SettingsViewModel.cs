@@ -546,11 +546,11 @@ public abstract class SettingItemViewModel : ObservableObject
         }
         catch (IOException ex)
         {
-            Error = $"Could not write settings.json: {ex.Message}";
+            Error = Localizer.Format("msg.settings.couldNotWriteSettingsJson", "Could not write settings.json: {0}", ex.Message);
         }
         catch (UnauthorizedAccessException ex)
         {
-            Error = $"Could not write settings.json: {ex.Message}";
+            Error = Localizer.Format("msg.settings.couldNotWriteSettingsJson", "Could not write settings.json: {0}", ex.Message);
         }
     }
 
@@ -667,10 +667,10 @@ public class TextSettingViewModel : SettingItemViewModel
                 value = Json(number.ToString("R", CultureInfo.InvariantCulture));
                 break;
             case SettingType.Integer:
-                Error = "Expected an integer.";
+                Error = Localizer.Get("msg.settings.expectedAnInteger", "Expected an integer.");
                 return;
             case SettingType.Number:
-                Error = "Expected a number.";
+                Error = Localizer.Get("msg.settings.expectedANumber", "Expected a number.");
                 return;
             case SettingType.Object:
                 try
@@ -678,7 +678,7 @@ public class TextSettingViewModel : SettingItemViewModel
                     using var document = JsonDocument.Parse(text.Length == 0 ? "{}" : text);
                     if (document.RootElement.ValueKind != JsonValueKind.Object)
                     {
-                        Error = "Expected a JSON object.";
+                        Error = Localizer.Get("msg.settings.expectedAJsonObject", "Expected a JSON object.");
                         return;
                     }
 
@@ -686,7 +686,7 @@ public class TextSettingViewModel : SettingItemViewModel
                 }
                 catch (JsonException ex)
                 {
-                    Error = "Not valid JSON: " + ex.Message;
+                    Error = Localizer.Format("msg.settings.notValidJson", "Not valid JSON: {0}", ex.Message);
                     return;
                 }
 

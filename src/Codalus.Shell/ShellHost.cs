@@ -1070,8 +1070,10 @@ public sealed partial class ShellHost : IAsyncDisposable
         var count = Notifications.Count;
         Workbench.StatusBar.Set(new StatusBarItem("codalus.notifications", count > 0 ? $"$(bell-dot) {count}" : "$(bell)", StatusBarAlignment.Right, int.MaxValue, ContributionSource.Shell.Id)
         {
-            Tooltip = count == 0 ? "No notifications" : count == 1 ? "1 notification" : $"{count} notifications",
-            AccessibleName = count == 0 ? "No notifications" : $"Notifications: {count}",
+            Tooltip = count == 0 ? Localizer.Get("msg.shellHost.noNotifications", "No notifications")
+                : count == 1 ? Localizer.Get("msg.shellHost.oneNotification", "1 notification")
+                : Localizer.Format("msg.shellHost.nNotifications", "{0} notifications", count),
+            AccessibleName = count == 0 ? Localizer.Get("msg.shellHost.noNotifications", "No notifications") : Localizer.Format("msg.shellHost.notificationsCount", "Notifications: {0}", count),
             Command = BuiltIns.ViewCommandPrefix + BuiltIns.NotificationsWindow,
         });
 

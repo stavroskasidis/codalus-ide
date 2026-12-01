@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Codalus.Rpc;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Node;
 using Codalus.Workbench.Projects;
 using Codalus.Workbench.Setup;
@@ -60,7 +61,7 @@ public sealed class FSharpTools(string cacheFolder, string dotnet, ProcessRunner
             using var cacheLock = await CacheLock.AcquireAsync(Path.Combine(Folder, "install.lock"), cancellationToken).ConfigureAwait(false);
             await InstallAsync("fsautocomplete", FsAutoCompleteVersion, FsAutoCompleteFolder, progress, cancellationToken).ConfigureAwait(false);
             await InstallAsync("fantomas", FantomasVersion, FantomasFolder, progress, cancellationToken).ConfigureAwait(false);
-            progress?.Report("The F# language service is ready.");
+            progress?.Report(Localizer.Get("msg.fsharpTools.ready", "The F# language service is ready."));
         }
         finally
         {
@@ -80,7 +81,7 @@ public sealed class FSharpTools(string cacheFolder, string dotnet, ProcessRunner
             Directory.Delete(folder, recursive: true); // an install that didn't finish
         }
 
-        progress?.Report($"Installing {tool} {version}…");
+        progress?.Report(Localizer.Format("msg.fsharpTools.installing", "Installing {0} {1}…", tool, version));
         // From the cache folder, so a solution's global.json or tool manifest doesn't apply.
         Directory.CreateDirectory(Folder);
         var (exitCode, output) = await _run(dotnet, ["tool", "install", tool, "--version", version, "--tool-path", folder], Folder, cancellationToken).ConfigureAwait(false);

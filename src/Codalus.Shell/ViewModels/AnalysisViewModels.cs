@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Editor;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -87,7 +88,7 @@ public sealed class SyntaxVisualizerViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _cts;
     private SyntaxItemViewModel? _selected;
     private SyntaxSemantics? _semantics;
-    private string _message = "Open a C# file to see its syntax tree.";
+    private string _message = Localizer.Get("msg.analysis.openACSharpFile", "Open a C# file to see its syntax tree.");
     private bool _updating;
 
     public SyntaxVisualizerViewModel(Func<CodeEditorController, CancellationToken, Task<SyntaxTreeResult?>> query)
@@ -194,7 +195,7 @@ public sealed class SyntaxVisualizerViewModel : ObservableObject, IDisposable
         _cts?.Cancel();
         if (_editor is not { } editor)
         {
-            Clear("Open a C# file to see its syntax tree.");
+            Clear(Localizer.Get("msg.analysis.openACSharpFile", "Open a C# file to see its syntax tree."));
             return Task.CompletedTask;
         }
 
@@ -246,7 +247,7 @@ public sealed class SyntaxVisualizerViewModel : ObservableObject, IDisposable
 
         if (result is null)
         {
-            Clear("The C# language service is not ready.");
+            Clear(Localizer.Get("msg.analysis.languageServiceNotReady", "The C# language service is not ready."));
             return;
         }
 
@@ -385,7 +386,7 @@ public sealed class CodeMetricsViewModel : ObservableObject, IDisposable
     private readonly Func<bool, CancellationToken, Task<CodeMetricsResult?>> _calculate;
     private readonly Func<Location, Task> _open;
     private CancellationTokenSource? _cts;
-    private string _message = "Calculate the metrics of the solution or of the active project.";
+    private string _message = Localizer.Get("msg.analysis.calculateTheMetrics", "Calculate the metrics of the solution or of the active project.");
     private bool _isBusy;
 
     public CodeMetricsViewModel(Func<bool, CancellationToken, Task<CodeMetricsResult?>> calculate, Func<Location, Task> open, Func<string, Task> copy)
@@ -425,7 +426,7 @@ public sealed class CodeMetricsViewModel : ObservableObject, IDisposable
         var cts = _cts = new CancellationTokenSource();
         IsBusy = true;
         Roots.Clear();
-        Message = "Calculating code metrics…";
+        Message = Localizer.Get("msg.analysis.calculatingCodeMetrics", "Calculating code metrics…");
         OnPropertyChanged(nameof(HasMessage));
         try
         {
@@ -440,12 +441,12 @@ public sealed class CodeMetricsViewModel : ObservableObject, IDisposable
                 Roots.Add(new MetricsNodeViewModel(project));
             }
 
-            Message = result is null ? "The C# language service is not running. Open a solution first."
-                : Roots.Count == 0 ? "No C# projects to measure." : string.Empty;
+            Message = result is null ? Localizer.Get("msg.analysis.languageServiceNotRunning", "The C# language service is not running. Open a solution first.")
+                : Roots.Count == 0 ? Localizer.Get("msg.analysis.noCSharpProjectsToMeasure", "No C# projects to measure.") : string.Empty;
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or InvalidOperationException or Codalus.Rpc.JsonRpcRemoteException or Codalus.Rpc.JsonRpcConnectionLostException)
         {
-            Message = cts.IsCancellationRequested ? Message : "Could not calculate the metrics: " + ex.Message;
+            Message = cts.IsCancellationRequested ? Message : Localizer.Format("msg.analysis.couldNotCalculateTheMetrics", "Could not calculate the metrics: {0}", ex.Message);
         }
         finally
         {

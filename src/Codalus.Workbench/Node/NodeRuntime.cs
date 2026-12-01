@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Node;
 
@@ -81,7 +82,7 @@ public sealed class NodeRuntime(string cacheFolder, HttpClient? http = null) : I
             var download = Path.Combine(cacheFolder, "node", name + ".partial");
             await VerifiedDownload.FetchAsync(http, url, download, s_checksums[platform], $"Node.js {Version}", progress, cancellationToken).ConfigureAwait(false);
 
-            progress?.Report("Unpacking Node.js…");
+            progress?.Report(Localizer.Get("msg.nodeRuntime.unpacking", "Unpacking Node.js…"));
             var staging = Folder + ".staging";
             if (Directory.Exists(staging))
             {
@@ -110,7 +111,7 @@ public sealed class NodeRuntime(string cacheFolder, HttpClient? http = null) : I
             Directory.Move(top, Folder);
             Directory.Delete(staging, recursive: true);
             File.Delete(download);
-            progress?.Report($"Node.js {Version} is ready.");
+            progress?.Report(Localizer.Format("msg.nodeRuntime.ready", "Node.js {0} is ready.", Version));
         }
         finally
         {

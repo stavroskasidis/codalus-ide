@@ -321,7 +321,9 @@ public sealed class AccountProviderRow : ObservableObject
 
     public bool CanSignIn => !IsSignedIn && !IsSigningIn;
 
-    public string StatusText => IsSignedIn ? $"Signed in as {_account} on {_host}" : IsSigningIn ? "Signing in…" : "Not signed in";
+    public string StatusText => IsSignedIn ? Localizer.Format("msg.hostingViewModels.signedInAs", "Signed in as {0} on {1}", _account, _host)
+        : IsSigningIn ? Localizer.Get("msg.hostingViewModels.signingIn", "Signing in…")
+        : Localizer.Get("msg.hostingViewModels.notSignedIn", "Not signed in");
 
     public string? Account => _account;
 
@@ -706,9 +708,9 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
             Selected = null;
             RepositoryText = string.Empty;
             SignInLabel = _actions.Suggested is { } suggested ? "Sign in to " + suggested.Label : null;
-            Message = !_actions.HasRepository ? "The open solution is not in a git repository."
-                : _actions.Suggested is { } provider ? $"Sign in to {provider.Label} to see this repository's pull requests."
-                : "This repository's remotes aren't on GitHub, Azure DevOps or GitLab, or you aren't signed in to their server (Git → Git Hosting Accounts).";
+            Message = !_actions.HasRepository ? Localizer.Get("msg.hostingViewModels.notInAGitRepository", "The open solution is not in a git repository.")
+                : _actions.Suggested is { } provider ? Localizer.Format("msg.hostingViewModels.signInToSeePullRequests", "Sign in to {0} to see this repository's pull requests.", provider.Label)
+                : Localizer.Get("msg.hostingViewModels.remotesNotOnAHost", "This repository's remotes aren't on GitHub, Azure DevOps or GitLab, or you aren't signed in to their server (Git → Git Hosting Accounts).");
             return;
         }
 
@@ -731,7 +733,7 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
                 Rows.Add(new PullRequestRow(pullRequest, pullRequest.SourceBranch == branch));
             }
 
-            Message = Rows.Count == 0 ? (FilterIndex == 0 ? "No open pull requests." : "None match the filter.") : null;
+            Message = Rows.Count == 0 ? (FilterIndex == 0 ? Localizer.Get("msg.hostingViewModels.noOpenPullRequests", "No open pull requests.") : Localizer.Get("msg.hostingViewModels.noneMatchTheFilter", "None match the filter.")) : null;
             Selected = Rows.FirstOrDefault(r => r.PullRequest.Number == selected);
         }
         catch (OperationCanceledException)
@@ -740,7 +742,7 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
         catch (HostingSignInRequiredException ex)
         {
             Rows.Clear();
-            Message = ex.Message + " Sign in again.";
+            Message = Localizer.Format("msg.hostingViewModels.signInAgain", "{0} Sign in again.", ex.Message);
             SignInLabel = "Sign in to " + match.Provider.Label;
         }
         catch (HostingRequestException ex)
@@ -927,7 +929,7 @@ public sealed class CreatePullRequestViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(Title) || Target is null)
         {
-            Error = "Enter a title and choose the branch to merge into.";
+            Error = Localizer.Get("msg.hostingViewModels.enterATitleAndBranch", "Enter a title and choose the branch to merge into.");
             return;
         }
 
@@ -1091,7 +1093,9 @@ public sealed class WorkItemsViewModel : ObservableObject, IDisposable
         {
             Rows.Clear();
             SignInLabel = _actions.Suggested is { } suggested ? "Sign in to " + suggested.Label : null;
-            Message = _actions.Suggested is { } provider ? $"Sign in to {provider.Label} to see your issues and work items." : "This repository isn't on a host you're signed in to.";
+            Message = _actions.Suggested is { } provider
+                ? Localizer.Format("msg.hostingViewModels.signInToSeeWorkItems", "Sign in to {0} to see your issues and work items.", provider.Label)
+                : Localizer.Get("msg.hostingViewModels.notOnAHostYoureSignedInTo", "This repository isn't on a host you're signed in to.");
             return;
         }
 
@@ -1110,7 +1114,7 @@ public sealed class WorkItemsViewModel : ObservableObject, IDisposable
                 Rows.Add(new WorkItemRow(item));
             }
 
-            Message = Rows.Count == 0 ? (_search.Length == 0 ? "Nothing is assigned to you." : "Nothing matches.") : null;
+            Message = Rows.Count == 0 ? (_search.Length == 0 ? Localizer.Get("msg.hostingViewModels.nothingIsAssignedToYou", "Nothing is assigned to you.") : Localizer.Get("msg.hostingViewModels.nothingMatches", "Nothing matches.")) : null;
         }
         catch (OperationCanceledException)
         {
@@ -1255,7 +1259,7 @@ public sealed class WorktreesViewModel : ObservableObject
         if (_git.Root is not { } root)
         {
             Rows.Clear();
-            Message = "The open solution is not in a git repository.";
+            Message = Localizer.Get("msg.worktrees.notInAGitRepository", "The open solution is not in a git repository.");
             return;
         }
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
 using Codalus.Workbench.Setup;
 
@@ -314,7 +315,7 @@ public static partial class DotnetSdkPlanner
                 {
                     Option = "package",
                     Title = $"{firstPackage} from the distribution's packages",
-                    Note = $"The distribution's newest {firstPackage}, which may not be {version}.",
+                    Note = Localizer.Format("msg.dotnetSdkPlanner.distributionsNewest", "The distribution's newest {0}, which may not be {1}.", firstPackage, version),
                 });
                 break;
             case null when platform == PlatformKind.MacOS && (framework == AvailableDotnet.Sdk || framework == DotnetFrameworks.NetCore):
@@ -344,7 +345,7 @@ public static partial class DotnetSdkPlanner
                 {
                     Option = "package",
                     Title = $"{package} from the distribution's packages",
-                    Note = $"The distribution's newest {package}, which may not be {version}.",
+                    Note = Localizer.Format("msg.dotnetSdkPlanner.distributionsNewest", "The distribution's newest {0}, which may not be {1}.", package, version),
                     AddsToPath = target!.Root,
                 });
                 break;
@@ -355,7 +356,7 @@ public static partial class DotnetSdkPlanner
         {
             options.Add(DotnetInstall(facts, framework, version, what, userRoot, sudo: false) with
             {
-                Note = target is null ? null : $"Codalus IDE uses the .NET in {target.Root}; this goes into {userRoot} beside it, which Codalus IDE then uses.",
+                Note = target is null ? null : Localizer.Format("msg.dotnetSdkPlanner.goesBesideIt", "Codalus IDE uses the .NET in {0}; this goes into {1} beside it, which Codalus IDE then uses.", target.Root, userRoot),
             });
         }
         else if (platform == PlatformKind.Windows && options.Count == 0)
@@ -381,7 +382,7 @@ public static partial class DotnetSdkPlanner
                 {
                     Option = "package",
                     Title = $"Upgrade {ownerPackage}",
-                    Note = $"The distribution's newest {ownerPackage}, which may not be {newVersion}.",
+                    Note = Localizer.Format("msg.dotnetSdkPlanner.distributionsNewest", "The distribution's newest {0}, which may not be {1}.", ownerPackage, newVersion),
                     Recommended = true,
                     AddsToPath = installation.Root,
                 }];

@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using Codalus.Workbench.Debugging.Remote;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Remote;
 
@@ -139,7 +140,7 @@ public sealed class RemoteServerBundle(string cacheFolder, string version, IRead
             return new InstalledServer(folder, platform, selfContained, wsl, Copied: false) { Runtime = runtime };
         }
 
-        progress?.Report($"Copying the Codalus server ({archive.Size / (1024 * 1024)} MB) to {target.Display}…");
+        progress?.Report(Localizer.Format("msg.remoteServerBundle.copyingTheServer", "Copying the Codalus server ({0} MB) to {1}…", archive.Size / (1024 * 1024), target.Display));
         await using var stream = File.OpenRead(archive.Path);
         var install = await RemoteShell.RunAsync(target, InstallScript(home, archive.Sha256), cancellationToken, stream).ConfigureAwait(false);
         var answer = install.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? string.Empty;
@@ -237,7 +238,7 @@ public sealed class RemoteServerBundle(string cacheFolder, string version, IRead
             return (path, (await File.ReadAllTextAsync(sumFile, cancellationToken).ConfigureAwait(false)).Trim(), new FileInfo(path).Length);
         }
 
-        progress?.Report("Packing the Codalus server…");
+        progress?.Report(Localizer.Get("msg.remoteServerBundle.packingTheServer", "Packing the Codalus server…"));
         Directory.CreateDirectory(folder);
         var temporary = path + "." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture) + ".tmp";
         await using (var file = File.Create(temporary))

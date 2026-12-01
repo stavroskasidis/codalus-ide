@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Remote;
 
 namespace Codalus.Shell.ViewModels;
@@ -32,7 +33,7 @@ public sealed class RemotePortsViewModel(ShellHost shell) : ObservableObject
     public const string ToolWindowId = "codalus.remotePorts";
 
     private RemotePortRow? _selected;
-    private string _status = "Not connected to a remote machine.";
+    private string _status = Localizer.Get("msg.remotePorts.notConnected", "Not connected to a remote machine.");
 
     public ObservableCollection<RemotePortRow> Ports { get; } = [];
 
@@ -66,7 +67,7 @@ public sealed class RemotePortsViewModel(ShellHost shell) : ObservableObject
         Ports.Clear();
         if (shell.Remote is not { } remote)
         {
-            Status = "Not connected to a remote machine.";
+            Status = Localizer.Get("msg.remotePorts.notConnected", "Not connected to a remote machine.");
             return;
         }
 
@@ -79,7 +80,7 @@ public sealed class RemotePortsViewModel(ShellHost shell) : ObservableObject
         }
 
         Selected = Ports.FirstOrDefault(p => p.RemotePort == selected);
-        Status = $"{remote.Display}: {forwarded.Count.ToString(CultureInfo.InvariantCulture)} forwarded, {listening.Count.ToString(CultureInfo.InvariantCulture)} listening";
+        Status = Localizer.Format("msg.remotePorts.status", "{0}: {1} forwarded, {2} listening", remote.Display, forwarded.Count.ToString(CultureInfo.InvariantCulture), listening.Count.ToString(CultureInfo.InvariantCulture));
     }
 
     public Task ForwardAsync() => shell.ForwardPortAsync(Selected is { IsForwarded: false } row ? row.Port : null);

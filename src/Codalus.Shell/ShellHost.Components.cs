@@ -203,15 +203,15 @@ public sealed partial class ShellHost
                 break;
             case ("install", "click") when _selectedComponent >= 0 && _selectedComponent < _componentStatus.Count && _componentStatus[_selectedComponent].Component.Install is { } install:
                 var name = _componentStatus[_selectedComponent].Component.Name;
-                var task = Workbench.Progress.Begin($"Downloading {name}", "components");
+                var task = Workbench.Progress.Begin(Localizer.Format("msg.components.downloading", "Downloading {0}", name), "components");
                 try
                 {
                     await Task.Run(() => install(new Progress<string>(m => task.Report(m, null)), CancellationToken.None)).ConfigureAwait(true);
-                    _componentsMessage = $"{name} is installed.";
+                    _componentsMessage = Localizer.Format("msg.components.isInstalled", "{0} is installed.", name);
                 }
                 catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or InvalidDataException)
                 {
-                    _componentsMessage = $"{name} couldn't be downloaded: {ex.Message}";
+                    _componentsMessage = Localizer.Format("msg.components.couldntBeDownloaded", "{0} couldn't be downloaded: {1}", name, ex.Message);
                 }
                 finally
                 {
@@ -230,11 +230,11 @@ public sealed partial class ShellHost
                 try
                 {
                     Components.Remove(component);
-                    _componentsMessage = $"{component.Name} is removed.";
+                    _componentsMessage = Localizer.Format("msg.components.isRemoved", "{0} is removed.", component.Name);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    _componentsMessage = $"{component.Name} is in use: {ex.Message}";
+                    _componentsMessage = Localizer.Format("msg.components.isInUse", "{0} is in use: {1}", component.Name, ex.Message);
                 }
 
                 await RefreshComponentsAsync().ConfigureAwait(true);
@@ -243,7 +243,7 @@ public sealed partial class ShellHost
                 if ((folder ?? (Window is { } exportWindow ? await exportWindow.PickFolderAsync(Localizer.Get("msg.components.exportAnOfflineLayout", "Export an Offline Layout")).ConfigureAwait(true) : null)) is { } target)
                 {
                     var exported = await Task.Run(() => Components.Export(target)).ConfigureAwait(true);
-                    _componentsMessage = exported.Count == 0 ? "Nothing is downloaded yet, so the layout is empty." : $"Exported {string.Join(", ", exported.Select(e => e.Id))} to {target}.";
+                    _componentsMessage = exported.Count == 0 ? Localizer.Get("msg.components.nothingDownloadedLayoutEmpty", "Nothing is downloaded yet, so the layout is empty.") : Localizer.Format("msg.components.exportedTo", "Exported {0} to {1}.", string.Join(", ", exported.Select(e => e.Id)), target);
                 }
 
                 break;
@@ -253,7 +253,7 @@ public sealed partial class ShellHost
                     try
                     {
                         var imported = await Task.Run(() => Components.Import(layout)).ConfigureAwait(true);
-                        _componentsMessage = imported.Count == 0 ? "The layout has nothing this version needs that isn't here already." : $"Imported {string.Join(", ", imported)}.";
+                        _componentsMessage = imported.Count == 0 ? Localizer.Get("msg.components.layoutHasNothingNeeded", "The layout has nothing this version needs that isn't here already.") : Localizer.Format("msg.components.imported", "Imported {0}.", string.Join(", ", imported));
                     }
                     catch (Exception ex) when (ex is InvalidDataException or IOException or JsonException)
                     {

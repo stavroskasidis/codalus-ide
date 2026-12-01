@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -571,7 +572,7 @@ public sealed class FindReplaceViewModel : ObservableObject
     {
         if (_query.Length == 0)
         {
-            Error = "Type the text to find.";
+            Error = Localizer.Get("msg.findReplace.typeTheTextToFind", "Type the text to find.");
             return false;
         }
 
@@ -581,7 +582,7 @@ public sealed class FindReplaceViewModel : ObservableObject
         }
         catch (ArgumentException ex)
         {
-            Error = "Invalid regular expression: " + ex.Message;
+            Error = Localizer.Format("msg.findReplace.invalidRegularExpression", "Invalid regular expression: {0}", ex.Message);
             return false;
         }
 

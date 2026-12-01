@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Git;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -130,7 +131,7 @@ public sealed class InteractiveRebaseViewModel : ObservableObject
         var first = steps.FirstOrDefault(s => s.Action != "drop");
         if (first is { Action: "squash" or "fixup" })
         {
-            Error = "The first commit kept can't be squashed or fixed up: there's nothing before it to combine with.";
+            Error = Localizer.Get("msg.interactiveRebase.firstCommitCantBeSquashed", "The first commit kept can't be squashed or fixed up: there's nothing before it to combine with.");
             return;
         }
 
