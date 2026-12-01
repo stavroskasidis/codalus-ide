@@ -229,6 +229,30 @@ public sealed class PreviewProtocolTests
     }
 
     [Fact]
+    public async Task A_new_scales_frame_held_back_comes_even_when_a_frame_at_the_old_scale_arrives_first()
+    {
+        // After Scale, a frame rendered before the change (the theme's second render) can still arrive at 1×, and the 2×
+        // frame then waits in the designer's queue. The session stopped asking at the first new frame, whatever its scale,
+        // so the preview kept the 1× one (XamlShellTests on macOS, run 46639986326: "the last frame 480x360 at 1, scale
+        // "2×""). It asks until a frame at the new scale comes.
+        var fake = Path.Combine(AcpAgentTests.Metadata("CodalusRepoRoot"), "tests", "Codalus.PreviewerHost.Fake", "bin", AcpAgentTests.Metadata("CodalusConfiguration"), Codalus.Tests.RepoBuild.TargetFramework, "codalus-fake-previewer.dll");
+        await using var session = await PreviewerSession.StartAsync(new PreviewerLaunch(fake, fake, Agent: null), 1, TimeSpan.FromSeconds(60), Ct);
+
+        Assert.Equal(1, (await session.UpdateXamlAsync("<Window><!--frame--></Window>", fake, "/Frame.axaml", TimeSpan.FromSeconds(60), Ct)).Frame?.SequenceId);
+        var shown = await session.UpdateXamlAsync("<Window><!--held frame--><!--late frame--></Window>", fake, "/LateFrame.axaml", TimeSpan.FromSeconds(60), Ct);
+        Assert.Equal((2L, 1.0), (shown.Frame?.SequenceId, shown.Frame?.Scale));
+
+        await session.SetScaleAsync(2, Ct);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (session.LastFrame is not { Scale: 2 } && waited.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            await Task.Delay(50, Ct);
+        }
+
+        Assert.Equal((200, 100, 2.0), (session.LastFrame!.Width, session.LastFrame.Height, session.LastFrame.Scale));
+    }
+
+    [Fact]
     public void Agent_replies_parse()
     {
         var hit = PreviewerSession.ParseHit("12,34.5,100,20\tWindow:0:/DockPanel:0:/Button:1:IncrementButton");
