@@ -25,6 +25,7 @@
       "title": "Testing",
       "properties": {
         "testing.platform": {
+          "title": "%setting.testing.platform.title%",
           "type": "string",
           "default": "auto",
           "enum": ["auto", "vstest", "mtp"],
@@ -32,16 +33,19 @@
           "description": "%setting.testing.platform.description%"
         },
         "testing.runSettingsFile": {
+          "title": "%setting.testing.runSettingsFile.title%",
           "type": "string",
           "default": "",
           "description": "%setting.testing.runSettingsFile.description%"
         },
         "testing.targetFramework": {
+          "title": "%setting.testing.targetFramework.title%",
           "type": "string",
           "default": "",
           "description": "%setting.testing.targetFramework.description%"
         },
         "testing.architecture": {
+          "title": "%setting.testing.architecture.title%",
           "type": "string",
           "default": "",
           "enum": ["", "x64", "x86", "arm64"],
@@ -49,31 +53,37 @@
           "description": "%setting.testing.architecture.description%"
         },
         "testing.parallel": {
+          "title": "%setting.testing.parallel.title%",
           "type": "boolean",
           "default": true,
           "description": "%setting.testing.parallel.description%"
         },
         "testing.environment": {
+          "title": "%setting.testing.environment.title%",
           "type": "array",
           "default": [],
           "description": "%setting.testing.environment.description%"
         },
         "testing.runAfterBuild": {
+          "title": "%setting.testing.runAfterBuild.title%",
           "type": "boolean",
           "default": false,
           "description": "%setting.testing.runAfterBuild.description%"
         },
         "testing.discoverAfterBuild": {
+          "title": "%setting.testing.discoverAfterBuild.title%",
           "type": "boolean",
           "default": true,
           "description": "%setting.testing.discoverAfterBuild.description%"
         },
         "coverage.include": {
+          "title": "%setting.coverage.include.title%",
           "type": "array",
           "default": [],
           "description": "%setting.coverage.include.description%"
         },
         "coverage.exclude": {
+          "title": "%setting.coverage.exclude.title%",
           "type": "array",
           "default": [],
           "description": "%setting.coverage.exclude.description%"

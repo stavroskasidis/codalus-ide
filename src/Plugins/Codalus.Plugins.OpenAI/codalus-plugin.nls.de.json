@@ -5,6 +5,8 @@
   "provider.openai.description": "OpenAI oder jeder Endpunkt, der seine Chat-Completions-API bereitstellt. Ein Schlüssel wird, wenn der Endpunkt einen braucht, im Anmeldeinformationsspeicher des Betriebssystems aufbewahrt.",
   "provider.ollama.description": "Modelle, die in Ollama auf diesem Computer laufen: Nichts verlässt ihn.",
   "settings.title": "KI: OpenAI-kompatibel",
+  "setting.ai.openai.endpoint.title": "OpenAI-kompatibler Endpunkt",
   "setting.ai.openai.endpoint.description": "Die Basis-URL der Chat-Completions-API: die von OpenAI oder die eines kompatiblen Servers (zum Beispiel http://localhost:1234/v1 für LM Studio).",
+  "setting.ai.ollama.endpoint.title": "Ollama-Endpunkt",
   "setting.ai.ollama.endpoint.description": "Die Basis-URL der OpenAI-kompatiblen API von Ollama."
 }

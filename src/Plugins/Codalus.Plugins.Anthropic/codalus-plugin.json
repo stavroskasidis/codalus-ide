@@ -16,12 +16,14 @@
       "title": "%settings.title%",
       "properties": {
         "ai.anthropic.endpoint": {
+          "title": "%setting.ai.anthropic.endpoint.title%",
           "type": "string",
           "default": "https://api.anthropic.com",
           "description": "%setting.ai.anthropic.endpoint.description%",
           "scope": "user"
         },
         "ai.anthropic.maxOutputTokens": {
+          "title": "%setting.ai.anthropic.maxOutputTokens.title%",
           "type": "integer",
           "default": 16000,
           "minimum": 256,

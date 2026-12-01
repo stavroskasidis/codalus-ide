@@ -3,6 +3,8 @@
   "description": "Βοήθεια ΤΝ μέσω του Messages API της Anthropic (μοντέλα Claude). Ανενεργό μέχρι να το επιλέξετε· το κλειδί σας φυλάσσεται στον χώρο αποθήκευσης διαπιστευτηρίων του λειτουργικού συστήματος.",
   "provider.anthropic.description": "Μοντέλα Claude μέσω του API της Anthropic, με το κλειδί σας.",
   "settings.title": "ΤΝ: Anthropic",
+  "setting.ai.anthropic.endpoint.title": "Τελικό σημείο",
   "setting.ai.anthropic.endpoint.description": "Η βασική διεύθυνση URL του API της Anthropic (ή μιας πύλης που εξυπηρετεί το Messages API).",
+  "setting.ai.anthropic.maxOutputTokens.title": "Μέγιστα token εξόδου",
   "setting.ai.anthropic.maxOutputTokens.description": "Τα περισσότερα token που μπορεί να έχει μια απάντηση, όταν μια λειτουργία δεν ζητά λιγότερα."
 }

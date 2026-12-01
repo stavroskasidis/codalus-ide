@@ -17,12 +17,14 @@
       "title": "%settings.title%",
       "properties": {
         "ai.openai.endpoint": {
+          "title": "%setting.ai.openai.endpoint.title%",
           "type": "string",
           "default": "https://api.openai.com/v1",
           "description": "%setting.ai.openai.endpoint.description%",
           "scope": "user"
         },
         "ai.ollama.endpoint": {
+          "title": "%setting.ai.ollama.endpoint.title%",
           "type": "string",
           "default": "http://localhost:11434/v1",
           "description": "%setting.ai.ollama.endpoint.description%",

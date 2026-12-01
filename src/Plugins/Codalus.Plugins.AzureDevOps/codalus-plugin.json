@@ -14,24 +14,28 @@
       "title": "Azure DevOps",
       "properties": {
         "azureDevOps.serverUrl": {
+          "title": "%setting.azureDevOps.serverUrl.title%",
           "type": "string",
           "default": "https://dev.azure.com",
           "description": "%setting.azureDevOps.serverUrl.description%",
           "scope": "user"
         },
         "azureDevOps.authorityUrl": {
+          "title": "%setting.azureDevOps.authorityUrl.title%",
           "type": "string",
           "default": "https://login.microsoftonline.com/organizations",
           "description": "%setting.azureDevOps.authorityUrl.description%",
           "scope": "user"
         },
         "azureDevOps.profileUrl": {
+          "title": "%setting.azureDevOps.profileUrl.title%",
           "type": "string",
           "default": "https://app.vssps.visualstudio.com",
           "description": "%setting.azureDevOps.profileUrl.description%",
           "scope": "user"
         },
         "azureDevOps.oauthClientId": {
+          "title": "%setting.azureDevOps.oauthClientId.title%",
           "type": "string",
           "default": "743f360d-cef1-4e57-86fe-27c15c10eae0",
           "description": "%setting.azureDevOps.oauthClientId.description%",

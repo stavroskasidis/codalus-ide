@@ -299,6 +299,9 @@ public sealed record ManifestSettings
 
 public sealed record ManifestSetting(string Type)
 {
+    /// <summary>The setting's name in the Settings UI (API 1.4.0); without one, it's made from the key's last part.</summary>
+    public string? Title { get; init; }
+
     public JsonElement? Default { get; init; }
 
     public string? Description { get; init; }

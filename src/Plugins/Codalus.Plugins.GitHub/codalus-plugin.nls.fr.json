@@ -1,5 +1,7 @@
 {
   "description": "Pull requests, commentaires de revue, vérifications, issues et publication pour GitHub et GitHub Enterprise Server. Inactif tant que vous ne vous connectez pas.",
+  "setting.github.serverUrl.title": "Serveur",
   "setting.github.serverUrl.description": "Le serveur GitHub : https://github.com, ou l'adresse d'un GitHub Enterprise Server.",
+  "setting.github.oauthClientId.title": "ID client OAuth",
   "setting.github.oauthClientId.description": "L'ID client de l'application OAuth utilisée pour se connecter avec un code d'appareil. Par défaut, l'application de Codalus IDE sur github.com ; un GitHub Enterprise Server a besoin de la sienne. Vide : connexion avec un jeton d'accès personnel."
 }

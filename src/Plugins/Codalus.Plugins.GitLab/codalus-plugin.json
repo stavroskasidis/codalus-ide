@@ -14,12 +14,14 @@
       "title": "GitLab",
       "properties": {
         "gitlab.serverUrl": {
+          "title": "%setting.gitlab.serverUrl.title%",
           "type": "string",
           "default": "https://gitlab.com",
           "description": "%setting.gitlab.serverUrl.description%",
           "scope": "user"
         },
         "gitlab.oauthClientId": {
+          "title": "%setting.gitlab.oauthClientId.title%",
           "type": "string",
           "default": "2c35238ebaf91fb42707d52c576c1ea3bbba6c1ef885b938b29e8fdf754e9dfa",
           "description": "%setting.gitlab.oauthClientId.description%",

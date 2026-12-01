@@ -3,6 +3,8 @@
   "description": "KI-Unterstützung über die Messages-API von Anthropic (Claude-Modelle). Inaktiv, bis Sie sie auswählen; Ihr Schlüssel wird im Anmeldeinformationsspeicher des Betriebssystems aufbewahrt.",
   "provider.anthropic.description": "Claude-Modelle über die API von Anthropic, mit Ihrem Schlüssel.",
   "settings.title": "KI: Anthropic",
+  "setting.ai.anthropic.endpoint.title": "Endpunkt",
   "setting.ai.anthropic.endpoint.description": "Die Basis-URL der API von Anthropic (oder eines Gateways, das die Messages-API bereitstellt).",
+  "setting.ai.anthropic.maxOutputTokens.title": "Maximale Ausgabetoken",
   "setting.ai.anthropic.maxOutputTokens.description": "Die meisten Token, die eine Antwort haben darf, wenn eine Funktion nicht weniger verlangt."
 }

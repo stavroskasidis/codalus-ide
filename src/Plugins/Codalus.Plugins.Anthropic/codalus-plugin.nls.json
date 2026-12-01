@@ -3,6 +3,8 @@
   "description": "AI assistance through Anthropic's Messages API (Claude models). Inactive until you pick it; your key is kept in the OS credential store.",
   "provider.anthropic.description": "Claude models through Anthropic's API, with your key.",
   "settings.title": "AI: Anthropic",
+  "setting.ai.anthropic.endpoint.title": "Endpoint",
   "setting.ai.anthropic.endpoint.description": "The base URL of Anthropic's API (or a gateway that serves the Messages API).",
+  "setting.ai.anthropic.maxOutputTokens.title": "Maximum Output Tokens",
   "setting.ai.anthropic.maxOutputTokens.description": "The most tokens a reply may have, when a feature doesn't ask for fewer."
 }

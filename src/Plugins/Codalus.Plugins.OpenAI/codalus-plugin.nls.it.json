@@ -5,6 +5,8 @@
   "provider.openai.description": "OpenAI, o qualsiasi endpoint che ne serve l'API chat completions. Una chiave, quando l'endpoint ne richiede una, è conservata nell'archivio credenziali del sistema operativo.",
   "provider.ollama.description": "Modelli eseguiti in Ollama su questo computer: nulla esce dal computer.",
   "settings.title": "IA: compatibile con OpenAI",
+  "setting.ai.openai.endpoint.title": "Endpoint compatibile con OpenAI",
   "setting.ai.openai.endpoint.description": "L'URL di base dell'API chat completions: quella di OpenAI o quella di un server compatibile (ad esempio http://localhost:1234/v1 per LM Studio).",
+  "setting.ai.ollama.endpoint.title": "Endpoint Ollama",
   "setting.ai.ollama.endpoint.description": "L'URL di base dell'API compatibile con OpenAI di Ollama."
 }

@@ -14,12 +14,14 @@
       "title": "GitHub",
       "properties": {
         "github.serverUrl": {
+          "title": "%setting.github.serverUrl.title%",
           "type": "string",
           "default": "https://github.com",
           "description": "%setting.github.serverUrl.description%",
           "scope": "user"
         },
         "github.oauthClientId": {
+          "title": "%setting.github.oauthClientId.title%",
           "type": "string",
           "default": "Ov23lieq6uB5CAp48llO",
           "description": "%setting.github.oauthClientId.description%",

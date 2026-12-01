@@ -1,5 +1,7 @@
 {
   "description": "Merge requests, review discussions, pipelines, issues and publishing for GitLab.com and self-managed GitLab. Inactive until you sign in.",
+  "setting.gitlab.serverUrl.title": "Server",
   "setting.gitlab.serverUrl.description": "The GitLab server: https://gitlab.com, or a self-managed GitLab's address.",
+  "setting.gitlab.oauthClientId.title": "OAuth Application ID",
   "setting.gitlab.oauthClientId.description": "The application id of the OAuth application used to sign in with a device code (GitLab 17.2 or later). The default is Codalus IDE's application on gitlab.com; a self-managed GitLab needs its own. Empty: sign in with a personal access token."
 }
