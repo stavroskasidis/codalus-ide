@@ -192,6 +192,12 @@ public interface IWindow
 
     /// <summary>Sets the content of a tool window declared with <c>"kind": "markdown"</c>.</summary>
     void SetMarkdown(string viewId, string markdown);
+
+    /// <summary>
+    /// Sets a toolbar or status bar control's state (since API 1.5.0): one the manifest's <c>contributes.toolbarItems</c>
+    /// declares, by its id. The state's nulls keep what the control has.
+    /// </summary>
+    void SetToolbarItem(string id, ToolbarItemState state) => throw new NotSupportedException("This window has no toolbar items.");
 }
 
 /// <summary>A text channel in the Output window.</summary>

@@ -35,6 +35,7 @@ A protocol major mismatch in `initialize` is an error. On a minor mismatch, both
 | `output/clear` | host → shell | notification | `{pluginId, channel}` |
 | `output/show` | host → shell | notification | `{pluginId, channel}` |
 | `statusBar/update` | host → shell | notification | `{pluginId, itemId, text, tooltip?, command?, alignment: left\|right, priority, visible}` |
+| `toolbar/setItem` | host → shell | notification | `{pluginId, itemId, text?, value?, options?, checked?, enabled?, tooltip?}`: a toolbar or status bar control's state (since 1.5.0); a null keeps the control's |
 | `statusBar/remove` | host → shell | notification | `{pluginId, itemId}` |
 | `treeView/refresh` | host → shell | notification | `{viewId, handle?}` (`null` refreshes the whole view) |
 | `treeView/getChildren` | shell → host | request | `{viewId, handle?}` → `{items: [{handle, label, description?, tooltip?, icon?, collapsible: none\|collapsed\|expanded, command?: {id, args}}]}` |

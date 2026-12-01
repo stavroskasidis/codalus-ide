@@ -195,6 +195,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         InitializePluginFiles();
         HookAuthentication();
         InitializeSourceControlProviders();
+        InitializePluginToolbars();
         InitializePluginDevelopment();
         InitializePluginGallery();
         InitializePluginBisect();

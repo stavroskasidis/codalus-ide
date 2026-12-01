@@ -98,6 +98,7 @@ The plugin API, version 1.5.0: every public type and member of `Codalus.Plugins.
 - [`TestRunProfileKind`](#testrunprofilekind)
 - [`TestRunRequest`](#testrunrequest)
 - [`TestTrait`](#testtrait)
+- [`ToolbarItemState`](#toolbaritemstate)
 - [`TreeDataChangedEventArgs<T>`](#treedatachangedeventargst)
 - [`TreeItem`](#treeitem)
 - [`TreeItemCollapsibleState`](#treeitemcollapsiblestate)
@@ -809,6 +810,7 @@ The parts of the workbench UI a plugin can contribute to.
 | `IDisposable RegisterTreeDataProvider<T>(string viewId, ITreeDataProvider<T> provider)` | Supplies the content of a tool window declared with `"kind": "tree"`. |
 | `void SetCustomEditorText(string viewId, string text)` | A custom editor's file has new text: its document shows as modified, and Save writes it (since 1.0). |
 | `void SetMarkdown(string viewId, string markdown)` | Sets the content of a tool window declared with `"kind": "markdown"`. |
+| `void SetToolbarItem(string id, ToolbarItemState state)` | Sets a toolbar or status bar control's state (since API 1.5.0): one the manifest's `contributes.toolbarItems` declares, by its id. The state's nulls keep what the control has. |
 | `void SetView(string viewId, ViewNode root)` | Sets a declarative view's content (since 1.0): a tool window of kind `view`, or a custom editor's document. Setting it again replaces it; the user's input in elements that stay (by `ViewNode.Id`) is kept. |
 | `Task<string?> ShowInputBoxAsync(InputBoxOptions options, CancellationToken cancellationToken = default)` | Asks the user for a line of text. Completes with the text, or null when cancelled. Since API 0.1.1. |
 | `Task<string?> ShowNotificationAsync(NotificationSeverity severity, string message, IReadOnlyList<string>? actions = null, CancellationToken cancellationToken = default)` | Shows a notification. Completes with the chosen action, or null when the user dismissed it. |
@@ -1428,6 +1430,22 @@ A trait (xUnit), category (NUnit, MSTest) or property; `TestTrait.Value` is null
 | `TestTrait(string Name, string? Value)` | A trait (xUnit), category (NUnit, MSTest) or property; `TestTrait.Value` is null for plain categories. |
 | `string Name { get; init; }` | The trait's or category's name. |
 | `string? Value { get; init; }` | Its value; null for a plain category. |
+
+### `ToolbarItemState`
+
+`record Codalus.Plugins.ToolbarItemState`
+
+A toolbar or status bar control's state at run time (since API 1.5.0, `IWindow.SetToolbarItem`). A null keeps what the control has: the manifest's, or what was set before.
+
+| Member | Description |
+|---|---|
+| `ToolbarItemState()` | Creates one. |
+| `bool? Checked { get; init; }` | A check box's state. |
+| `bool? Enabled { get; init; }` | Whether the user can use it. |
+| `IReadOnlyList<string>? Options { get; init; }` | A drop-down's options. |
+| `string? Text { get; init; }` | A button's, check box's or label's text. |
+| `string? Tooltip { get; init; }` | The text shown on hover. |
+| `string? Value { get; init; }` | A drop-down's chosen option, or a search box's text. |
 
 ### `TreeDataChangedEventArgs<T>`
 

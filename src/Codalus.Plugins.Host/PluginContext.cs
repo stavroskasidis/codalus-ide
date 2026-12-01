@@ -293,6 +293,20 @@ internal sealed class PluginContext : IPluginContext, ICommands, IWindow, IPlugi
     public void SetMarkdown(string viewId, string markdown) =>
         _server.Post(PluginMethods.MarkdownViewSet, new MarkdownViewSetParams(viewId, markdown), PluginJsonContext.Default.MarkdownViewSetParams);
 
+    public void SetToolbarItem(string id, ToolbarItemState state) =>
+        _server.Post(
+            PluginMethods.ToolbarItemSet,
+            new ToolbarItemSetParams(Id, id)
+            {
+                Text = state.Text,
+                Value = state.Value,
+                Options = state.Options is { } options ? [.. options] : null,
+                Checked = state.Checked,
+                Enabled = state.Enabled,
+                Tooltip = state.Tooltip,
+            },
+            PluginJsonContext.Default.ToolbarItemSetParams);
+
     // ------------------------------------------------------------------ log
 
     public void Write(PluginLogLevel level, string message) => _server.Log(Id, level.ToString().ToLowerInvariant(), message);

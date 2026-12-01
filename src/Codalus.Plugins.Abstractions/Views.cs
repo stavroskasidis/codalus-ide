@@ -174,3 +174,28 @@ public interface ICustomEditorProvider
     /// <summary>Its document closed.</summary>
     Task CloseAsync(string viewId, CancellationToken cancellationToken) => Task.CompletedTask;
 }
+
+/// <summary>
+/// A toolbar or status bar control's state at run time (since API 1.5.0, <see cref="IWindow.SetToolbarItem"/>). A null
+/// keeps what the control has: the manifest's, or what was set before.
+/// </summary>
+public sealed record ToolbarItemState
+{
+    /// <summary>A button's, check box's or label's text.</summary>
+    public string? Text { get; init; }
+
+    /// <summary>A drop-down's chosen option, or a search box's text.</summary>
+    public string? Value { get; init; }
+
+    /// <summary>A drop-down's options.</summary>
+    public IReadOnlyList<string>? Options { get; init; }
+
+    /// <summary>A check box's state.</summary>
+    public bool? Checked { get; init; }
+
+    /// <summary>Whether the user can use it.</summary>
+    public bool? Enabled { get; init; }
+
+    /// <summary>The text shown on hover.</summary>
+    public string? Tooltip { get; init; }
+}

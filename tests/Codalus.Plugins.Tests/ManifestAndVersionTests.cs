@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Codalus.Platform;
+using Codalus.Workbench.Context;
 using Codalus.Workbench.Plugins;
 
 namespace Codalus.Plugins.Tests;
@@ -91,6 +92,55 @@ public sealed class ManifestValidationTests : IDisposable
         Assert.Contains(plugin.Warnings, w => w.Contains("the when-clause of 'hello.sayHello' doesn't parse", StringComparison.Ordinal));
         Assert.Contains(plugin.Warnings, w => w.Contains("Command 'hello.sayHello': its enablement doesn't parse", StringComparison.Ordinal));
         Assert.Equal(2, plugin.Warnings.Count);
+    }
+
+    [Fact]
+    public void Toolbar_items_that_cant_show_are_reported()
+    {
+        // API 1.5.0: an item needs a known kind, a location (the standard toolbar, the status bar, or one of the plugin's own
+        // toolbars) and a declared command; HelloWorld's own items are all valid.
+        var plugin = PluginDescription.Read(Variant("toolbars", m =>
+        {
+            var items = m["contributes"]!["toolbarItems"]!.AsArray();
+            items.Add(JsonNode.Parse("""{ "id": "slider", "location": "toolbar/standard", "kind": "slider", "command": "hello.sayHello" }"""));
+            items.Add(JsonNode.Parse("""{ "id": "elsewhere", "location": "toolbar/other.toolbar", "kind": "button", "command": "hello.sayHello" }"""));
+            items.Add(JsonNode.Parse("""{ "id": "orphan", "location": "statusBar/left", "kind": "dropdown", "command": "hello.unknown", "options": [ "a" ] }"""));
+            items.Add(JsonNode.Parse("""{ "id": "menu", "location": "statusBar/left", "kind": "menuButton", "items": [ "hello.missing" ], "when": "isWindows &&" }"""));
+        }), isBuiltIn: false, PlatformKind.Windows);
+
+        Assert.Equal(PluginState.Ready, plugin.State);
+        Assert.Contains(plugin.Warnings, w => w.StartsWith("Ignoring toolbar item 'slider'", StringComparison.Ordinal));
+        Assert.Contains(plugin.Warnings, w => w.StartsWith("Ignoring toolbar item 'elsewhere'", StringComparison.Ordinal));
+        Assert.Contains(plugin.Warnings, w => w == "Toolbar item 'orphan' needs a command this plugin declares.");
+        Assert.Contains(plugin.Warnings, w => w == "Toolbar item 'menu' refers to 'hello.missing', which this plugin does not declare.");
+        Assert.Contains(plugin.Warnings, w => w.StartsWith("Toolbar item 'menu': its when-clause doesn't parse", StringComparison.Ordinal));
+        Assert.Equal(5, plugin.Warnings.Count);
+    }
+
+    [Fact]
+    public void Toolbar_items_keep_their_state_and_show_by_their_when_clause()
+    {
+        var toolbars = new PluginToolbars();
+        var changes = 0;
+        toolbars.Changed += (_, _) => changes++;
+        toolbars.Add(
+            [new PluginToolbar("t", "T", "p")],
+            [
+                new PluginToolbarItem("b", "p", "toolbar/t", "dropdown") { Options = ["x", "y"], Value = "x", Order = 2 },
+                new PluginToolbarItem("a", "p", "toolbar/t", "label") { Title = "A", Order = 1, When = WhenClause.Parse("isWindows") },
+            ]);
+        var context = new ContextKeyService();
+
+        Assert.Equal(["b"], toolbars.GetItems("toolbar/t", context).Select(i => i.Id));
+        context.Set("isWindows", true);
+        Assert.Equal(["a", "b"], toolbars.GetItems("toolbar/t", context).Select(i => i.Id));
+
+        Assert.True(toolbars.Set("p", "b", null, "y", ["y", "z"], null, enabled: false, null));
+        var b = toolbars.Find("p", "b")!;
+        Assert.Equal(("y", false), (b.Value, b.Enabled));
+        Assert.Equal(["y", "z"], b.Options);
+        Assert.False(toolbars.Set("p", "missing", "text", null, null, null, null, null));
+        Assert.Equal(2, changes);
     }
 
     [Fact]

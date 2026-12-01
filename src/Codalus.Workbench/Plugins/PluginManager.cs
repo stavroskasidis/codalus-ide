@@ -366,6 +366,33 @@ public sealed class PluginManager : IAsyncDisposable
 
         _workbench.Menus.Add(menuItems);
 
+        // Toolbars and their controls (API 1.5.0); PluginDescription already warned about the ones it ignores here.
+        var toolbars = (contributions?.Toolbars ?? []).Where(t => !string.IsNullOrWhiteSpace(t.Id) && !string.IsNullOrWhiteSpace(t.Title) && t.Id != "standard")
+            .DistinctBy(t => t.Id).Select(t => new PluginToolbar(t.Id, t.Title, plugin.Id)).ToList();
+        var toolbarItems = (contributions?.ToolbarItems ?? [])
+            .Where(i => !string.IsNullOrWhiteSpace(i.Id) && PluginToolbars.Kinds.Contains(i.Kind)
+                && (PluginToolbars.Locations.Contains(i.Location) || (i.Location.StartsWith(PluginToolbars.ToolbarPrefix, StringComparison.Ordinal) && toolbars.Any(t => PluginToolbars.ToolbarPrefix + t.Id == i.Location))))
+            .DistinctBy(i => i.Id)
+            .Select(i => new PluginToolbarItem(i.Id, plugin.Id, i.Location, i.Kind)
+            {
+                Command = i.Command,
+                Title = i.Title,
+                Icon = i.Icon,
+                Tooltip = i.Tooltip,
+                Placeholder = i.Placeholder,
+                Options = i.Options ?? [],
+                Items = i.Items ?? [],
+                Width = i.Width,
+                When = WhenClause.TryParse(i.When, out var when, out _) ? when : WhenClause.Always,
+                Order = i.Order,
+                Value = i.Kind == "dropdown" ? i.Options?.FirstOrDefault() : null,
+            })
+            .ToList();
+        if (toolbars.Count > 0 || toolbarItems.Count > 0)
+        {
+            _workbench.PluginToolbars.Add(toolbars, toolbarItems);
+        }
+
         var keybindings = (contributions?.Keybindings ?? [])
             .Select(k => KeybindingService.TryParseRule(k, KeybindingSource.Plugin, _workbench.Platform, plugin.Id, null))
             .OfType<KeybindingRule>()
@@ -1544,6 +1571,13 @@ public sealed class PluginManager : IAsyncDisposable
                     Command = p.Command,
                     Visible = p.Visible,
                 }));
+            connection.OnNotification(PluginMethods.ToolbarItemSet, json.ToolbarItemSetParams, p =>
+            {
+                if (!workbench.PluginToolbars.Set(p.PluginId, p.ItemId, p.Text, p.Value, p.Options, p.Checked, p.Enabled, p.Tooltip))
+                {
+                    _manager.PluginLog.AppendLine($"[{p.PluginId}] sets the toolbar item '{p.ItemId}', which its manifest doesn't declare; ignored.");
+                }
+            });
             connection.OnNotification(PluginMethods.StatusBarRemove, json.StatusBarRemoveParams, p => workbench.StatusBar.Remove($"{p.PluginId}/{p.ItemId}"));
             connection.OnNotification(PluginMethods.TreeViewRefresh, json.TreeViewRefreshParams, p =>
                 _manager.TreeViewRefreshed?.Invoke(_manager, new TreeViewRefreshEventArgs(p.ViewId, p.Handle)));

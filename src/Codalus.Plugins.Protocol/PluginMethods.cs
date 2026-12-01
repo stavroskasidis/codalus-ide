@@ -96,6 +96,9 @@ public static class PluginMethods
     public const string OutputClear = "output/clear";
     public const string OutputShow = "output/show";
     public const string StatusBarUpdate = "statusBar/update";
+
+    /// <summary>A toolbar or status bar control's state (API 1.5.0): <see cref="ToolbarItemSetParams"/>.</summary>
+    public const string ToolbarItemSet = "toolbar/setItem";
     public const string StatusBarRemove = "statusBar/remove";
     public const string TreeViewRefresh = "treeView/refresh";
     public const string MarkdownViewSet = "markdownView/set";
