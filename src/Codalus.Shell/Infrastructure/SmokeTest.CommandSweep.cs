@@ -1973,6 +1973,12 @@ internal sealed partial class SmokeTest
         private nint _uiThread;
         private volatile int _uiThreadId;
 
+        /// <summary>On macOS, the UI thread's Mach port (0 until known): its state and processor time (<see cref="MachThread"/>).</summary>
+        private volatile uint _uiMachThread;
+
+        /// <summary>On macOS, the host's Mach port for its processor load, taken once (each call of <c>mach_host_self</c> adds a reference).</summary>
+        private static readonly uint s_machHost = OperatingSystem.IsMacOS() ? MachHostSelf() : 0;
+
         public SweepStallMonitor()
         {
             Ui.Watch();
@@ -1998,6 +2004,10 @@ internal sealed partial class SmokeTest
             {
                 _uiThreadId = GetTid();
             }
+            else if (OperatingSystem.IsMacOS())
+            {
+                _uiMachThread = PthreadMachThread(PthreadSelf());
+            }
         }
 
         [LibraryImport("kernel32.dll")]
@@ -2020,6 +2030,60 @@ internal sealed partial class SmokeTest
 
         [LibraryImport("libc", EntryPoint = "gettid")]
         private static partial int GetTid();
+
+        [LibraryImport("/usr/lib/libSystem.dylib", EntryPoint = "pthread_self")]
+        private static partial nint PthreadSelf();
+
+        [LibraryImport("/usr/lib/libSystem.dylib", EntryPoint = "pthread_mach_thread_np")]
+        private static partial uint PthreadMachThread(nint thread);
+
+        [LibraryImport("/usr/lib/libSystem.dylib", EntryPoint = "thread_info")]
+        private static partial int ThreadInfo(uint thread, int flavor, ref ThreadBasicInfo info, ref uint count);
+
+        [LibraryImport("/usr/lib/libSystem.dylib", EntryPoint = "mach_host_self")]
+        private static partial uint MachHostSelf();
+
+        [LibraryImport("/usr/lib/libSystem.dylib", EntryPoint = "host_statistics")]
+        private static partial int HostStatistics(uint host, int flavor, ref HostCpuLoadInfo info, ref uint count);
+
+        /// <summary><c>thread_basic_info</c> (<c>mach/thread_info.h</c>): 10 <c>integer_t</c>, <c>THREAD_BASIC_INFO_COUNT</c>.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ThreadBasicInfo
+        {
+            public int UserSeconds;
+            public int UserMicroseconds;
+            public int SystemSeconds;
+            public int SystemMicroseconds;
+            public int CpuUsage;
+            public int Policy;
+            public int RunState;
+            public int Flags;
+            public int SuspendCount;
+            public int SleepTime;
+        }
+
+        /// <summary><c>host_cpu_load_info</c> (<c>mach/host_info.h</c>): the ticks of every core in user, system, idle and nice.</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        private struct HostCpuLoadInfo
+        {
+            public uint User;
+            public uint System;
+            public uint Idle;
+            public uint Nice;
+        }
+
+        /// <summary>The UI thread's <c>thread_basic_info</c> on macOS, or null (elsewhere, not known yet, or the call failed).</summary>
+        private ThreadBasicInfo? MachThread()
+        {
+            if (!OperatingSystem.IsMacOS() || _uiMachThread is not (not 0 and var thread))
+            {
+                return null;
+            }
+
+            var info = default(ThreadBasicInfo);
+            var count = 10u; // THREAD_BASIC_INFO_COUNT
+            return ThreadInfo(thread, 3 /* THREAD_BASIC_INFO */, ref info, ref count) == 0 ? info : null;
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct ProcessMemoryCounters
@@ -2073,9 +2137,14 @@ internal sealed partial class SmokeTest
             return null;
         }
 
-        /// <summary>The UI thread's processor time so far, in ms (Windows, Linux; null elsewhere or when it can't be read).</summary>
+        /// <summary>The UI thread's processor time so far, in ms (Windows, Linux, macOS; null when it can't be read).</summary>
         private double? UiThreadCpuMilliseconds()
         {
+            if (MachThread() is { } mach)
+            {
+                return ((mach.UserSeconds + mach.SystemSeconds) * 1000.0) + ((mach.UserMicroseconds + mach.SystemMicroseconds) / 1000.0);
+            }
+
             if (OperatingSystem.IsWindows())
             {
                 return Volatile.Read(ref _uiThread) is not 0 and var thread && GetThreadTimes(thread, out _, out _, out var kernel, out var user)
@@ -2105,10 +2174,19 @@ internal sealed partial class SmokeTest
         /// The UI thread's state in the kernel (Linux): <c>R</c> running or runnable, <c>S</c> asleep in a wait, <c>D</c> in
         /// an uninterruptible one, with the kernel function it waits in. The 1.0 validation's WSL smoke (2026-11-20) stalled
         /// two menu items' first runs for 764 and 1077 ms with the UI thread running 0 ms of them on an idle machine and no
-        /// page read from disk: a wait, and this names it (the X server's socket, a lock, a pipe). Null off Linux.
+        /// page read from disk: a wait, and this names it (the X server's socket, a lock, a pipe). On macOS, Mach's run state
+        /// in the same letters (and <c>T</c> stopped, <c>H</c> halted; swapped or idle when Mach says), with no function:
+        /// macOS CI's sweep (run 46511221495) stalled Navigate Back and Forward for up to 1115 ms in no posted job and no GC,
+        /// and nothing said whether the UI thread ran, waited or wasn't given a core. Null on Windows.
         /// </summary>
         private string? KernelState()
         {
+            if (MachThread() is { } mach)
+            {
+                var state = mach.RunState switch { 1 => "R", 2 => "T", 3 => "S", 4 => "D", 5 => "H", _ => "?" };
+                return state + ((mach.Flags & 0x1) != 0 ? " (swapped)" : string.Empty) + ((mach.Flags & 0x2) != 0 ? " (idle)" : string.Empty);
+            }
+
             if (!OperatingSystem.IsLinux() || _uiThreadId is not (> 0 and var id))
             {
                 return null;
@@ -2128,9 +2206,18 @@ internal sealed partial class SmokeTest
             }
         }
 
-        /// <summary>The machine's processor time so far, busy and in all (any unit; Windows, Linux; null elsewhere).</summary>
+        /// <summary>The machine's processor time so far, busy and in all (any unit; Windows, Linux, macOS; null when it can't be read).</summary>
         private static (long Busy, long Total)? MachineTimes()
         {
+            if (OperatingSystem.IsMacOS())
+            {
+                var load = default(HostCpuLoadInfo);
+                var count = 4u; // HOST_CPU_LOAD_INFO_COUNT
+                return s_machHost != 0 && HostStatistics(s_machHost, 3 /* HOST_CPU_LOAD_INFO */, ref load, ref count) == 0
+                    ? ((long)load.User + load.System + load.Nice, (long)load.User + load.System + load.Nice + load.Idle)
+                    : null;
+            }
+
             if (OperatingSystem.IsWindows())
             {
                 return GetSystemTimes(out var idle, out var kernel, out var user) ? (kernel + user - idle, kernel + user) : null; // kernel includes idle
@@ -2156,7 +2243,7 @@ internal sealed partial class SmokeTest
         }
 
         /// <summary>
-        /// The UI thread's processor time in the longest wait, and how busy the machine's cores were (Windows, Linux): a
+        /// The UI thread's processor time in the longest wait, and how busy the machine's cores were (Windows, Linux, macOS): a
         /// thread that ran nearly all of the wait was busy (layout, rendering, a command's own work), one that ran little
         /// of it waited or wasn't given a core, which a machine whose cores were all busy tells. The 1.0 validation's
         /// Windows smoke (2026-11-20) stalled three commands for 502 to 979 ms in no posted job, which took 0 to 110 ms on

@@ -9,7 +9,8 @@ namespace Codalus.Shell.Infrastructure;
 /// toolbar wrapped). At each width the title row keeps the caption buttons' room and its drag area clear, the menu shows
 /// every item (on two rows at 650 px, the search box at the end of the second), and the toolbar stays one row, its groups
 /// folded into "…" drop-downs (at 650 px, with the solution's configuration and startup project on it). Photographed as
-/// <c>smoke-test-narrow-{width}.png</c>.
+/// <c>smoke-test-narrow-{width}.png</c>. On Linux, where the title bar is merged (#619), the minimize, maximize and close buttons
+/// Avalonia draws stay in the caption buttons' room too.
 /// </summary>
 internal sealed partial class SmokeTest
 {

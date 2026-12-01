@@ -4,6 +4,9 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 ## 1.2.0
 
+**New since 1.1.1:**
+- **The menu in the title bar on Linux** ([user guide](docs/user-guide/settings.md#the-window), [#619](https://github.com/codalus-dev/codalus-ide/issues/619)): as on Windows, the menu, the search box and the solution's name are the window's title bar, with the minimize, maximize and close buttons in the title bar's colors, which leaves more room for code. It works on X11 and on Wayland (through XWayland). **Merge Menu into Title Bar** (Options → Environment → Appearance) turns it off, at the next start, for the window manager's own title bar. On Windows too, the minimize, maximize and close buttons now take the theme's title bar colors, and close turns red under the pointer.
+
 **Fixed and changed since 1.1.1:**
 - **New: the interface in German, Greek, French and Italian** ([user guide](docs/user-guide/settings.md#display-language), [#620](https://github.com/codalus-dev/codalus-ide/issues/620)): choose one on the first-run setup's welcome page or in Tools → Options → Environment → Display Language. They're first versions made by machine translation, and corrections from native speakers are welcome ([Translating](docs/translating.md)).
 - **Changed: a redesigned Plugins page that opens among the main documents** ([user guide](docs/user-guide/settings.md#plugins)): it has the NuGet Package Manager's shape, with Browse, Installed and Updates tabs over a search box, the plugins on the left and the selected one's details on the right (its state, permissions, what it contributes, and Install, Update, Turn Off or Uninstall), and a bar for the changes that wait for a restart. It opens in the main document group, not a group split off below it.
