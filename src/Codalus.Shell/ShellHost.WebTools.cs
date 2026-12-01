@@ -117,10 +117,10 @@ public sealed partial class ShellHost
     private async Task InstallScaffoldingAsync(ScaffoldViewModel form)
     {
         var status = form.Status;
-        var what = status is { ToolAvailable: false, ManifestListsTool: true }
-            ? "Restore the .NET tools (dotnet tool restore)"
-            : $"Install dotnet-aspnet-codegenerator {status?.DotnetVersion ?? string.Empty} as a local tool of this solution, and add the packages the code generator needs to {Path.GetFileNameWithoutExtension(form.Project)}";
-        if (!await Dialogs.ConfirmAsync(Localizer.Get("msg.webTools.installTheCodeGenerator", "Install the code generator"), what + "? They are downloaded from your NuGet sources.", Localizer.Get("msg.webTools.install", "Install")).ConfigureAwait(true))
+        var question = status is { ToolAvailable: false, ManifestListsTool: true }
+            ? Localizer.Get("msg.webTools.restoreTheNetTools", "Restore the .NET tools (dotnet tool restore)? They are downloaded from your NuGet sources.")
+            : Localizer.Format("msg.webTools.installCodeGeneratorAsLocalTool", "Install dotnet-aspnet-codegenerator {0} as a local tool of this solution, and add the packages the code generator needs to {1}? They are downloaded from your NuGet sources.", status?.DotnetVersion ?? string.Empty, Path.GetFileNameWithoutExtension(form.Project));
+        if (!await Dialogs.ConfirmAsync(Localizer.Get("msg.webTools.installTheCodeGenerator", "Install the code generator"), question, Localizer.Get("msg.webTools.install", "Install")).ConfigureAwait(true))
         {
             return;
         }
@@ -194,8 +194,8 @@ public sealed partial class ShellHost
                     break;
                 case "browse":
                     if (Window is not null && await Window.PickFileAsync(
-                            form.IsWcf ? "Choose a WSDL file" : form.IsOpenApi ? "Choose an OpenAPI document" : "Choose a .proto file",
-                            form.IsWcf ? "WSDL documents" : form.IsOpenApi ? "OpenAPI documents" : "Protocol Buffers",
+                            form.IsWcf ? Localizer.Get("msg.webTools.chooseAWsdlFile", "Choose a WSDL file") : form.IsOpenApi ? Localizer.Get("msg.webTools.chooseAnOpenApiDocument", "Choose an OpenAPI document") : Localizer.Get("msg.webTools.chooseAProtoFile", "Choose a .proto file"),
+                            form.IsWcf ? Localizer.Get("msg.webTools.wsdlDocuments", "WSDL documents") : form.IsOpenApi ? Localizer.Get("msg.webTools.openApiDocuments", "OpenAPI documents") : "Protocol Buffers",
                             form.IsWcf ? ["*.wsdl", "*.xml"] : form.IsOpenApi ? ["*.json", "*.yaml", "*.yml"] : ["*.proto"]).ConfigureAwait(true) is { } picked)
                     {
                         form.Source = picked;

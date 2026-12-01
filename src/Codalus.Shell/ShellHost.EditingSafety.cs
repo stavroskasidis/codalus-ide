@@ -138,12 +138,12 @@ public sealed partial class ShellHost
 
         if (_clipboardRing.Count == 0)
         {
-            ShowMessage("The clipboard ring is empty: copy or cut something in the editor first.");
+            ShowMessage(Localizer.Get("msg.editingSafety.theClipboardRingIsEmpty", "The clipboard ring is empty: copy or cut something in the editor first."));
             return;
         }
 
-        var items = _clipboardRing.Select((text, i) => new QuickPickItem(OneLine(text)) { Detail = $"{text.Length} characters", Tag = i }).ToList();
-        if (await Palette.ShowAsync(items, "Paste from Clipboard Ring").ConfigureAwait(true) is not { Tag: int index })
+        var items = _clipboardRing.Select((text, i) => new QuickPickItem(OneLine(text)) { Detail = Localizer.Format("msg.editingSafety.characters", "{0} characters", text.Length), Tag = i }).ToList();
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.editingSafety.pasteFromClipboardRing", "Paste from Clipboard Ring")).ConfigureAwait(true) is not { Tag: int index })
         {
             return;
         }
@@ -168,7 +168,7 @@ public sealed partial class ShellHost
         var json = await Codalus.Shell.Infrastructure.SafeClipboard.TryGetTextAsync(clipboard).ConfigureAwait(true);
         if (string.IsNullOrWhiteSpace(json))
         {
-            ShowMessage("The clipboard has no text.");
+            ShowMessage(Localizer.Get("msg.editingSafety.theClipboardHasNoText", "The clipboard has no text."));
             return;
         }
 
@@ -179,7 +179,7 @@ public sealed partial class ShellHost
         }
         catch (JsonException ex)
         {
-            ShowMessage("The clipboard text is not valid JSON: " + ex.Message);
+            ShowMessage(Localizer.Format("msg.editingSafety.theClipboardTextIsNotValidJson", "The clipboard text is not valid JSON: {0}", ex.Message));
             return;
         }
 
@@ -197,7 +197,7 @@ public sealed partial class ShellHost
         var xml = await Codalus.Shell.Infrastructure.SafeClipboard.TryGetTextAsync(clipboard).ConfigureAwait(true);
         if (string.IsNullOrWhiteSpace(xml))
         {
-            ShowMessage("The clipboard has no text.");
+            ShowMessage(Localizer.Get("msg.editingSafety.theClipboardHasNoText", "The clipboard has no text."));
             return;
         }
 
@@ -208,7 +208,7 @@ public sealed partial class ShellHost
         }
         catch (System.Xml.XmlException ex)
         {
-            ShowMessage("The clipboard text is not valid XML: " + ex.Message);
+            ShowMessage(Localizer.Format("msg.editingSafety.theClipboardTextIsNotValidXml", "The clipboard text is not valid XML: {0}", ex.Message));
             return;
         }
 
@@ -227,7 +227,7 @@ public sealed partial class ShellHost
 
         if (editor.Model.LanguageId != CSharpLanguageId)
         {
-            ShowMessage("Code Cleanup is available for C#.");
+            ShowMessage(Localizer.Get("msg.editingSafety.codeCleanupIsAvailableForCSharp", "Code Cleanup is available for C#."));
             return;
         }
 
@@ -333,7 +333,7 @@ public sealed partial class ShellHost
         var entries = History.Entries(editor.Model.Path);
         if (entries.Count == 0)
         {
-            ShowMessage("No local history for this file yet: versions are kept each time it is saved.");
+            ShowMessage(Localizer.Get("msg.editingSafety.noLocalHistoryForThisFile", "No local history for this file yet: versions are kept each time it is saved."));
             return;
         }
 
@@ -342,15 +342,16 @@ public sealed partial class ShellHost
             Detail = Humanize(DateTimeOffset.UtcNow - e.Time),
             Tag = e,
         }).ToList();
-        if (await Palette.ShowAsync(items, $"Local History: {editor.Model.Name}").ConfigureAwait(true) is not { Tag: HistoryEntry entry })
+        if (await Palette.ShowAsync(items, Localizer.Format("msg.editingSafety.localHistory", "Local History: {0}", editor.Model.Name)).ConfigureAwait(true) is not { Tag: HistoryEntry entry })
         {
             return;
         }
 
         var old = await File.ReadAllTextAsync(entry.File).ConfigureAwait(true);
         await OpenFileDiffAsync(entry.File, editor.Model.Path).ConfigureAwait(true); // the saved version against the file on disk
-        var choice = await Workbench.Notifications.Info(Localizer.Format("msg.editingSafety.restoreToTheVersionOf", "Restore {0} to the version of {1:g}?", editor.Model.Name, entry.Time.ToLocalTime()), "Restore").Result.ConfigureAwait(true);
-        if (choice == "Restore")
+        var restore = Localizer.Get("msg.editingSafety.restore", "Restore");
+        var choice = await Workbench.Notifications.Info(Localizer.Format("msg.editingSafety.restoreToTheVersionOf", "Restore {0} to the version of {1:g}?", editor.Model.Name, entry.Time.ToLocalTime()), restore).Result.ConfigureAwait(true);
+        if (choice == restore)
         {
             RestoreFromHistory(editor.Model, old);
         }
@@ -359,10 +360,10 @@ public sealed partial class ShellHost
     /// <summary>Replaces a document's text with a saved version (an undoable edit; the document stays unsaved).</summary>
     internal static void RestoreFromHistory(CodeDocument model, string text) => model.Text.Replace(0, model.Text.TextLength, text);
 
-    private static string Humanize(TimeSpan age) => age.TotalMinutes < 1 ? "just now"
-        : age.TotalHours < 1 ? $"{(int)age.TotalMinutes} min ago"
-        : age.TotalDays < 1 ? $"{(int)age.TotalHours} h ago"
-        : $"{(int)age.TotalDays} days ago";
+    private static string Humanize(TimeSpan age) => age.TotalMinutes < 1 ? Localizer.Get("msg.editingSafety.justNow", "just now")
+        : age.TotalHours < 1 ? Localizer.Format("msg.editingSafety.minAgo", "{0} min ago", (int)age.TotalMinutes)
+        : age.TotalDays < 1 ? Localizer.Format("msg.editingSafety.hAgo", "{0} h ago", (int)age.TotalHours)
+        : Localizer.Format("msg.editingSafety.daysAgo", "{0} days ago", (int)age.TotalDays);
 
     // ------------------------------------------------------------------ AutoRecover
 
@@ -457,10 +458,14 @@ public sealed partial class ShellHost
             return;
         }
 
+        var restore = Localizer.Get("msg.editingSafety.restore", "Restore");
+        var discard = Localizer.Get("msg.editingSafety.discard", "Discard");
         var choice = await Workbench.Notifications.Warning(
-            backups.Count == 1 ? $"Codalus IDE recovered unsaved changes to {Path.GetFileName(backups[0].Path)}." : $"Codalus IDE recovered unsaved changes to {backups.Count} files.",
-            "Restore", "Discard").Result.ConfigureAwait(true);
-        if (choice == "Restore")
+            backups.Count == 1
+                ? Localizer.Format("msg.editingSafety.recoveredUnsavedChangesToFile", "Codalus IDE recovered unsaved changes to {0}.", Path.GetFileName(backups[0].Path))
+                : Localizer.Format("msg.editingSafety.recoveredUnsavedChangesToFiles", "Codalus IDE recovered unsaved changes to {0} files.", backups.Count),
+            restore, discard).Result.ConfigureAwait(true);
+        if (choice == restore)
         {
             foreach (var backup in backups)
             {
@@ -470,7 +475,7 @@ public sealed partial class ShellHost
                 }
             }
         }
-        else if (choice == "Discard")
+        else if (choice == discard)
         {
             DeleteAllBackups();
         }

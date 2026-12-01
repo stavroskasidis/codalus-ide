@@ -136,7 +136,7 @@ public sealed partial class ShellHost
         catch (Exception ex) when (ex is InvalidOperationException or Rpc.JsonRpcRemoteException or Rpc.JsonRpcConnectionLostException or EfBuildFailedException or IOException)
         {
             EfExplorer.Message = ex.Message;
-            Workbench.Notifications.Error("Entity Framework: " + ex.Message);
+            Workbench.Notifications.Error(Localizer.Format("msg.entityFramework.failed", "Entity Framework: {0}", ex.Message));
         }
         catch (OperationCanceledException)
         {
@@ -155,7 +155,7 @@ public sealed partial class ShellHost
             return target;
         }
 
-        ShowMessage("Choose a DbContext in the Entity Framework window first.");
+        ShowMessage(Localizer.Get("msg.entityFramework.chooseADbContextFirst", "Choose a DbContext in the Entity Framework window first."));
         return null;
     }
 
@@ -167,9 +167,9 @@ public sealed partial class ShellHost
         }
 
         name ??= await Dialogs.InputAsync(Localizer.Get("msg.entityFramework.addMigration", "Add Migration"), Localizer.Get("msg.entityFramework.theMigrationsNameACIdentifier", "The migration's name (a C# identifier, such as AddBlogRating):"), string.Empty, text =>
-            text.Trim().Length == 0 ? "Enter a name."
-            : !(char.IsLetter(text.Trim()[0]) || text.Trim()[0] == '_') || !text.Trim().All(c => char.IsLetterOrDigit(c) || c == '_') ? "Use letters, digits and underscores, starting with a letter."
-            : EfExplorer.Migrations.Any(m => m.Name.Equals(text.Trim(), StringComparison.Ordinal)) ? "A migration with this name exists." : null).ConfigureAwait(true);
+            text.Trim().Length == 0 ? Localizer.Get("msg.entityFramework.enterAName", "Enter a name.")
+            : !(char.IsLetter(text.Trim()[0]) || text.Trim()[0] == '_') || !text.Trim().All(c => char.IsLetterOrDigit(c) || c == '_') ? Localizer.Get("msg.entityFramework.useLettersDigitsAndUnderscores", "Use letters, digits and underscores, starting with a letter.")
+            : EfExplorer.Migrations.Any(m => m.Name.Equals(text.Trim(), StringComparison.Ordinal)) ? Localizer.Get("msg.entityFramework.aMigrationWithThisNameExists", "A migration with this name exists.") : null).ConfigureAwait(true);
         if (name is null)
         {
             return;
@@ -190,7 +190,7 @@ public sealed partial class ShellHost
     {
         if (EfTarget() is not { } target || EfExplorer.Migrations.LastOrDefault() is not { } last)
         {
-            ShowMessage("There is no migration to remove.");
+            ShowMessage(Localizer.Get("msg.entityFramework.noMigrationToRemove", "There is no migration to remove."));
             return;
         }
 
@@ -230,7 +230,7 @@ public sealed partial class ShellHost
         var items = EfExplorer.MigrationItems;
         if (items.Count == 0)
         {
-            ShowMessage("This context has no migrations to apply.");
+            ShowMessage(Localizer.Get("msg.entityFramework.noMigrationsToApply", "This context has no migrations to apply."));
             return false;
         }
 
@@ -239,40 +239,52 @@ public sealed partial class ShellHost
         EfExplorer.Busy = null;
         if (sql.Trim().Length == 0)
         {
-            ShowMessage("The database is already at that migration.");
+            ShowMessage(Localizer.Get("msg.entityFramework.alreadyAtThatMigration", "The database is already at that migration."));
             return false;
         }
 
         var (from, to) = EntityFrameworkService.UpdateRange(items, migration);
         var revert = string.CompareOrdinal(to, from) < 0;
-        var where = EfExplorer.Connection?.ConnectionString is null ? "the app's database" : EfExplorer.Connection.Label;
+        var where = EfExplorer.Connection?.ConnectionString is null ? Localizer.Get("msg.entityFramework.theAppsDatabase", "the app's database") : EfExplorer.Connection.Label;
+        var count = items.Count(m => string.CompareOrdinal(m.Id, from) > 0 && string.CompareOrdinal(m.Id, to) <= 0);
         var message = revert
-            ? $"Revert {where} to {(to == "0" ? "no migrations" : Name(to))}? This SQL will run:"
-            : $"Apply {Plural(items.Count(m => string.CompareOrdinal(m.Id, from) > 0 && string.CompareOrdinal(m.Id, to) <= 0), "migration")} to {where}? This SQL will run:";
-        var choice = await Dialogs.ShowAsync(new DialogRequest(revert ? "Revert Migrations" : "Update Database", message, [revert ? "Revert" : "Apply", "Open in Editor", "Cancel"])
+            ? to == "0"
+                ? Localizer.Format("msg.entityFramework.revertToNoMigrations", "Revert {0} to no migrations? This SQL will run:", where)
+                : Localizer.Format("msg.entityFramework.revertTo", "Revert {0} to {1}? This SQL will run:", where, Name(to))
+            : count == 1
+                ? Localizer.Format("msg.entityFramework.applyOneMigration", "Apply 1 migration to {0}? This SQL will run:", where)
+                : Localizer.Format("msg.entityFramework.applyMigrations", "Apply {0} migrations to {1}? This SQL will run:", count, where);
+        var run = revert ? Localizer.Get("msg.entityFramework.revert", "Revert") : Localizer.Get("msg.entityFramework.apply", "Apply");
+        var openInEditor = Localizer.Get("msg.entityFramework.openInEditor", "Open in Editor");
+        var choice = await Dialogs.ShowAsync(new DialogRequest(revert ? Localizer.Get("msg.entityFramework.revertMigrations", "Revert Migrations") : Localizer.Get("msg.entityFramework.updateDatabase", "Update Database"), message, [run, openInEditor, Localizer.Get("msg.entityFramework.cancel", "Cancel")])
         {
             Details = [.. sql.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(line => new DetailLine(line, line.StartsWith("--", StringComparison.Ordinal) ? "header" : null))],
             IsDanger = revert,
         }).ConfigureAwait(true);
-        if (choice.Button == "Open in Editor")
+        if (choice.Button == openInEditor)
         {
             await OpenSqlScriptAsync(target, sql, $"{Name(from)}-{Name(to)}").ConfigureAwait(true);
             return false;
         }
 
-        if (choice.Button is not ("Apply" or "Revert"))
+        if (choice.Button != run)
         {
             return false;
         }
 
         EfExplorer.Busy = revert ? "Reverting migrations…" : "Applying migrations…";
         await EntityFramework.UpdateDatabaseAsync(target, migration ?? to, CancellationToken.None).ConfigureAwait(true);
-        StatusBar.ShowMessage(revert ? $"Reverted the database to {Name(to)}." : $"The database is at {Name(to)}.", TimeSpan.FromSeconds(6));
+        StatusBar.ShowMessage(
+            revert
+                ? to == "0"
+                    ? Localizer.Get("msg.entityFramework.revertedTheDatabaseToEmpty", "Reverted the database to empty.")
+                    : Localizer.Format("msg.entityFramework.revertedTheDatabaseTo", "Reverted the database to {0}.", Name(to))
+                : Localizer.Format("msg.entityFramework.theDatabaseIsAt", "The database is at {0}.", Name(to)),
+            TimeSpan.FromSeconds(6));
         await EfExplorer.LoadMigrationsAsync().ConfigureAwait(true);
         return true;
 
         string Name(string id) => id == "0" ? "empty" : items.FirstOrDefault(m => m.Id == id)?.Name ?? id;
-        static string Plural(int count, string noun) => count == 1 ? "1 " + noun : $"{count} {noun}s";
     }
 
     /// <summary>Generate Script: from and to migrations, idempotent or not, opened as an unsaved SQL file.</summary>
@@ -284,9 +296,9 @@ public sealed partial class ShellHost
         }
 
         var items = EfExplorer.MigrationItems;
-        var fromItems = new List<QuickPickItem> { new("(the empty database)") { Tag = "0" } };
-        fromItems.AddRange(items.Select(m => new QuickPickItem(m.Name) { Tag = m.Id, Detail = m.Applied == true ? "applied" : null }));
-        if (await Palette.ShowAsync(fromItems, "Script from (the starting point)").ConfigureAwait(true) is not { Tag: string from })
+        var fromItems = new List<QuickPickItem> { new(Localizer.Get("msg.entityFramework.theEmptyDatabase", "(the empty database)")) { Tag = "0" } };
+        fromItems.AddRange(items.Select(m => new QuickPickItem(m.Name) { Tag = m.Id, Detail = m.Applied == true ? Localizer.Get("msg.entityFramework.applied", "applied") : null }));
+        if (await Palette.ShowAsync(fromItems, Localizer.Get("msg.entityFramework.scriptFrom", "Script from (the starting point)")).ConfigureAwait(true) is not { Tag: string from })
         {
             return;
         }
@@ -294,25 +306,26 @@ public sealed partial class ShellHost
         var toItems = items.Where(m => from == "0" || string.CompareOrdinal(m.Id, from) > 0).Reverse().Select(m => new QuickPickItem(m.Name) { Tag = m.Id }).ToList();
         if (toItems.Count == 0)
         {
-            ShowMessage("There are no migrations after that one.");
+            ShowMessage(Localizer.Get("msg.entityFramework.noMigrationsAfterThatOne", "There are no migrations after that one."));
             return;
         }
 
-        if (await Palette.ShowAsync(toItems, "Script to (the last migration included)").ConfigureAwait(true) is not { Tag: string to })
+        if (await Palette.ShowAsync(toItems, Localizer.Get("msg.entityFramework.scriptTo", "Script to (the last migration included)")).ConfigureAwait(true) is not { Tag: string to })
         {
             return;
         }
 
         var sqlite = EfExplorer.Context?.Provider == "Microsoft.EntityFrameworkCore.Sqlite" || EfExplorer.Database?.StartsWith("Microsoft.EntityFrameworkCore.Sqlite", StringComparison.Ordinal) == true;
-        var options = await Dialogs.ShowAsync(new DialogRequest("Generate Script", "Options of the script:", ["Generate", "Cancel"])
+        var generate = Localizer.Get("msg.entityFramework.generate", "Generate");
+        var options = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.entityFramework.generateScript", "Generate Script"), Localizer.Get("msg.entityFramework.optionsOfTheScript", "Options of the script:"), [generate, Localizer.Get("msg.entityFramework.cancel", "Cancel")])
         {
             Choices =
             [
-                new DialogChoice("idempotent", "Idempotent (each migration checks the history table first)", false, sqlite ? "SQLite doesn't support idempotent scripts." : null),
-                new DialogChoice("noTransactions", "No transactions", false),
+                new DialogChoice("idempotent", Localizer.Get("msg.entityFramework.idempotent", "Idempotent (each migration checks the history table first)"), false, sqlite ? Localizer.Get("msg.entityFramework.sqliteNoIdempotentScripts", "SQLite doesn't support idempotent scripts.") : null),
+                new DialogChoice("noTransactions", Localizer.Get("msg.entityFramework.noTransactions", "No transactions"), false),
             ],
         }).ConfigureAwait(true);
-        if (options.Button != "Generate")
+        if (options.Button != generate)
         {
             return;
         }
@@ -344,27 +357,29 @@ public sealed partial class ShellHost
         }
 
         var exe = OperatingSystem.IsWindows() ? "efbundle.exe" : "efbundle";
-        if (await Window.SaveFileAsync("Create Migrations Bundle", exe, "Executable", OperatingSystem.IsWindows() ? ["*.exe"] : ["*"]).ConfigureAwait(true) is not { } output)
+        if (await Window.SaveFileAsync(Localizer.Get("msg.entityFramework.createMigrationsBundle", "Create Migrations Bundle"), exe, Localizer.Get("msg.entityFramework.executable", "Executable"), OperatingSystem.IsWindows() ? ["*.exe"] : ["*"]).ConfigureAwait(true) is not { } output)
         {
             return;
         }
 
-        var selfContained = await Dialogs.ShowAsync(new DialogRequest("Create Migrations Bundle", "A bundle applies the migrations without the SDK or the source.", ["Create", "Cancel"])
+        var create = Localizer.Get("msg.entityFramework.create", "Create");
+        var selfContained = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.entityFramework.createMigrationsBundle", "Create Migrations Bundle"), Localizer.Get("msg.entityFramework.aBundleAppliesTheMigrations", "A bundle applies the migrations without the SDK or the source."), [create, Localizer.Get("msg.entityFramework.cancel", "Cancel")])
         {
-            Choices = [new DialogChoice("selfContained", "Self-contained (runs without the .NET runtime installed)", false)],
+            Choices = [new DialogChoice("selfContained", Localizer.Get("msg.entityFramework.selfContained", "Self-contained (runs without the .NET runtime installed)"), false)],
         }).ConfigureAwait(true);
-        if (selfContained.Button != "Create")
+        if (selfContained.Button != create)
         {
             return;
         }
 
         EfExplorer.Busy = "Creating the migrations bundle…";
         var bundle = await EntityFramework.BundleAsync(target, output, selfContained.Checked.Contains("selfContained"), null, CancellationToken.None).ConfigureAwait(true);
-        var notification = Workbench.Notifications.Info(Localizer.Format("msg.entityFramework.createdTheMigrationsBundleRunIt", "Created the migrations bundle {0}. Run it with --connection to apply the migrations elsewhere.", bundle ?? output), "Open Folder");
+        var openFolder = Localizer.Get("msg.entityFramework.openFolder", "Open Folder");
+        var notification = Workbench.Notifications.Info(Localizer.Format("msg.entityFramework.createdTheMigrationsBundleRunIt", "Created the migrations bundle {0}. Run it with --connection to apply the migrations elsewhere.", bundle ?? output), openFolder);
         _ = notification.Result.ContinueWith(
             t =>
             {
-                if (t.Result == "Open Folder")
+                if (t.Result == openFolder)
                 {
                     RevealPath(bundle ?? output);
                 }
@@ -417,7 +432,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        var folder = await Dialogs.InputAsync(Localizer.Get("msg.entityFramework.compiledModel", "Compiled Model"), Localizer.Get("msg.entityFramework.theFolderForTheCompiledModel", "The folder for the compiled model (relative to the project):"), "CompiledModels", text => text.Trim().Length == 0 ? "Enter a folder." : null,
+        var folder = await Dialogs.InputAsync(Localizer.Get("msg.entityFramework.compiledModel", "Compiled Model"), Localizer.Get("msg.entityFramework.theFolderForTheCompiledModel", "The folder for the compiled model (relative to the project):"), "CompiledModels", text => text.Trim().Length == 0 ? Localizer.Get("msg.entityFramework.enterAFolder", "Enter a folder.") : null,
             browse: Controls.PathKind.Folder, browseFolder: Path.GetDirectoryName(target.Project)).ConfigureAwait(true);
         if (folder is null)
         {
@@ -426,7 +441,7 @@ public sealed partial class ShellHost
 
         EfExplorer.Busy = "Generating the compiled model…";
         var files = await EntityFramework.OptimizeAsync(target, folder.Trim(), null, CancellationToken.None).ConfigureAwait(true);
-        Workbench.Notifications.Info($"Generated the compiled model: {files.Count} file(s) in {folder.Trim()}. Use it with options.UseModel({(target.Context ?? "Context")[((target.Context ?? "Context").LastIndexOf('.') + 1)..]}Model.Instance).");
+        Workbench.Notifications.Info(Localizer.Format("msg.entityFramework.generatedTheCompiledModel", "Generated the compiled model: {0} file(s) in {1}. Use it with options.UseModel({2}Model.Instance).", files.Count, folder.Trim(), (target.Context ?? "Context")[((target.Context ?? "Context").LastIndexOf('.') + 1)..]));
         if (files.FirstOrDefault(f => f.EndsWith("Model.cs", StringComparison.Ordinal) && !f.EndsWith("ModelBuilder.cs", StringComparison.Ordinal)) is { } main)
         {
             await OpenFileAsync(main, preview: true).ConfigureAwait(true);
@@ -493,7 +508,7 @@ public sealed partial class ShellHost
         }
         else
         {
-            if (!await Dialogs.ConfirmAsync("Install dotnet-ef", $"Install dotnet-ef {status.EfCoreVersion ?? "(latest)"} as a local tool of this solution (a tool manifest in .config/dotnet-tools.json)? It is downloaded from your NuGet sources.", "Install").ConfigureAwait(true))
+            if (!await Dialogs.ConfirmAsync(Localizer.Get("msg.entityFramework.installDotnetEf", "Install dotnet-ef"), Localizer.Format("msg.entityFramework.installDotnetEfAsALocalTool", "Install dotnet-ef {0} as a local tool of this solution (a tool manifest in .config/dotnet-tools.json)? It is downloaded from your NuGet sources.", status.EfCoreVersion ?? Localizer.Get("msg.entityFramework.latest", "(latest)")), Localizer.Get("msg.entityFramework.install", "Install")).ConfigureAwait(true))
             {
                 return;
             }

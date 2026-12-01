@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Commands;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Plugins;
 using Codalus.Workbench.Settings;
 
@@ -41,11 +42,14 @@ public sealed partial class ShellHost
         var enabled = Plugins.Plugins.Where(p => !p.IsBuiltIn && p.IsUsable && !Plugins.IsTurnedOff(p.Id)).Select(p => p.Id).ToList();
         if (enabled.Count == 0)
         {
-            Workbench.Notifications.Info("There are no plugins of your own to bisect: only built-in plugins are loaded.");
+            Workbench.Notifications.Info(Localizer.Get("msg.pluginBisect.noPluginsOfYourOwn", "There are no plugins of your own to bisect: only built-in plugins are loaded."));
             return;
         }
 
-        if (!await Dialogs.ConfirmAsync("Bisect plugins?", $"Codalus IDE restarts a few times, each time with half of the remaining {enabled.Count} plugins turned off, and asks whether the problem is still there. Built-in plugins stay on. Your plugin settings come back at the end.", "Start").ConfigureAwait(true))
+        if (!await Dialogs.ConfirmAsync(
+            Localizer.Get("msg.pluginBisect.bisectPlugins", "Bisect plugins?"),
+            Localizer.Format("msg.pluginBisect.restartsAFewTimes", "Codalus IDE restarts a few times, each time with half of the remaining {0} plugins turned off, and asks whether the problem is still there. Built-in plugins stay on. Your plugin settings come back at the end.", enabled.Count),
+            Localizer.Get("msg.pluginBisect.start", "Start")).ConfigureAwait(true))
         {
             return;
         }
@@ -67,12 +71,14 @@ public sealed partial class ShellHost
     {
         var off = state.TurnedOff;
         var answer = await Workbench.Notifications.Info(
-            $"Plugin bisect, round {state.Step + 1}: {off.Length} of {state.Suspects.Length} suspects are turned off ({string.Join(", ", off)}). Is the problem still there?",
-            "Still There", "Gone", "Stop").Result.ConfigureAwait(true);
+            Localizer.Format("msg.pluginBisect.round", "Plugin bisect, round {0}: {1} of {2} suspects are turned off ({3}). Is the problem still there?", state.Step + 1, off.Length, state.Suspects.Length, string.Join(", ", off)),
+            Localizer.Get("msg.pluginBisect.stillThere", "Still There"),
+            Localizer.Get("msg.pluginBisect.gone", "Gone"),
+            Localizer.Get("msg.pluginBisect.stop", "Stop")).Result.ConfigureAwait(true);
         await AnswerPluginBisectAsync(answer).ConfigureAwait(true);
     }
 
-    /// <summary>The user's answer: <c>Still There</c>, <c>Gone</c> or <c>Stop</c> (null: asked again at the next start).</summary>
+    /// <summary>The user's answer, the chosen button's text: Still There, Gone or Stop (null: asked again at the next start).</summary>
     public async Task AnswerPluginBisectAsync(string? answer)
     {
         if (PluginBisect.Load(BisectStateFile) is not { } state || answer is null)
@@ -80,12 +86,9 @@ public sealed partial class ShellHost
             return;
         }
 
-        var step = answer switch
-        {
-            "Still There" => PluginBisect.Answer(state, stillThere: true),
-            "Gone" => PluginBisect.Answer(state, stillThere: false),
-            _ => PluginBisect.Stop(state),
-        };
+        var step = answer == Localizer.Get("msg.pluginBisect.stillThere", "Still There") ? PluginBisect.Answer(state, stillThere: true)
+            : answer == Localizer.Get("msg.pluginBisect.gone", "Gone") ? PluginBisect.Answer(state, stillThere: false)
+            : PluginBisect.Stop(state);
         await ApplyPluginBisectStepAsync(step).ConfigureAwait(true);
     }
 
@@ -99,20 +102,22 @@ public sealed partial class ShellHost
             return;
         }
 
+        var restartNow = Localizer.Get("msg.pluginBisect.restartNow", "Restart Now");
         if (step.Culprit is { } culprit)
         {
             var name = Plugins.Plugins.FirstOrDefault(p => p.Id == culprit)?.DisplayName ?? culprit;
-            var choice = await Workbench.Notifications.Warning($"The problem comes from {name} ({culprit}). Your plugin settings are back as they were; a restart applies them.", "Turn It Off", "Restart Now").Result.ConfigureAwait(true);
-            if (choice == "Turn It Off")
+            var turnOff = Localizer.Get("msg.pluginBisect.turnItOff", "Turn It Off");
+            var choice = await Workbench.Notifications.Warning(Localizer.Format("msg.pluginBisect.problemComesFrom", "The problem comes from {0} ({1}). Your plugin settings are back as they were; a restart applies them.", name, culprit), turnOff, restartNow).Result.ConfigureAwait(true);
+            if (choice == turnOff)
             {
                 await SetPluginTurnedOffAsync(culprit, off: true).ConfigureAwait(true);
             }
-            else if (choice == "Restart Now")
+            else if (choice == restartNow)
             {
                 Restart();
             }
         }
-        else if (await Workbench.Notifications.Info("The plugin bisect stopped. Your plugin settings are back as they were; a restart applies them.", "Restart Now").Result.ConfigureAwait(true) == "Restart Now")
+        else if (await Workbench.Notifications.Info(Localizer.Get("msg.pluginBisect.stopped", "The plugin bisect stopped. Your plugin settings are back as they were; a restart applies them."), restartNow).Result.ConfigureAwait(true) == restartNow)
         {
             Restart();
         }

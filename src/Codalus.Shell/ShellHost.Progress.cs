@@ -3,6 +3,7 @@ using Codalus.Projects.Protocol;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Commands;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Notifications;
 
 namespace Codalus.Shell;
@@ -112,7 +113,7 @@ public sealed partial class ShellHost
         var running = Workbench.Progress.Running;
         if (running.Count == 0)
         {
-            StatusBar.ShowMessage("Nothing is running.", TimeSpan.FromSeconds(3));
+            StatusBar.ShowMessage(Localizer.Get("msg.progress.nothingIsRunning", "Nothing is running."), TimeSpan.FromSeconds(3));
             return;
         }
 
@@ -120,10 +121,10 @@ public sealed partial class ShellHost
         {
             Detail = t.Source
                 + (t.Percent is { } percent ? " · " + Math.Round(percent).ToString(CultureInfo.InvariantCulture) + "%" : string.Empty)
-                + (t.Cancellable && !t.IsCancellationRequested ? " · choose to cancel" : string.Empty),
+                + (t.Cancellable && !t.IsCancellationRequested ? " · " + Localizer.Get("msg.progress.chooseToCancel", "choose to cancel") : string.Empty),
             Tag = t,
         }).ToList();
-        if (await Palette.ShowAsync(items, "Running tasks").ConfigureAwait(true) is { Tag: ProgressTask { Cancellable: true } task })
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.progress.runningTasks", "Running tasks")).ConfigureAwait(true) is { Tag: ProgressTask { Cancellable: true } task })
         {
             task.Cancel();
         }

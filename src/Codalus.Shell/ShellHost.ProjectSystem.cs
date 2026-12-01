@@ -97,7 +97,7 @@ public sealed partial class ShellHost
 
     private async Task RunItemEditAsync(Func<Task> edit)
     {
-        if (!RequireTrustedSolution("Project item edits"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.projectSystem.projectItemEdits", "Project item edits")))
         {
             return;
         }
@@ -117,12 +117,12 @@ public sealed partial class ShellHost
     /// <summary>Add Existing Item (or, with <paramref name="asLink"/>, Add As Link) into the selected folder.</summary>
     public async Task AddExistingItemAsync(bool asLink, IReadOnlyList<string>? files = null)
     {
-        if (!RequireTrustedSolution("Adding items") || ItemTarget() is not { } target)
+        if (!RequireTrustedSolution(Localizer.Get("msg.projectSystem.addingItems", "Adding items")) || ItemTarget() is not { } target)
         {
             return;
         }
 
-        files ??= Window is null ? [] : await Window.PickFilesAsync(asLink ? "Add Existing Item As Link" : "Add Existing Item").ConfigureAwait(true);
+        files ??= Window is null ? [] : await Window.PickFilesAsync(asLink ? Localizer.Get("msg.projectSystem.addExistingItemAsLink", "Add Existing Item As Link") : Localizer.Get("msg.projectSystem.addExistingItem", "Add Existing Item")).ConfigureAwait(true);
         if (files.Count == 0)
         {
             return;

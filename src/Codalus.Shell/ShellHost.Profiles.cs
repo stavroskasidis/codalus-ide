@@ -49,9 +49,9 @@ public sealed partial class ShellHost
         if (name is null)
         {
             var active = Profiles.Active;
-            var items = Profiles.Names.Select(n => new QuickPickItem(n) { Detail = n == active ? "current" : null, Tag = n })
-                .Append(new QuickPickItem("New Profile…") { Detail = "From this profile or empty", Tag = string.Empty }).ToList();
-            name = await Palette.ShowAsync(items, "Switch to a profile").ConfigureAwait(true) is { Tag: string picked } ? picked : null;
+            var items = Profiles.Names.Select(n => new QuickPickItem(n) { Detail = n == active ? Localizer.Get("msg.profiles.current", "current") : null, Tag = n })
+                .Append(new QuickPickItem(Localizer.Get("msg.profiles.newProfileItem", "New Profile…")) { Detail = Localizer.Get("msg.profiles.fromThisProfileOrEmpty", "From this profile or empty"), Tag = string.Empty }).ToList();
+            name = await Palette.ShowAsync(items, Localizer.Get("msg.profiles.switchToAProfile", "Switch to a profile")).ConfigureAwait(true) is { Tag: string picked } ? picked : null;
             if (name?.Length == 0)
             {
                 await NewProfileAsync().ConfigureAwait(true);
@@ -89,7 +89,8 @@ public sealed partial class ShellHost
         var pluginsChanged = Workbench.Settings.GetValue(PluginManager.DisabledSetting).GetRawText() != pluginsBefore;
         if (pluginsChanged)
         {
-            if (await Workbench.Notifications.Info(Localizer.Format("msg.profiles.profileItsPluginsDifferTheyApply", "Profile: {0}. Its plugins differ; they apply after a restart.", name), "Restart Now").Result.ConfigureAwait(true) == "Restart Now")
+            var restartNow = Localizer.Get("msg.profiles.restartNow", "Restart Now");
+            if (await Workbench.Notifications.Info(Localizer.Format("msg.profiles.profileItsPluginsDifferTheyApply", "Profile: {0}. Its plugins differ; they apply after a restart.", name), restartNow).Result.ConfigureAwait(true) == restartNow)
             {
                 Restart();
             }
@@ -123,9 +124,9 @@ public sealed partial class ShellHost
 
         copyActive ??= await Palette.ShowAsync(
             [
-                new QuickPickItem($"Copy of {Profiles.Active}") { Detail = "Its settings, shortcuts, snippets and layouts", Tag = true },
-                new QuickPickItem("Empty") { Detail = "The defaults", Tag = false },
-            ], $"Start {name.Trim()} from").ConfigureAwait(true) is { Tag: bool copy } ? copy : null;
+                new QuickPickItem(Localizer.Format("msg.profiles.copyOf", "Copy of {0}", Profiles.Active)) { Detail = Localizer.Get("msg.profiles.itsSettingsShortcutsSnippetsAndLayouts", "Its settings, shortcuts, snippets and layouts"), Tag = true },
+                new QuickPickItem(Localizer.Get("msg.profiles.empty", "Empty")) { Detail = Localizer.Get("msg.profiles.theDefaults", "The defaults"), Tag = false },
+            ], Localizer.Format("msg.profiles.startFrom", "Start {0} from", name.Trim())).ConfigureAwait(true) is { Tag: bool copy } ? copy : null;
         if (copyActive is null)
         {
             return;
@@ -159,7 +160,7 @@ public sealed partial class ShellHost
                 return;
             }
 
-            name = await Palette.ShowAsync([.. deletable.Select(n => new QuickPickItem(n) { Tag = n })], "Delete a profile").ConfigureAwait(true) is { Tag: string picked } ? picked : null;
+            name = await Palette.ShowAsync([.. deletable.Select(n => new QuickPickItem(n) { Tag = n })], Localizer.Get("msg.profiles.deleteAProfile", "Delete a profile")).ConfigureAwait(true) is { Tag: string picked } ? picked : null;
         }
 
         if (name is null || !deletable.Contains(name)
@@ -178,7 +179,7 @@ public sealed partial class ShellHost
     /// </summary>
     public async Task ImportProfileAsync(string? path = null, string? name = null, bool switchTo = true)
     {
-        path ??= Window is { } window ? await window.PickFileAsync("Import Profile", "Codalus IDE settings", ["*.json"]).ConfigureAwait(true) : null;
+        path ??= Window is { } window ? await window.PickFileAsync(Localizer.Get("msg.profiles.importProfile", "Import Profile"), Localizer.Get("msg.profiles.codalusSettingsFiles", "Codalus IDE settings"), ["*.json"]).ConfigureAwait(true) : null;
         if (path is null)
         {
             return;

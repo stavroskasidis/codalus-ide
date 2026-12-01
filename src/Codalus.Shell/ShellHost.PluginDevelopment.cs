@@ -4,6 +4,7 @@ using System.Text.Json;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Commands;
 using Codalus.Workbench.Context;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Menus;
 
 namespace Codalus.Shell;
@@ -55,7 +56,7 @@ public sealed partial class ShellHost
     {
         if (Runs.StartupProject is not { } project || !File.Exists(Path.Combine(Path.GetDirectoryName(project)!, PluginManifestFile)))
         {
-            StatusBar.ShowMessage("The startup project isn't a plugin (no codalus-plugin.json next to it).", TimeSpan.FromSeconds(5));
+            StatusBar.ShowMessage(Localizer.Get("msg.pluginDevelopment.startupProjectIsntAPlugin", "The startup project isn't a plugin (no codalus-plugin.json next to it)."), TimeSpan.FromSeconds(5));
             return;
         }
 
@@ -77,14 +78,14 @@ public sealed partial class ShellHost
 
         if (output is null || !File.Exists(Path.Combine(output, PluginManifestFile)))
         {
-            Workbench.Notifications.Error($"The build output of {Path.GetFileNameWithoutExtension(project)} has no {PluginManifestFile}: copy it to the output (<None Update=\"{PluginManifestFile}\" CopyToOutputDirectory=\"PreserveNewest\" />).");
+            Workbench.Notifications.Error(Localizer.Format("msg.pluginDevelopment.buildOutputHasNoManifest", "The build output of {0} has no {1}: copy it to the output (<None Update=\"{1}\" CopyToOutputDirectory=\"PreserveNewest\" />).", Path.GetFileNameWithoutExtension(project), PluginManifestFile));
             return;
         }
 
         var debugFile = debug ? Path.Combine(Path.GetTempPath(), $"codalus-plugin-debug-{Guid.NewGuid():N}.pid") : null;
         if (PluginDevelopmentStart(project, output, debugFile) is not { } start)
         {
-            Workbench.Notifications.Error("The development instance can't start: the path of this IDE's executable isn't known.");
+            Workbench.Notifications.Error(Localizer.Get("msg.pluginDevelopment.executablePathUnknown", "The development instance can't start: the path of this IDE's executable isn't known."));
             return;
         }
 
@@ -95,7 +96,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            Workbench.Notifications.Error($"The development instance couldn't start: {ex.Message}");
+            Workbench.Notifications.Error(Localizer.Format("msg.pluginDevelopment.couldntStart", "The development instance couldn't start: {0}", ex.Message));
             return;
         }
 
@@ -186,8 +187,8 @@ public sealed partial class ShellHost
             if (!cancel.IsCancellationRequested)
             {
                 Workbench.Notifications.Warning(instance.HasExited
-                    ? "The development instance closed before the plugin loaded."
-                    : "The plugin's host didn't start in the development instance within 2 minutes: check View → Plugins there.");
+                    ? Localizer.Get("msg.pluginDevelopment.closedBeforeThePluginLoaded", "The development instance closed before the plugin loaded.")
+                    : Localizer.Get("msg.pluginDevelopment.hostDidntStartWithin2Minutes", "The plugin's host didn't start in the development instance within 2 minutes: check View → Plugins there."));
             }
         }
         catch (OperationCanceledException)
@@ -195,7 +196,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException)
         {
-            Workbench.Notifications.Error($"The debugger couldn't attach to the plugin host: {ex.Message}");
+            Workbench.Notifications.Error(Localizer.Format("msg.pluginDevelopment.debuggerCouldntAttach", "The debugger couldn't attach to the plugin host: {0}", ex.Message));
         }
         finally
         {

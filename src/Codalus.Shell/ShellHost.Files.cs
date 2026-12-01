@@ -17,13 +17,13 @@ public sealed partial class ShellHost
             return;
         }
 
-        var left = withActive ? ActiveEditor?.Model.Path : await Window.PickFileAsync("Compare Files: First File", "All files", ["*"]).ConfigureAwait(true);
+        var left = withActive ? ActiveEditor?.Model.Path : await Window.PickFileAsync(Localizer.Get("msg.files.compareFilesFirstFile", "Compare Files: First File"), Localizer.Get("msg.files.allFiles", "All files"), ["*"]).ConfigureAwait(true);
         if (left is null)
         {
             return;
         }
 
-        if (await Window.PickFileAsync($"Compare {Path.GetFileName(left)} With", "All files", ["*"]).ConfigureAwait(true) is not { } right)
+        if (await Window.PickFileAsync(Localizer.Format("msg.files.compareWith", "Compare {0} With", Path.GetFileName(left)), Localizer.Get("msg.files.allFiles", "All files"), ["*"]).ConfigureAwait(true) is not { } right)
         {
             return;
         }

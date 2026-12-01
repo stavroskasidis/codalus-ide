@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Text;
+using Codalus.Platform;
 
 namespace Codalus.Plugins.Tests;
 
@@ -151,5 +153,44 @@ public sealed class PublicApiTests
             .ToList();
         Assert.All(obsolete, m => Assert.True(m.Attribute!.DiagnosticId == PluginApi.DeprecationDiagnostic, $"{m.Member.DeclaringType?.Name}.{m.Member.Name} is deprecated without {PluginApi.DeprecationDiagnostic}."));
         Assert.Equal("1.4.0", PluginApi.Version);
+    }
+
+    /// <summary>
+    /// The API's assembly has the API's version, even in an app published with its own version (package.sh's
+    /// <c>-p:Version</c>): a plugin compiled against the package binds to the host's copy only when that copy's version is at
+    /// least the package's. It was the app's (1.2.0.0 in a nightly), and plugins built against a newer API package didn't load.
+    /// </summary>
+    [Fact]
+    public async Task The_api_assembly_has_the_api_version_whatever_version_the_app_is_built_with()
+    {
+        Assert.Equal(new Version(PluginApi.Version + ".0"), Api.GetName().Version);
+
+        var dotnet = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host && File.Exists(host) ? host : "dotnet";
+        var project = Path.Combine(PluginHostIntegrationTests.RepoRoot, "src", "Codalus.Plugins.Abstractions", "Codalus.Plugins.Abstractions.csproj");
+        var start = new ProcessStartInfo(dotnet) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var arg in new[] { "msbuild", project, "-p:Version=0.1.0-nightly.20261201.1", "-getProperty:AssemblyVersion" })
+        {
+            start.ArgumentList.Add(arg);
+        }
+
+        start.Environment.Remove("MSBuildExtensionsPath");
+        start.Environment.Remove("MSBUILD_EXE_PATH");
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromMinutes(2));
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            ProcessTree.Kill(process);
+            throw;
+        }
+
+        Assert.True(process.ExitCode == 0, $"dotnet msbuild failed: {await output}\n{await error}");
+        Assert.Equal(PluginApi.Version + ".0", (await output).Trim());
     }
 }

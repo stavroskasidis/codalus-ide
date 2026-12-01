@@ -180,16 +180,18 @@ public sealed partial class ShellHost
             }
 
             _fsharpOffered = true;
+            var install = Localizer.Get("msg.fsharp.install", "Install");
+            var never = Localizer.Get("msg.fsharp.never", "Never");
             var choice = await Workbench.Notifications.Show(NotificationSeverity.Info,
-                $"Completion, errors, navigation and formatting in F# need FsAutoComplete {FSharpTools.FsAutoCompleteVersion} and Fantomas {FSharpTools.FantomasVersion}, which Codalus IDE installs once with dotnet tool install (about 100 MB, into its cache folder).",
-                ["Install", "Not Now", "Never"]).Result.ConfigureAwait(true);
-            if (choice == "Never")
+                Localizer.Format("msg.fsharp.needFsAutoCompleteAndFantomas", "Completion, errors, navigation and formatting in F# need FsAutoComplete {0} and Fantomas {1}, which Codalus IDE installs once with dotnet tool install (about 100 MB, into its cache folder).", FSharpTools.FsAutoCompleteVersion, FSharpTools.FantomasVersion),
+                [install, Localizer.Get("msg.fsharp.notNow", "Not Now"), never]).Result.ConfigureAwait(true);
+            if (choice == never)
             {
                 await Workbench.Settings.SetAsync(FSharpLanguageServiceSetting, "off", Codalus.Workbench.Settings.SettingScope.User, CancellationToken.None).ConfigureAwait(true);
                 return;
             }
 
-            if (choice != "Install")
+            if (choice != install)
             {
                 return;
             }
@@ -219,7 +221,7 @@ public sealed partial class ShellHost
         {
             StatusBar.ClearMessage();
             LanguageLog.AppendLine("[fsharp] The install failed: " + ex);
-            Workbench.Notifications.Error("The F# language service could not be installed: " + ex.Message);
+            Workbench.Notifications.Error(Localizer.Format("msg.fsharp.couldNotBeInstalled", "The F# language service could not be installed: {0}", ex.Message));
         }
         finally
         {
@@ -253,7 +255,7 @@ public sealed partial class ShellHost
         var moves = CompileOrder.Step(selection.Order, selection.File, down);
         if (moves.Count == 0)
         {
-            StatusBar.ShowMessage(down ? "It's the last file of its folder." : "It's the first file of its folder.", TimeSpan.FromSeconds(3));
+            StatusBar.ShowMessage(down ? Localizer.Get("msg.fsharp.lastFileOfItsFolder", "It's the last file of its folder.") : Localizer.Get("msg.fsharp.firstFileOfItsFolder", "It's the first file of its folder."), TimeSpan.FromSeconds(3));
             return;
         }
 

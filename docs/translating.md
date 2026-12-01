@@ -43,7 +43,9 @@ Plugins carry their own translations next to their manifests (`codalus-plugin.nl
 - `codalus --locale qps-plocm` does the same right to left.
 - `--screenshot <png>` captures the window.
 
-- **Messages built in code** (notifications, status bar messages, dialogs) use `Localizer.Get("msg.<file>.<words>", "English")` or `Localizer.Format(…, "English {0}", value)`. `python3 eng/localize-cs.py <file.cs>…` converts those calls' literals, and the catalogue test reads their English into `en.json`.
+- **Messages built in code** (notifications, status bar messages, dialogs and their buttons, quick picks' placeholders and entries, file pickers' titles) use `Localizer.Get("msg.<file>.<words>", "English")` or `Localizer.Format(…, "English {0}", value)`. `python3 eng/localize-cs.py <file.cs>…` converts those calls' literals, and the catalogue test reads their English into `en.json`.
 - **Plugins** translate their own text with `context.Localize("key", "English")`, from their `nls` files ([Plugins](plugins.md#translating-the-manifest)).
 
-**Still in English** (after M23c): text that view models build for display (labels such as "No documents open" or "0 Errors"), quick pick entries, and log lines. The pseudo-languages show them.
+A button whose chosen text the code compares is translated once into a variable, which is both shown and compared (`var restart = Localizer.Get("msg.locale.restart", "Restart");`), never compared with its English.
+
+**Still in English**: text that view models and pages build for display (labels such as "No documents open" or "0 Errors", progress and status lines, tooltips), save dialogs' titles, and log lines. The pseudo-languages show them.

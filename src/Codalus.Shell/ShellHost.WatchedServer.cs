@@ -74,7 +74,7 @@ public sealed partial class ShellHost
         var browser = await PrepareBrowserAsync(message =>
         {
             DebugLog.AppendLine(message);
-            Workbench.Notifications.Warning(message + " The server debugs alone: breakpoints in WebAssembly components won't bind.");
+            Workbench.Notifications.Warning(Localizer.Format("msg.browserDebug.serverDebugsAlone", "{0} The server debugs alone: breakpoints in WebAssembly components won't bind.", message));
         }).ConfigureAwait(true);
         if (browser is null)
         {
