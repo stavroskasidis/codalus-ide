@@ -321,7 +321,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                 return JsonSerializer.SerializeToElement(new VariablesResponse([.. Variables(variables.VariablesReference, variables.Start, variables.Count)]), json.VariablesResponse);
             case "evaluate":
                 var evaluate = Read(arguments, json.EvaluateArguments)!;
-                return JsonSerializer.SerializeToElement(Evaluate(evaluate.Expression, evaluate.FrameId), json.EvaluateResponse);
+                return JsonSerializer.SerializeToElement(Evaluate(evaluate.Expression, evaluate.FrameId, evaluate.Context), json.EvaluateResponse);
             case "setVariable":
                 return JsonSerializer.SerializeToElement(SetVariable(Read(arguments, json.SetVariableArguments)!), json.SetVariableResponse);
             case "setExpression":
@@ -3871,7 +3871,11 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
         }
     }
 
-    private EvaluateResponse Evaluate(string expression, int? frameId)
+    /// <summary>
+    /// Evaluates an expression in a stopped frame. The <c>clipboard</c> context (Copy Value, the string visualizers)
+    /// gets a string whole; every other context gets it cut after <see cref="ClrTypeSystem.MaxString"/> characters.
+    /// </summary>
+    private EvaluateResponse Evaluate(string expression, int? frameId, string? context = null)
     {
         lock (_gate)
         {
@@ -3887,11 +3891,12 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
                 throw new DapRequestException("Expressions can't be evaluated in this frame (it isn't managed code).");
             }
 
+            var maxString = context == "clipboard" ? int.MaxValue : ClrTypeSystem.MaxString;
             var result = EvaluateIn(frame, expression);
             return result switch
             {
-                LocalValue local => new EvaluateResponse(ClrTypeSystem.FormatPrimitive(local.Value), local.Value is null ? null : LocalTypeName(local.Value)),
-                RemoteValue remote => new EvaluateResponse(Types.Format(remote.Value), TypeName(remote.Value), ChildrenOf(remote.Value, expression.Trim()), IndexedVariables: Indexed(remote.Value)) { MemoryReference = MemoryReference(remote.Value) },
+                LocalValue local => new EvaluateResponse(ClrTypeSystem.FormatPrimitive(local.Value, maxString), local.Value is null ? null : LocalTypeName(local.Value)),
+                RemoteValue remote => new EvaluateResponse(Types.Format(remote.Value, maxString), TypeName(remote.Value), ChildrenOf(remote.Value, expression.Trim()), IndexedVariables: Indexed(remote.Value)) { MemoryReference = MemoryReference(remote.Value) },
                 TypeValue type => throw new DapRequestException($"'{expression.Trim()}' is a type ({Types.Name(ClrTypeSystem.TypeOf(type.Module, type.Token))}), not a value."),
                 _ => throw new DapRequestException($"'{expression.Trim()}' is a namespace, not a value."),
             };

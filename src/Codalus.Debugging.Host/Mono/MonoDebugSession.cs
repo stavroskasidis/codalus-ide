@@ -108,7 +108,7 @@ internal sealed class MonoDebugSession(DapServer dap, TextWriter log)
                 return JsonSerializer.SerializeToElement(new VariablesResponse([.. Variables(variables.VariablesReference, variables.Start, variables.Count)]), json.VariablesResponse);
             case "evaluate":
                 var evaluate = Read(arguments, json.EvaluateArguments)!;
-                return JsonSerializer.SerializeToElement(Evaluate(evaluate.Expression, evaluate.FrameId), json.EvaluateResponse);
+                return JsonSerializer.SerializeToElement(Evaluate(evaluate.Expression, evaluate.FrameId, evaluate.Context), json.EvaluateResponse);
             case "continue":
                 Resume();
                 return JsonSerializer.SerializeToElement(new ContinueResponse(AllThreadsContinued: true), json.ContinueResponse);
@@ -923,7 +923,11 @@ internal sealed class MonoDebugSession(DapServer dap, TextWriter log)
         }
     }
 
-    private static string Format(MonoValue? value) => value switch
+    /// <summary>The characters of a string the Variables window and data tips show; the rest is cut with an ellipsis.</summary>
+    private const int MaxString = 1000;
+
+    /// <summary>A value as the Variables window shows it, a string cut after <paramref name="maxString"/> characters.</summary>
+    private static string Format(MonoValue? value, int maxString = MaxString) => value switch
     {
         null => "null",
         PrimitiveValue { Value: null } => "null",
@@ -931,7 +935,7 @@ internal sealed class MonoDebugSession(DapServer dap, TextWriter log)
         PrimitiveValue { Value: char c } => $"'{c}'",
         PrimitiveValue { Value: IFormattable f } => f.ToString(null, CultureInfo.InvariantCulture),
         PrimitiveValue p => p.Value?.ToString() ?? "null",
-        StringMirror s => Quote(s.Value),
+        StringMirror s => Quote(s.Value, maxString),
         EnumMirror e => e.StringValue ?? Convert.ToString(e.Value, CultureInfo.InvariantCulture) ?? string.Empty,
         ArrayMirror a => $"{TypeName(a.Type.GetElementType())}[{a.Length.ToString(CultureInfo.InvariantCulture)}]",
         StructMirror s => "{" + TypeName(s.Type) + "}",
@@ -939,12 +943,17 @@ internal sealed class MonoDebugSession(DapServer dap, TextWriter log)
         _ => value.ToString() ?? string.Empty,
     };
 
-    private static string Quote(string text)
+    private static string Quote(string text, int maxString)
     {
         var builder = new StringBuilder("\"");
-        foreach (var c in text.Length > 1000 ? text[..1000] + "…" : text)
+        foreach (var c in text.Length > maxString ? text[..maxString] : text)
         {
             builder.Append(c switch { '"' => "\\\"", '\\' => "\\\\", '\n' => "\\n", '\r' => "\\r", '\t' => "\\t", _ => c.ToString() });
+        }
+
+        if (text.Length > maxString)
+        {
+            builder.Append('…');
         }
 
         return builder.Append('"').ToString();
@@ -969,8 +978,11 @@ internal sealed class MonoDebugSession(DapServer dap, TextWriter log)
 
     // ------------------------------------------------------------------ evaluation
 
-    /// <summary>Evaluates a name or a member path (<c>item.Title</c>, <c>this.items[0]</c>) in a frame.</summary>
-    private EvaluateResponse Evaluate(string expression, int? frameId)
+    /// <summary>
+    /// Evaluates a name or a member path (<c>item.Title</c>, <c>this.items[0]</c>) in a frame. The <c>clipboard</c>
+    /// context (Copy Value, the string visualizers) gets a string whole; every other context gets it cut.
+    /// </summary>
+    private EvaluateResponse Evaluate(string expression, int? frameId, string? context = null)
     {
         if (frameId is not { } id)
         {
@@ -990,7 +1002,7 @@ internal sealed class MonoDebugSession(DapServer dap, TextWriter log)
             value = Member(frame, value, part);
         }
 
-        return new EvaluateResponse(Format(value), TypeOf(value), ChildrenOf(value), IndexedVariables: Indexed(value));
+        return new EvaluateResponse(Format(value, context == "clipboard" ? int.MaxValue : MaxString), TypeOf(value), ChildrenOf(value), IndexedVariables: Indexed(value));
     }
 
     /// <summary>A member path's parts: names and <c>[index]</c>es; empty when it's something else.</summary>
