@@ -1608,6 +1608,12 @@ public sealed class DebugService : IAsyncDisposable
             var started = adapter;
             adapter.EventReceived += e => Volatile.Read(ref abandoned.Value) ? Task.CompletedTask : OnEventAsync(e, started);
             adapter.Log += (_, line) => Output?.Invoke(this, DebugOutput.Diagnostic(line + "\n"));
+            if (adapter is CompoundDebugAdapter programs)
+            {
+                // A line about one program goes to its view of the Debug Console (#648), as its output does.
+                programs.ProgramLog += (_, log) => Output?.Invoke(this, DebugOutput.Diagnostic(log.Line + "\n") with { Program = log.Program });
+            }
+
             _adapter = adapter;
             _ = adapter.Closed.ContinueWith(_ => Volatile.Read(ref abandoned.Value) ? Task.CompletedTask : EndAsync(started), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
 
