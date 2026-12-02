@@ -119,7 +119,7 @@ public sealed class QuickWatchViewModel : ObservableObject, IShownAware
 
         if (_debugger.State != DebugState.Stopped)
         {
-            Error = "Expressions can be evaluated only while the program is paused.";
+            Error = Localizer.Get("msg.debugDepth.expressionsOnlyWhilePaused", "Expressions can be evaluated only while the program is paused.");
             ClearRoots();
             return;
         }

@@ -147,9 +147,9 @@ public sealed partial class ShellHost
         Workbench.Context.Set("testsRunning", Tests.IsRunning);
         if (Tests.IsRunning)
         {
-            Workbench.StatusBar.Set(new StatusBarItem(TestStatusItem, "Running tests…", StatusBarAlignment.Left, 40, "shell")
+            Workbench.StatusBar.Set(new StatusBarItem(TestStatusItem, Localizer.Get("msg.testing.runningTests", "Running tests…"), StatusBarAlignment.Left, 40, "shell")
             {
-                Tooltip = "Cancel the test run",
+                Tooltip = Localizer.Get("msg.testing.cancelTheTestRun", "Cancel the test run"),
                 Command = "testing.cancel",
             });
         }
@@ -160,10 +160,10 @@ public sealed partial class ShellHost
         var passed = run.Count(TestOutcome.Passed);
         var failed = run.Count(TestOutcome.Failed) + run.Count(TestOutcome.Errored);
         var skipped = run.Count(TestOutcome.Skipped);
-        var text = string.Format(CultureInfo.CurrentCulture, "Tests: {0} passed, {1} failed, {2} skipped", passed, failed, skipped);
+        var text = Localizer.Format("msg.testing.testsPassedFailedSkipped", "Tests: {0} passed, {1} failed, {2} skipped", passed, failed, skipped);
         Workbench.StatusBar.Set(new StatusBarItem(TestStatusItem, failed > 0 ? $"✗ {text}" : $"✓ {text}", StatusBarAlignment.Left, 40, "shell")
         {
-            Tooltip = run.Name + " finished. Click to open the Test Explorer.",
+            Tooltip = Localizer.Format("msg.testing.runFinishedClickToOpen", "{0} finished. Click to open the Test Explorer.", run.Name),
             Command = BuiltIns.ViewCommandPrefix + TestExplorerViewModel.ToolWindowId,
         });
         // The run's output is in the channel already (RunOutput); then the files the run produced (coverage reports, logs):

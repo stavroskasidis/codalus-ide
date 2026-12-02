@@ -48,4 +48,6 @@ Plugins carry their own translations next to their manifests (`codalus-plugin.nl
 
 A button whose chosen text the code compares is translated once into a variable, which is both shown and compared (`var restart = Localizer.Get("msg.locale.restart", "Restart");`), never compared with its English.
 
-**Still in English**: text that view models and pages build for display (labels such as "No documents open" or "0 Errors", progress and status lines, tooltips), save dialogs' titles, and log lines. The pseudo-languages show them.
+- **Status and progress lines built in code** (status bar items' text, tooltips and screen reader names, progress titles and reports, the status and message lines of tool windows) do the same.
+
+**Still in English**: labels that view models and pages build for display (rows, headings, choices such as "All threads", document titles), save dialogs' titles, the feature names in the trust messages, and log lines. The pseudo-languages show them.

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Node;
 
@@ -76,7 +77,7 @@ public sealed class WebLanguageServers(NodeRuntime node, string manifestFolder, 
                 File.Copy(Path.Combine(manifestFolder, file), Path.Combine(folder, file), overwrite: true);
             }
 
-            progress?.Report("Installing the HTML, CSS and TypeScript language servers (npm ci)…");
+            progress?.Report(Localizer.Get("msg.webLanguageServers.installingTheServers", "Installing the HTML, CSS and TypeScript language servers (npm ci)…"));
             var (exitCode, output) = await node.NpmAsync(["ci", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"], folder, cancellationToken).ConfigureAwait(false);
             if (exitCode != 0)
             {
@@ -84,7 +85,7 @@ public sealed class WebLanguageServers(NodeRuntime node, string manifestFolder, 
             }
 
             await File.WriteAllTextAsync(Path.Combine(folder, ".installed"), $"Node.js {NodeRuntime.Version}\n", Encoding.UTF8, cancellationToken).ConfigureAwait(false);
-            progress?.Report("The web language servers are ready.");
+            progress?.Report(Localizer.Get("msg.webLanguageServers.theServersAreReady", "The web language servers are ready."));
         }
         finally
         {

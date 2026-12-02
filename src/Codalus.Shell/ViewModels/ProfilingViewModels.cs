@@ -372,7 +372,11 @@ public sealed class PerformanceProfilerViewModel : ObservableObject, ILoadable, 
     /// <summary>Collecting with Memory Usage: snapshots and dumps can be taken.</summary>
     public bool CanSnapshot => _run is { TakeSnapshot: not null, IsStopping: false };
 
-    public string SnapshotText => _run is { } run ? $"Snapshots taken: {run.Snapshots.Count.ToString(CultureInfo.CurrentCulture)}{(run.Dump is null ? string.Empty : " · full dump written")}" : string.Empty;
+    public string SnapshotText => _run is not { } run
+        ? string.Empty
+        : run.Dump is null
+            ? Localizer.Format("msg.profiling.snapshotsTaken", "Snapshots taken: {0}", run.Snapshots.Count.ToString(CultureInfo.CurrentCulture))
+            : Localizer.Format("msg.profiling.snapshotsTakenFullDumpWritten", "Snapshots taken: {0} · full dump written", run.Snapshots.Count.ToString(CultureInfo.CurrentCulture));
 
     public bool CanStart =>
         !IsCollecting && Tools.Any(t => t.IsSelected)
@@ -423,11 +427,11 @@ public sealed class PerformanceProfilerViewModel : ObservableObject, ILoadable, 
                 .. (await _host.ProcessesAsync(timeout.Token).ConfigureAwait(true)).Select(p => new ProcessRowViewModel(p)),
             ];
             ApplyProcessFilter();
-            Status = _allProcesses.Count == 0 ? "No .NET processes are running." : null;
+            Status = _allProcesses.Count == 0 ? Localizer.Get("msg.profiling.noDotNetProcessesAreRunning", "No .NET processes are running.") : null;
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
         {
-            Status = "The processes could not be listed: " + ex.Message;
+            Status = Localizer.Format("msg.profiling.theProcessesCouldNotBeListed", "The processes could not be listed: {0}", ex.Message);
         }
     }
 
@@ -450,12 +454,12 @@ public sealed class PerformanceProfilerViewModel : ObservableObject, ILoadable, 
             return null;
         }
 
-        Status = _targetIndex == 0 ? "Building and starting the startup project…" : "Attaching…";
+        Status = _targetIndex == 0 ? Localizer.Get("msg.profiling.buildingAndStartingTheStartupProject", "Building and starting the startup project…") : Localizer.Get("msg.profiling.profilerAttaching", "Attaching…");
         var service = _targetIndex == 1 ? _selectedProcess?.ComposeService : null;
         var run = await _host.StartAsync(new ProfilerRequest(SelectedTools, _targetIndex == 0, _targetIndex == 1 && service is null ? _selectedProcess?.Id : null) { ComposeService = service }).ConfigureAwait(true);
         if (run is null)
         {
-            Status = "Nothing is being collected.";
+            Status = Localizer.Get("msg.profiling.nothingIsBeingCollected", "Nothing is being collected.");
             return null;
         }
 
@@ -469,7 +473,7 @@ public sealed class PerformanceProfilerViewModel : ObservableObject, ILoadable, 
         run.Finished += (_, session) => Ui.Post(() => OnFinished(run, session));
         Status = run.ComposeService is { } service
             ? Localizer.Format("msg.profiling.collectingFromComposeService", "Collecting from the compose service {0}, attached through its diagnostic port. Stop Collection to see the report.", service)
-            : $"Collecting from {run.Target} (process {run.ProcessId.ToString(CultureInfo.InvariantCulture)}). Stop Collection to see the report.";
+            : Localizer.Format("msg.profiling.collectingFromProcess", "Collecting from {0} (process {1}). Stop Collection to see the report.", run.Target, run.ProcessId.ToString(CultureInfo.InvariantCulture));
         _clock.Start();
         UpdateElapsed();
         OnPropertyChanged(nameof(IsCollecting));
@@ -483,7 +487,7 @@ public sealed class PerformanceProfilerViewModel : ObservableObject, ILoadable, 
     {
         if (_run is { } run)
         {
-            Status = "Stopping and reading the trace…";
+            Status = Localizer.Get("msg.profiling.stoppingAndReadingTheTrace", "Stopping and reading the trace…");
             Changed();
             await run.StopAsync().ConfigureAwait(true);
         }
@@ -497,9 +501,9 @@ public sealed class PerformanceProfilerViewModel : ObservableObject, ILoadable, 
             return null;
         }
 
-        Status = "Taking a heap snapshot (a full garbage collection)…";
+        Status = Localizer.Get("msg.profiling.takingAHeapSnapshotFullGc", "Taking a heap snapshot (a full garbage collection)…");
         var file = await take().ConfigureAwait(true);
-        Status = file is null ? "The snapshot could not be taken." : $"Snapshot {run.Snapshots.Count.ToString(CultureInfo.CurrentCulture)} taken.";
+        Status = file is null ? Localizer.Get("msg.profiling.theSnapshotCouldNotBeTaken", "The snapshot could not be taken.") : Localizer.Format("msg.profiling.snapshotTaken", "Snapshot {0} taken.", run.Snapshots.Count.ToString(CultureInfo.CurrentCulture));
         Changed();
         return file;
     }
@@ -512,11 +516,11 @@ public sealed class PerformanceProfilerViewModel : ObservableObject, ILoadable, 
             return null;
         }
 
-        Status = "Writing a full dump…";
+        Status = Localizer.Get("msg.profiling.writingAFullDump", "Writing a full dump…");
         var file = await dump().ConfigureAwait(true);
-        Status = file is not null ? "Full dump written; the report opens it."
+        Status = file is not null ? Localizer.Get("msg.profiling.fullDumpWrittenTheReportOpensIt", "Full dump written; the report opens it.")
             : run.DumpError is { } why ? Localizer.Format("msg.profiling.theDumpCouldNotBeWritten", "The dump could not be written: {0}", why)
-            : "The dump could not be written.";
+            : Localizer.Get("msg.profiling.theDumpCouldNotBeWrittenNoReason", "The dump could not be written.");
         Changed();
         return file;
     }
@@ -531,7 +535,7 @@ public sealed class PerformanceProfilerViewModel : ObservableObject, ILoadable, 
         _run = null;
         _clock.Stop();
         UpdateElapsed();
-        Status = session is null ? "The collection was not saved." : $"Saved {session.Name}.";
+        Status = session is null ? Localizer.Get("msg.profiling.theCollectionWasNotSaved", "The collection was not saved.") : Localizer.Format("msg.profiling.savedProfilingSession", "Saved {0}.", session.Name);
         LoadSessions();
         OnPropertyChanged(nameof(IsCollecting));
         Changed();
@@ -860,8 +864,8 @@ public sealed partial class ProfilingReportViewModel : ObservableObject, ILoadab
 
     public string RangeText =>
         _filter.StartMilliseconds is { } start && _filter.EndMilliseconds is { } end
-            ? string.Create(CultureInfo.CurrentCulture, $"{start / 1000:0.00} s to {end / 1000:0.00} s")
-            : "The whole trace (drag on the timeline to select a range)";
+            ? Localizer.Format("msg.profiling.rangeSecondsToSeconds", "{0:0.00} s to {1:0.00} s", start / 1000, end / 1000)
+            : Localizer.Get("msg.profiling.theWholeTraceDragToSelect", "The whole trace (drag on the timeline to select a range)");
 
     public bool HasRange => _filter.StartMilliseconds is not null;
 
@@ -895,7 +899,7 @@ public sealed partial class ProfilingReportViewModel : ObservableObject, ILoadab
         }
     }
 
-    public string SelectedFlameText => _selectedFlameFrame is { } frame ? Controls.FlameGraph.Describe(frame, _flameTotal).Replace('\n', ' ') : "Select a frame (click, or the arrow keys); double-click or Enter shows its calls; Backspace goes back.";
+    public string SelectedFlameText => _selectedFlameFrame is { } frame ? Controls.FlameGraph.Describe(frame, _flameTotal).Replace('\n', ' ') : Localizer.Get("msg.profiling.selectAFrameHint", "Select a frame (click, or the arrow keys); double-click or Enter shows its calls; Backspace goes back.");
 
     /// <summary>The flame graph's zoom: the path from the top down to its root.</summary>
     public string FlamePath
@@ -967,14 +971,18 @@ public sealed partial class ProfilingReportViewModel : ObservableObject, ILoadab
         }
 
         IsLoading = true;
-        Status = "Reading the trace and its symbols…";
+        Status = Localizer.Get("msg.profiling.readingTheTraceAndItsSymbols", "Reading the trace and its symbols…");
         try
         {
             _trace = await _diagnostics.OpenTraceAsync(path, CancellationToken.None).ConfigureAwait(true);
             var summary = _trace.Summary;
-            Summary = string.Create(
-                CultureInfo.CurrentCulture,
-                $"{Session.ProcessName}{(Session.ProcessId > 0 ? $" ({Session.ProcessId})" : string.Empty)} · {summary.DurationMilliseconds / 1000:0.0} s · {summary.Samples:N0} samples in managed code, {summary.ExternalSamples:N0} in native code or waiting · {summary.Threads.Count} threads · {summary.Functions:N0} functions");
+            Summary = Localizer.Format("msg.profiling.traceSummary", "{0} · {1:0.0} s · {2:N0} samples in managed code, {3:N0} in native code or waiting · {4} threads · {5:N0} functions",
+                string.Create(CultureInfo.CurrentCulture, $"{Session.ProcessName}{(Session.ProcessId > 0 ? $" ({Session.ProcessId})" : string.Empty)}"),
+                summary.DurationMilliseconds / 1000,
+                summary.Samples,
+                summary.ExternalSamples,
+                summary.Threads.Count,
+                summary.Functions);
             Threads.Clear();
             Threads.Add(new ThreadChoice(null, "All threads"));
             foreach (var thread in summary.Threads.Where(t => t.Samples > 0))
@@ -990,7 +998,7 @@ public sealed partial class ProfilingReportViewModel : ObservableObject, ILoadab
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
         {
-            Error = $"The trace could not be read: {ex.Message}";
+            Error = Localizer.Format("msg.profiling.theTraceCouldNotBeRead", "The trace could not be read: {0}", ex.Message);
             Status = null;
         }
         finally
@@ -1099,7 +1107,7 @@ public sealed partial class ProfilingReportViewModel : ObservableObject, ILoadab
                 await ShowCallerCalleeAsync(current.Function.Id).ConfigureAwait(true);
             }
 
-            Status = string.Create(CultureInfo.CurrentCulture, $"{roots.Total:N0} {_selectedProfile?.Unit ?? "samples"} · {RangeText}{(_selectedThread?.Id is null ? string.Empty : " · " + _selectedThread.Text)}");
+            Status = string.Create(CultureInfo.CurrentCulture, $"{roots.Total:N0} {_selectedProfile?.Unit ?? Localizer.Get("msg.profiling.samplesUnit", "samples")} · {RangeText}{(_selectedThread?.Id is null ? string.Empty : " · " + _selectedThread.Text)}");
             if (_filter.Profile is null)
             {
                 await LoadHotLinesAsync(token).ConfigureAwait(true);
@@ -1271,7 +1279,7 @@ public sealed partial class ProfilingReportViewModel : ObservableObject, ILoadab
         }
         else if (row is not null)
         {
-            Status = $"{row.Name} has no source here (no symbols, or framework code).";
+            Status = Localizer.Format("msg.profiling.hasNoSourceHere", "{0} has no source here (no symbols, or framework code).", row.Name);
         }
     }
 
@@ -1404,7 +1412,7 @@ public sealed class DiagnosticToolsViewModel : ObservableObject, IDisposable
     private readonly CounterRows _counterRows;
     private CounterMonitor? _monitor;
     private ProfilingRun? _recording;
-    private string _status = "Start a program (F5 or Ctrl+F5) to see its CPU, memory and events here.";
+    private string _status = Localizer.Get("msg.profiling.startAProgramToSeeItsCpu", "Start a program (F5 or Ctrl+F5) to see its CPU, memory and events here.");
     private string? _processName;
     private int _processId;
     private IReadOnlyList<CounterPoint> _cpu = [];
@@ -1502,7 +1510,7 @@ public sealed class DiagnosticToolsViewModel : ObservableObject, IDisposable
         var generation = ++_attachGeneration;
         _processId = processId;
         ProcessName = name;
-        Status = $"Connecting to {name} ({processId.ToString(CultureInfo.InvariantCulture)})…";
+        Status = Localizer.Format("msg.profiling.connectingToProcess", "Connecting to {0} ({1})…", name, processId.ToString(CultureInfo.InvariantCulture));
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -1524,7 +1532,7 @@ public sealed class DiagnosticToolsViewModel : ObservableObject, IDisposable
         {
             if (generation == _attachGeneration)
             {
-                Status = $"{name} can't be monitored: {ex.Message}";
+                Status = Localizer.Format("msg.profiling.cantBeMonitored", "{0} can't be monitored: {1}", name, ex.Message);
             }
         }
 
@@ -1560,7 +1568,9 @@ public sealed class DiagnosticToolsViewModel : ObservableObject, IDisposable
 
         Flush(force: true);
         _timer.Stop();
-        Status = $"{ProcessName} has exited" + (error is null ? "." : $" ({error}).");
+        Status = error is null
+            ? Localizer.Format("msg.profiling.monitoredProcessHasExited", "{0} has exited.", ProcessName)
+            : Localizer.Format("msg.profiling.monitoredProcessHasExitedWithError", "{0} has exited ({1}).", ProcessName, error);
         OnPropertyChanged(nameof(IsMonitoring));
         ((RelayCommand)RecordCommand).RaiseCanExecuteChanged();
     }
@@ -1580,7 +1590,7 @@ public sealed class DiagnosticToolsViewModel : ObservableObject, IDisposable
         var events = monitor.Events;
         GcMarks = [.. events.Where(e => e.Kind == RuntimeEventKinds.GarbageCollection).Select(e => e.At)];
         ExceptionMarks = [.. events.Where(e => e.Kind == RuntimeEventKinds.Exception).Select(e => e.At)];
-        EventSummary = string.Create(CultureInfo.CurrentCulture, $"{GcMarks.Count:N0} garbage collections, {ExceptionMarks.Count:N0} exceptions");
+        EventSummary = Localizer.Format("msg.profiling.garbageCollectionsAndExceptions", "{0:N0} garbage collections, {1:N0} exceptions", GcMarks.Count, ExceptionMarks.Count);
         Events.Clear();
         foreach (var e in events.TakeLast(MaxEvents).Reverse())
         {
@@ -1650,7 +1660,7 @@ public sealed class CountersViewModel : ObservableObject, IDisposable
     private string _eventSources = DiagnosticToolsViewModel.Runtime;
     private string _meters = string.Empty;
     private string _interval = "1";
-    private string? _status = "Choose a process (type its id or name, or pick a running one) and Start.";
+    private string? _status = Localizer.Get("msg.profiling.chooseAProcessAndStart", "Choose a process (type its id or name, or pick a running one) and Start.");
     private ProcessRowViewModel? _selectedProcess;
     private bool _dirty;
 
@@ -1759,7 +1769,7 @@ public sealed class CountersViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
         {
-            Status = "The processes could not be listed: " + ex.Message;
+            Status = Localizer.Format("msg.profiling.theProcessesCouldNotBeListed", "The processes could not be listed: {0}", ex.Message);
         }
     }
 
@@ -1823,7 +1833,7 @@ public sealed class CountersViewModel : ObservableObject, IDisposable
             var matches = _all.Where(p => p.Matches(_target)).ToList();
             if (matches.Count != 1)
             {
-                Status = matches.Count == 0 ? $"No .NET process matches '{_target}'." : $"{matches.Count} processes match '{_target}': enter its id.";
+                Status = matches.Count == 0 ? Localizer.Format("msg.profiling.noDotNetProcessMatches", "No .NET process matches '{0}'.", _target) : Localizer.Format("msg.profiling.processesMatchEnterItsId", "{0} processes match '{1}': enter its id.", matches.Count, _target);
                 return;
             }
 
@@ -1833,14 +1843,14 @@ public sealed class CountersViewModel : ObservableObject, IDisposable
         List<CounterProvider> providers = [.. ParseProviders(_eventSources, CounterProviderKinds.EventCounters), .. ParseProviders(_meters, CounterProviderKinds.Meter)];
         if (providers.Count == 0)
         {
-            Status = "Name at least one EventSource or meter.";
+            Status = Localizer.Get("msg.profiling.nameAtLeastOneEventSourceOrMeter", "Name at least one EventSource or meter.");
             return;
         }
 
         var interval = double.TryParse(_interval, NumberStyles.Float, CultureInfo.CurrentCulture, out var seconds) && seconds > 0 ? seconds : 1;
         try
         {
-            Status = "Connecting…";
+            Status = Localizer.Get("msg.profiling.countersConnecting", "Connecting…");
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             var monitor = await _diagnostics.StartCountersAsync(processId.Value, providers, interval, runtimeEvents: false, timeout.Token).ConfigureAwait(true);
             _monitor = monitor;
@@ -1852,11 +1862,13 @@ public sealed class CountersViewModel : ObservableObject, IDisposable
                 {
                     Flush(force: true);
                     _timer.Stop();
-                    Status = $"Stopped: {monitor.ProcessName} ({monitor.ProcessId.ToString(CultureInfo.InvariantCulture)})" + (error is null ? string.Empty : $" — {error}");
+                    Status = error is null
+                        ? Localizer.Format("msg.profiling.stoppedProcess", "Stopped: {0} ({1})", monitor.ProcessName, monitor.ProcessId.ToString(CultureInfo.InvariantCulture))
+                        : Localizer.Format("msg.profiling.stoppedProcessWithError", "Stopped: {0} ({1}) — {2}", monitor.ProcessName, monitor.ProcessId.ToString(CultureInfo.InvariantCulture), error);
                     Changed();
                 }
             });
-            Status = $"Watching {monitor.ProcessName} ({monitor.ProcessId.ToString(CultureInfo.InvariantCulture)}) every {interval.ToString(CultureInfo.CurrentCulture)} s";
+            Status = Localizer.Format("msg.profiling.watchingProcessEverySeconds", "Watching {0} ({1}) every {2} s", monitor.ProcessName, monitor.ProcessId.ToString(CultureInfo.InvariantCulture), interval.ToString(CultureInfo.CurrentCulture));
             _timer.Start();
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
@@ -1913,12 +1925,12 @@ public sealed class CountersViewModel : ObservableObject, IDisposable
         try
         {
             await File.WriteAllTextAsync(path, csv ? CounterExport.ToCsv(monitor.Series) : CounterExport.ToJson(monitor)).ConfigureAwait(true);
-            Status = "Exported to " + path;
+            Status = Localizer.Format("msg.profiling.countersExportedTo", "Exported to {0}", path);
             return path;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Status = "The export failed: " + ex.Message;
+            Status = Localizer.Format("msg.profiling.countersExportFailed", "The export failed: {0}", ex.Message);
             return null;
         }
     }

@@ -206,14 +206,16 @@ public sealed partial class ShellHost
             return;
         }
 
-        var branch = status.Branch ?? "(detached)";
+        var branch = status.Branch ?? Localizer.Get("msg.git.detachedBranch", "(detached)");
         var sync = status.Upstream is null ? string.Empty : $" ↑{status.Ahead.ToString(CultureInfo.InvariantCulture)} ↓{status.Behind.ToString(CultureInfo.InvariantCulture)}";
         var changes = status.Files.Count;
         Workbench.StatusBar.Set(new StatusBarItem(BranchStatusItem, $"$(branch) {branch}{sync}{(changes > 0 ? "  •" + changes.ToString(CultureInfo.InvariantCulture) : string.Empty)}", StatusBarAlignment.Right, 950, ContributionSource.Shell.Id)
         {
             Command = "git.switchBranch",
-            Tooltip = $"Branch {branch}{(status.Upstream is { } upstream ? $" (tracking {upstream})" : " (not published)")}; {changes.ToString(CultureInfo.InvariantCulture)} changed file(s). Click to switch branches.",
-            AccessibleName = $"Git branch {branch}, {changes.ToString(CultureInfo.InvariantCulture)} changes",
+            Tooltip = status.Upstream is { } upstream
+                ? Localizer.Format("msg.git.branchStatusTrackingTooltip", "Branch {0} (tracking {1}); {2} changed file(s). Click to switch branches.", branch, upstream, changes.ToString(CultureInfo.InvariantCulture))
+                : Localizer.Format("msg.git.branchStatusNotPublishedTooltip", "Branch {0} (not published); {1} changed file(s). Click to switch branches.", branch, changes.ToString(CultureInfo.InvariantCulture)),
+            AccessibleName = Localizer.Format("msg.git.branchStatusAccessibleName", "Git branch {0}, {1} changes", branch, changes.ToString(CultureInfo.InvariantCulture)),
         });
     }
 

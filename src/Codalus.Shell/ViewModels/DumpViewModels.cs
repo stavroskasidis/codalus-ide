@@ -4,6 +4,7 @@ using Codalus.Debugging.Companion;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Debugging;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -171,7 +172,7 @@ public sealed class DumpViewModel : ObservableObject
             return;
         }
 
-        Status = "Reading the heap…";
+        Status = Localizer.Get("msg.dumpViewModels.readingTheHeap", "Reading the heap…");
         try
         {
             var heap = await _companion.DumpHeapAsync(Summary.Id, 500, CancellationToken.None).ConfigureAwait(true);
@@ -180,11 +181,11 @@ public sealed class DumpViewModel : ObservableObject
                 Heap.Add(new DumpHeapRow(type));
             }
 
-            Status = $"{heap.TotalObjects.ToString("N0", CultureInfo.InvariantCulture)} objects, {DumpHeapRow.Bytes(heap.TotalSize)}";
+            Status = Localizer.Format("msg.dumpViewModels.heapObjects", "{0} objects, {1}", heap.TotalObjects.ToString("N0", CultureInfo.InvariantCulture), DumpHeapRow.Bytes(heap.TotalSize));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Status = "Couldn't read the heap: " + ex.Message;
+            Status = Localizer.Format("msg.dumpViewModels.couldntReadTheHeap", "Couldn't read the heap: {0}", ex.Message);
         }
     }
 
@@ -200,7 +201,7 @@ public sealed class DumpViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Status = "Couldn't list the objects: " + ex.Message;
+            Status = Localizer.Format("msg.dumpViewModels.couldntListTheObjects", "Couldn't list the objects: {0}", ex.Message);
         }
     }
 
@@ -226,7 +227,7 @@ public sealed class DumpViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Status = "Couldn't read the object: " + ex.Message;
+            Status = Localizer.Format("msg.dumpViewModels.couldntReadTheObject", "Couldn't read the object: {0}", ex.Message);
         }
     }
 

@@ -5,6 +5,7 @@ using Codalus.Projects.Protocol;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Data;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -21,9 +22,9 @@ public sealed class EfMigrationRow(EfMigrationItem item)
 
     public string State => Applied switch
     {
-        true => "Applied",
-        false => "Pending",
-        null => "Unknown",
+        true => Localizer.Get("msg.entityFramework.migrationApplied", "Applied"),
+        false => Localizer.Get("msg.entityFramework.migrationPending", "Pending"),
+        null => Localizer.Get("msg.entityFramework.migrationStateUnknown", "Unknown"),
     };
 
     public string Icon => Applied switch
@@ -302,7 +303,7 @@ public sealed class EntityFrameworkViewModel : ObservableObject
             Context = null;
             Status = null;
             Database = null;
-            Message = "No project of this solution references Entity Framework Core.";
+            Message = Localizer.Get("msg.entityFramework.noProjectReferencesEfCore", "No project of this solution references Entity Framework Core.");
             return;
         }
 
@@ -310,7 +311,7 @@ public sealed class EntityFrameworkViewModel : ObservableObject
         var previous = _context?.FullName;
         try
         {
-            Busy = fromTool ? "Building and listing the contexts…" : "Finding the contexts…";
+            Busy = fromTool ? Localizer.Get("msg.entityFramework.buildingAndListingTheContexts", "Building and listing the contexts…") : Localizer.Get("msg.entityFramework.findingTheContexts", "Finding the contexts…");
             var contexts = await _ef.ContextsAsync(fromTool, CancellationToken.None).ConfigureAwait(true);
             Contexts.Clear();
             foreach (var context in contexts)
@@ -320,7 +321,7 @@ public sealed class EntityFrameworkViewModel : ObservableObject
 
             if (Contexts.Count == 0)
             {
-                Message = fromTool ? "No DbContext was found." : "No DbContext was found yet. Refresh asks dotnet ef.";
+                Message = fromTool ? Localizer.Get("msg.entityFramework.noDbContextWasFound", "No DbContext was found.") : Localizer.Get("msg.entityFramework.noDbContextWasFoundYet", "No DbContext was found yet. Refresh asks dotnet ef.");
             }
 
             Context = Contexts.FirstOrDefault(c => c.FullName == previous) ?? Contexts.FirstOrDefault();
@@ -350,7 +351,7 @@ public sealed class EntityFrameworkViewModel : ObservableObject
             var status = await _ef.StatusAsync(project, CancellationToken.None).ConfigureAwait(true);
             CanInstall = status.ToolVersion is null;
             Status = status.ToolVersion is { } version
-                ? $"dotnet-ef {version} ({(status.ToolSource == "local" ? "local tool" : "global tool")})" + (status.EfCoreVersion is { } ef ? $" · EF Core {ef}" : string.Empty)
+                ? $"dotnet-ef {version} ({(status.ToolSource == "local" ? Localizer.Get("msg.entityFramework.localTool", "local tool") : Localizer.Get("msg.entityFramework.globalTool", "global tool"))})" + (status.EfCoreVersion is { } ef ? $" · EF Core {ef}" : string.Empty)
                 : status.EfCoreVersion is { } efVersion ? $"EF Core {efVersion}" : null;
             if (status.Message is { } message)
             {
@@ -358,7 +359,7 @@ public sealed class EntityFrameworkViewModel : ObservableObject
             }
             else if (!status.HasDesignPackage)
             {
-                Message = "The startup project doesn't reference Microsoft.EntityFrameworkCore.Design, which dotnet ef needs.";
+                Message = Localizer.Get("msg.entityFramework.startupProjectLacksDesignPackage", "The startup project doesn't reference Microsoft.EntityFrameworkCore.Design, which dotnet ef needs.");
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or Rpc.JsonRpcRemoteException or Rpc.JsonRpcConnectionLostException or OperationCanceledException)
@@ -397,7 +398,7 @@ public sealed class EntityFrameworkViewModel : ObservableObject
 
         try
         {
-            Busy = "Listing the migrations…";
+            Busy = Localizer.Get("msg.entityFramework.listingTheMigrations", "Listing the migrations…");
             var result = await _ef.MigrationsAsync(target, CancellationToken.None).ConfigureAwait(true);
             if (generation != _generation)
             {
@@ -412,8 +413,8 @@ public sealed class EntityFrameworkViewModel : ObservableObject
             }
 
             Selected = Migrations.FirstOrDefault(m => m.Id == selected);
-            Message = result.ConnectionError is { } error ? "The database couldn't be reached: " + error
-                : Migrations.Count == 0 ? "This context has no migrations yet. Add one to create its database." : null;
+            Message = result.ConnectionError is { } error ? Localizer.Format("msg.entityFramework.theDatabaseCouldntBeReached", "The database couldn't be reached: {0}", error)
+                : Migrations.Count == 0 ? Localizer.Get("msg.entityFramework.thisContextHasNoMigrationsYet", "This context has no migrations yet. Add one to create its database.") : null;
             if (CanInstall)
             {
                 await LoadStatusAsync().ConfigureAwait(true);
@@ -460,7 +461,7 @@ public sealed class EntityFrameworkViewModel : ObservableObject
 public sealed class EfModelViewModel : ObservableObject
 {
     private EfModelResult? _model;
-    private string? _message = "Reading the model…";
+    private string? _message = Localizer.Get("msg.entityFramework.readingTheModel", "Reading the model…");
 
     public EfModelViewModel(string context, Editor.IEditorServices services, EditorFont font, Func<Task> refresh)
     {
@@ -492,7 +493,9 @@ public sealed class EfModelViewModel : ObservableObject
     }
 
     public string Summary => _model is { } model
-        ? $"{model.Context} · {model.Provider} · {model.Entities.Length} entity types" + (model.ProductVersion is { } version ? $" · EF Core {version}" : string.Empty)
+        ? model.ProductVersion is { } version
+            ? Localizer.Format("msg.entityFramework.modelSummaryWithVersion", "{0} · {1} · {2} entity types · EF Core {3}", model.Context, model.Provider, model.Entities.Length, version)
+            : Localizer.Format("msg.entityFramework.modelSummary", "{0} · {1} · {2} entity types", model.Context, model.Provider, model.Entities.Length)
         : Context;
 
     public string? Message
@@ -741,13 +744,13 @@ public sealed class EfScaffoldViewModel : ObservableObject
     {
         if (_project is null || ConnectionString.Trim().Length == 0 || _provider is null)
         {
-            Error = "Choose the project, a connection string and the provider.";
+            Error = Localizer.Get("msg.entityFramework.chooseProjectConnectionAndProvider", "Choose the project, a connection string and the provider.");
             return;
         }
 
         if (ContextName.Trim() is { Length: > 0 } name && !(char.IsLetter(name[0]) || name[0] == '_'))
         {
-            Error = "The context's name must be a C# identifier.";
+            Error = Localizer.Get("msg.entityFramework.contextNameMustBeAnIdentifier", "The context's name must be a C# identifier.");
             return;
         }
 

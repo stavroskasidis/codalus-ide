@@ -177,7 +177,7 @@ public sealed partial class ShellHost
             DbExplorer.Roots.Add(group);
         }
 
-        DbExplorer.Message = DbExplorer.Roots.Count == 0 ? "No connections yet. Add one, or open a solution whose appsettings files or user secrets have connection strings." : null;
+        DbExplorer.Message = DbExplorer.Roots.Count == 0 ? Localizer.Get("msg.data.noConnectionsYet", "No connections yet. Add one, or open a solution whose appsettings files or user secrets have connection strings.") : null;
     }
 
     private DbNodeViewModel ConnectionNode(DataConnection connection) =>
@@ -410,11 +410,11 @@ public sealed partial class ShellHost
         try
         {
             var result = await Data.TestAsync(form.Engine, connectionString, CancellationToken.None).ConfigureAwait(true);
-            return result.Succeeded ? $"Connected: {DatabaseEngines.DisplayName(form.Engine)} {result.ServerVersion}." : "Couldn't connect: " + result.Error;
+            return result.Succeeded ? Localizer.Format("msg.data.connectedEngineVersion", "Connected: {0} {1}.", DatabaseEngines.DisplayName(form.Engine), result.ServerVersion) : Localizer.Format("msg.data.couldntConnect", "Couldn't connect: {0}", result.Error);
         }
         catch (Exception ex) when (ex is InvalidOperationException or Rpc.JsonRpcRemoteException or Rpc.JsonRpcConnectionLostException)
         {
-            return "Couldn't connect: " + ex.Message;
+            return Localizer.Format("msg.data.couldntConnect", "Couldn't connect: {0}", ex.Message);
         }
     }
 
@@ -551,7 +551,7 @@ public sealed partial class ShellHost
                 }
 
                 var result = await Data.ImportAsync(new ImportParams(table.ConnectionId, table.Database, table.Table, Format(path), path), CancellationToken.None).ConfigureAwait(true);
-                table.Message = $"Imported {result.Rows:N0} row(s) from {Path.GetFileName(path)}.";
+                table.Message = Localizer.Format("msg.data.importedRowSFrom", "Imported {0:N0} row(s) from {1}.", result.Rows, Path.GetFileName(path));
                 await table.LoadAsync().ConfigureAwait(true);
             }
         }
@@ -673,7 +673,7 @@ public sealed partial class ShellHost
         _queryCancellation?.Cancel();
         var cancellation = _queryCancellation = new CancellationTokenSource();
         QueryResults.IsRunning = true;
-        QueryResults.Status = "Running…";
+        QueryResults.Status = Localizer.Get("msg.data.queryRunning", "Running…");
         Workbench.Context.Set("queryRunning", true);
         try
         {
@@ -689,7 +689,7 @@ public sealed partial class ShellHost
         }
         catch (OperationCanceledException)
         {
-            QueryResults.ShowError("The query was canceled.");
+            QueryResults.ShowError(Localizer.Get("msg.data.theQueryWasCanceled", "The query was canceled."));
             return null;
         }
         catch (Exception ex) when (ex is Rpc.JsonRpcRemoteException or InvalidOperationException or Rpc.JsonRpcConnectionLostException or DataPasswordRequiredException)
@@ -823,13 +823,13 @@ public sealed partial class ShellHost
         var label = editor is not null && _queryConnections.TryGetValue(editor.Model.Path, out var association) && Data.Find(association.Id) is { } connection
             ? connection.Label + (association.Database is { } database ? " / " + database : string.Empty)
             : null;
-        QueryResults.ConnectionLabel = editor is null ? null : label ?? "No connection: choose one";
+        QueryResults.ConnectionLabel = editor is null ? null : label ?? Localizer.Get("msg.data.noConnectionChooseOne", "No connection: choose one");
         if (ActiveEditor is { Model.LanguageId: SqlLanguageId })
         {
-            Workbench.StatusBar.Set(new StatusBarItem(SqlConnectionStatusItem, "$(database) " + (label ?? "No connection"), StatusBarAlignment.Right, 50, Codalus.Workbench.Commands.ContributionSource.Shell.Id)
+            Workbench.StatusBar.Set(new StatusBarItem(SqlConnectionStatusItem, label is null ? Localizer.Get("msg.data.statusNoConnection", "$(database) No connection") : "$(database) " + label, StatusBarAlignment.Right, 50, Codalus.Workbench.Commands.ContributionSource.Shell.Id)
             {
-                Tooltip = "The connection this SQL editor runs on: click to change it",
-                AccessibleName = "SQL connection: " + (label ?? "none"),
+                Tooltip = Localizer.Get("msg.data.statusTooltip", "The connection this SQL editor runs on: click to change it"),
+                AccessibleName = label is null ? Localizer.Get("msg.data.statusAccessibleNameNone", "SQL connection: none") : Localizer.Format("msg.data.statusAccessibleName", "SQL connection: {0}", label),
                 Command = "data.chooseConnection",
             });
         }

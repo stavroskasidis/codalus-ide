@@ -76,7 +76,7 @@ public sealed partial class ShellHost
         }
         catch (OperationCanceledException)
         {
-            BenchmarksWindow.Status = "Stopped.";
+            BenchmarksWindow.Status = Localizer.Get("msg.benchmarks.runStopped", "Stopped.");
             return null;
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)

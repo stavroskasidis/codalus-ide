@@ -901,12 +901,12 @@ public sealed partial class ShellHost : IEditorServices
         }
 
         var text = Solutions.DesignTimeProgress is { Completed: false, Total: > 0 } building
-            ? $"$(refresh) Loading C# projects {building.Built}/{building.Total}…"
-            : "$(refresh) Analyzing C# projects…";
+            ? Localizer.Format("msg.editor.loadingCSharpProjects", "$(refresh) Loading C# projects {0}/{1}…", building.Built, building.Total)
+            : Localizer.Get("msg.editor.analyzingCSharpProjects", "$(refresh) Analyzing C# projects…");
         Workbench.StatusBar.Set(new StatusBarItem("codalus.languageStatus", status.State == WorkspaceStates.Ready ? string.Empty : text, StatusBarAlignment.Left, 50, StatusSource)
         {
             Visible = status.State != WorkspaceStates.Ready,
-            Tooltip = $"{status.Projects} project(s) loaded in the C# language service",
+            Tooltip = Localizer.Format("msg.editor.projectsLoadedInLanguageService", "{0} project(s) loaded in the C# language service", status.Projects),
         });
     }
 
@@ -1475,14 +1475,20 @@ public sealed partial class ShellHost : IEditorServices
         const string source = StatusSource + ".document";
         var caret = controller.Caret;
         var model = editor.Model;
-        var position = $"Ln {caret.Line}, Col {caret.Column}" + (caret.SelectionLength > 0 ? $" ({caret.SelectionLength} selected)" : string.Empty) + (caret.Carets > 1 ? $" · {caret.Carets} carets" : string.Empty);
+        var position = (caret.SelectionLength > 0, caret.Carets > 1) switch
+        {
+            (true, true) => Localizer.Format("msg.editor.positionSelectedCarets", "Ln {0}, Col {1} ({2} selected) · {3} carets", caret.Line, caret.Column, caret.SelectionLength, caret.Carets),
+            (true, false) => Localizer.Format("msg.editor.positionSelected", "Ln {0}, Col {1} ({2} selected)", caret.Line, caret.Column, caret.SelectionLength),
+            (false, true) => Localizer.Format("msg.editor.positionCarets", "Ln {0}, Col {1} · {2} carets", caret.Line, caret.Column, caret.Carets),
+            _ => Localizer.Format("msg.editor.position", "Ln {0}, Col {1}", caret.Line, caret.Column),
+        };
         Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.position", position, StatusBarAlignment.Right, 900, source) { AccessibleName = position, Command = "editor.action.gotoLine" });
-        var indentation = controller.Editor.Options.ConvertTabsToSpaces ? $"Spaces: {controller.Editor.Options.IndentationSize}" : $"Tab Size: {controller.Editor.Options.IndentationSize}";
+        var indentation = controller.Editor.Options.ConvertTabsToSpaces ? Localizer.Format("msg.editor.indentationSpaces", "Spaces: {0}", controller.Editor.Options.IndentationSize) : Localizer.Format("msg.editor.indentationTabSize", "Tab Size: {0}", controller.Editor.Options.IndentationSize);
         Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.indentation", indentation, StatusBarAlignment.Right, 890, source));
-        Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.encoding", model.Format.EncodingName, StatusBarAlignment.Right, 880, source) { Tooltip = "Encoding" });
-        Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.eol", model.Format.LineEndingName, StatusBarAlignment.Right, 870, source) { Tooltip = "Line endings (click to change)", Command = "editor.action.changeEndOfLine" });
-        var language = model.LanguageId is { } id ? Workbench.LanguageDefinitions.Get(id)?.Name ?? id : "Plain Text";
-        Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.language", language, StatusBarAlignment.Right, 860, source) { Tooltip = "Language" });
+        Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.encoding", model.Format.EncodingName, StatusBarAlignment.Right, 880, source) { Tooltip = Localizer.Get("msg.editor.encoding", "Encoding") });
+        Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.eol", model.Format.LineEndingName, StatusBarAlignment.Right, 870, source) { Tooltip = Localizer.Get("msg.editor.lineEndingsClickToChange", "Line endings (click to change)"), Command = "editor.action.changeEndOfLine" });
+        var language = model.LanguageId is { } id ? Workbench.LanguageDefinitions.Get(id)?.Name ?? id : Localizer.Get("msg.editor.plainText", "Plain Text");
+        Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.language", language, StatusBarAlignment.Right, 860, source) { Tooltip = Localizer.Get("msg.editor.language", "Language") });
         Workbench.Context.Set("editorHasSelection", caret.SelectionLength > 0);
         Workbench.Context.Set("editorHasMultipleSelections", caret.Carets > 1);
     }
@@ -1505,14 +1511,14 @@ public sealed partial class ShellHost : IEditorServices
             var command = BuiltIns.ViewCommandPrefix + ErrorListViewModel.ToolWindowId;
             Workbench.StatusBar.Set(new StatusBarItem("codalus.problems.errors", $"$(error) {errors}", StatusBarAlignment.Left, 100, StatusSource)
             {
-                Tooltip = $"{errors} error(s): open the Error List",
-                AccessibleName = $"{errors} errors",
+                Tooltip = Localizer.Format("msg.editor.errorsOpenErrorList", "{0} error(s): open the Error List", errors),
+                AccessibleName = Localizer.Format("msg.editor.errorsAccessible", "{0} errors", errors),
                 Command = command,
             });
             Workbench.StatusBar.Set(new StatusBarItem("codalus.problems.warnings", $"$(warning) {warnings}", StatusBarAlignment.Left, 99, StatusSource)
             {
-                Tooltip = $"{warnings} warning(s): open the Error List",
-                AccessibleName = $"{warnings} warnings",
+                Tooltip = Localizer.Format("msg.editor.warningsOpenErrorList", "{0} warning(s): open the Error List", warnings),
+                AccessibleName = Localizer.Format("msg.editor.warningsAccessible", "{0} warnings", warnings),
                 Command = command,
             });
         }, Avalonia.Threading.DispatcherPriority.Background);
