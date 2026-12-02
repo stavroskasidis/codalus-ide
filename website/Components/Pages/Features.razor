@@ -90,7 +90,8 @@
                     <li>Code Search: files, types, members and text in one window, with filter chips, a live, editable preview, and an index kept with the solution so it finds everything right after a restart</li>
                     <li>Feature Search for commands, settings and Options pages, from the search box</li>
                     <li>Peek Definition, Call and Type Hierarchy, Class View and the Object Browser</li>
-                    <li>Find and Replace in Files: a floating window, and results in the editor's colors with every match highlighted, grouped by folder and file as a tree or listed, filtered and kept</li>
+                    <li>The classic IDE's find box in the editor: recent searches and replacements, Preserve case, and the selection, the open documents, the project or the solution to look in, going from file to file; its options and history shared with Find and Replace and kept across restarts</li>
+                    <li>Find and Replace in Files: a floating window, and results in the editor's colors with every match highlighted, grouped by folder and file as a tree or listed, filtered and kept; a regular expression's <code>\n</code> matches a line break in any file</li>
                     <li>Inlay hints, CodeLens, an inheritance margin and sticky scroll</li>
                     <li>Library code from Source Link before decompiling</li>
                 </ul>
@@ -148,7 +149,7 @@
                     <li>A .NET debugger of Codalus IDE's own, the Codalus debugger, on .NET and .NET Framework (netcoredbg stays in 1.0 as a fallback, a setting away): Hot Reload while debugging (edits apply as you continue, save or press Alt+F10, and the program's update handlers run; a Blazor Web App's server and its WebAssembly components in the browser included) and Edit and Continue (the method you're stopped in goes on in its new code)</li>
                     <li>Set Next Statement, Step Into Specific, returned values, frozen threads and object IDs; hit counts and logpoints without a stop per hit; lambdas, LINQ and the rest of C# in Watch and conditions, and Visual Basic in Visual Basic code; [DebuggerTypeProxy] and Results View</li>
                     <li>Disassembly, Registers and Memory windows for managed code on x64 and arm64; symbol paths and symbol servers (off until you turn one on); Windows PDBs</li>
-                    <li>Several startup projects in one debug session, where a stop in one program pauses the others</li>
+                    <li>Several startup projects in one debug session, where a stop in one program pauses the others, each program with a console of its own and its own view in the Debug Console</li>
                     <li>Debug → Start New Instance on a project in Solution Explorer adds it to the session you're debugging, as in the classic IDE: a console app, a web app with its page, a Blazor WebAssembly app, an AppHost, a container, a device or a remote machine's project; Step Into New Instance and Start Without Debugging beside it, Attach to Process while you debug, one program ended alone from the Processes window, and Restart bringing them all back</li>
                     <li>The same debugger on Linux machines over SSH, in containers and in WSL, copied there when you agree</li>
                 </ul>
@@ -164,6 +165,7 @@
                     <li>Diffs and the merge editor in the editor's colors; diffs open at their first change, with Quick Info and CodeLens on the working tree, and a minimap that marks every added and removed line</li>
                     <li>A branch drop-down in Git Changes: Local and Remote tabs, the branches in folders (or a list), search, outgoing and incoming counts, and each branch's own menu (checkout, merge, rebase, update, push, rename, delete, compare)</li>
                     <li>Update a branch from its remote without checking it out</li>
+                    <li>Checkout with uncommitted changes asks, as the classic IDE does: bring them to the branch (with whether conflicts are expected), stash them, or discard them</li>
                     <li>Manage Branches, the classic IDE's Git Repository window: every branch in folders, the remotes, tags, open pull requests and submodules in a tree, and the selected branch's history with its incoming and outgoing commits; thousands of branches and tags, or a commit of 10,000 files, open without a pause</li>
                     <li>Fetch, pull, push and sync show in Git Changes while they run, with Cancel, as in the classic IDE</li>
                     <li>Solutions in several repositories, all in Git Changes at once: a tree per repository, Commit All Repos, fetch, pull and push in each, and the branches every repository has</li>
@@ -357,7 +359,7 @@
                     <li>About forty languages highlighted; JSON and YAML schemas</li>
                     <li>Markdown beside its live preview in the same tab, collapsible, scrolling together, with GitHub's tables and task lists</li>
                     <li>Any LSP language server through a plugin, kept in sync in the background: a big file never holds the editor while its text goes to the server</li>
-                    <li>A stable plugin API (1.x): themes and file icon themes in VS Code's formats, debug adapters, declarative views and custom editors, file system, sign-in and source control providers</li>
+                    <li>A stable plugin API (1.x): themes and file icon themes in VS Code's formats, debug adapters, declarative views (with trees, menu buttons and row menus) and custom editors, controls on toolbars and the status bar, file system, sign-in and source control providers</li>
                     <li>Plugin development: a dotnet new template, in-memory plugin tests, debugging a plugin in a development instance, and a generated API reference</li>
                     <li>One Plugins page, shaped like the NuGet Package Manager: Browse, Installed and Updates, each plugin's details beside the list; the installed plugins to turn off or uninstall, and a Plugin Gallery on NuGet: search, install with the plugin's permissions and signature shown first, automatic updates, and Bisect Plugins to find the one behind a problem</li>
                     <li>Components: everything downloaded on demand, with versions, sizes and licences, and offline layouts for machines without internet access</li>

@@ -68,7 +68,11 @@ public enum PackageTab
 public sealed class PackageManagerViewModel : ObservableObject, IDisposable
 {
     public const int PageSize = 25;
-    private const string AllSources = "All sources";
+    /// <summary>The Sources choice that searches every source (the translated text, shown and compared).</summary>
+    private static string AllSources => Localizer.Get("msg.packageManagerViewModel.allSources", "All sources");
+
+    /// <summary>The installed version shown when projects use different versions (the translated text, shown and compared).</summary>
+    internal static string MultipleVersions => Localizer.Get("msg.packageManagerViewModel.multipleVersions", "multiple");
 
     private readonly PackageService _packages;
     private readonly SolutionService _solutions;
@@ -117,8 +121,8 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         _onSourcesChanged = (_, _) => Ui.Post(() => _ = LoadSourcesAsync());
         _onRestoreState = (_, e) => Ui.Post(() => RestoreStatus = e.State switch
         {
-            "running" => "Restoring packages…",
-            "failed" => "Restore failed" + (e.Message is { } message ? ": " + message : "."),
+            "running" => Localizer.Get("msg.packageManagerViewModel.restoringPackages", "Restoring packages…"),
+            "failed" => e.Message is { } message ? Localizer.Format("msg.packageManagerViewModel.restoreFailedMessage", "Restore failed: {0}", message) : Localizer.Get("msg.packageManagerViewModel.restoreFailed", "Restore failed."),
             _ => null,
         });
         packages.PackagesChanged += _onPackagesChanged;
@@ -138,7 +142,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
     public IReadOnlyList<string> TargetFrameworks =>
         Project is { } project && _solutions.Projects.TryGetValue(project, out var info) ? info.TargetFrameworks : [];
 
-    public string ProjectName => Project is null ? "Solution" : Path.GetFileNameWithoutExtension(Project);
+    public string ProjectName => Project is null ? Localizer.Get("msg.packageManagerViewModel.solution", "Solution") : Path.GetFileNameWithoutExtension(Project);
 
     public string Title => "NuGet: " + ProjectName;
 
@@ -267,11 +271,11 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         }
     }
 
-    public string UpdatesLabel => _updatesCount > 0 ? $"Updates {_updatesCount}" : "Updates";
+    public string UpdatesLabel => _updatesCount > 0 ? Localizer.Format("msg.packageManagerViewModel.updatesCount", "Updates {0}", _updatesCount) : Localizer.Get("msg.packageManagerViewModel.updates", "Updates");
 
-    public string ConsolidateLabel => _consolidateCount > 0 ? $"Consolidate {_consolidateCount}" : "Consolidate";
+    public string ConsolidateLabel => _consolidateCount > 0 ? Localizer.Format("msg.packageManagerViewModel.consolidateCount", "Consolidate {0}", _consolidateCount) : Localizer.Get("msg.packageManagerViewModel.consolidate", "Consolidate");
 
-    public string SearchPlaceholder => _tab == PackageTab.Browse ? "Search packages (Enter)" : "Filter packages";
+    public string SearchPlaceholder => _tab == PackageTab.Browse ? Localizer.Get("msg.packageManagerViewModel.searchPackages", "Search packages (Enter)") : Localizer.Get("msg.packageManagerViewModel.filterPackages", "Filter packages");
 
     public string Search
     {
@@ -418,10 +422,10 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
 
     public string EmptyText => _tab switch
     {
-        PackageTab.Browse => _search.Length == 0 ? "Search for packages, or browse the most popular ones." : "No packages match your search.",
-        PackageTab.Installed => "No packages are installed.",
-        PackageTab.Updates => "All packages are up to date.",
-        _ => "Every package uses the same version in all projects.",
+        PackageTab.Browse => _search.Length == 0 ? Localizer.Get("msg.packageManagerViewModel.searchOrBrowse", "Search for packages, or browse the most popular ones.") : Localizer.Get("msg.packageManagerViewModel.noPackagesMatch", "No packages match your search."),
+        PackageTab.Installed => Localizer.Get("msg.packageManagerViewModel.noPackagesInstalled", "No packages are installed."),
+        PackageTab.Updates => Localizer.Get("msg.packageManagerViewModel.allUpToDate", "All packages are up to date."),
+        _ => Localizer.Get("msg.packageManagerViewModel.allConsolidated", "Every package uses the same version in all projects."),
     };
 
     public bool SelectAllUpdates
@@ -783,7 +787,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         var top = chosen.Where(g => Matches(g.Key)).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase).ToList();
         if (_tab == PackageTab.Installed && top.Count > 0)
         {
-            Rows.Add(PackageRowViewModel.Header("Top-level packages"));
+            Rows.Add(PackageRowViewModel.Header(Localizer.Get("msg.packageManagerViewModel.topLevelPackages", "Top-level packages")));
         }
 
         foreach (var (id, uses) in top)
@@ -799,9 +803,9 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
                 VulnerabilitySeverity = status?.VulnerabilitySeverity ?? -1,
                 Note = first.Kind switch
                 {
-                    InstalledPackageKinds.Global => "global",
-                    _ when uses.Any(u => u.Package.VersionOverride is not null) => "override",
-                    _ when uses.Any(u => u.Package.CentralVersion is not null) => "central",
+                    InstalledPackageKinds.Global => Localizer.Get("msg.packageManagerViewModel.noteGlobal", "global"),
+                    _ when uses.Any(u => u.Package.VersionOverride is not null) => Localizer.Get("msg.packageManagerViewModel.noteOverride", "override"),
+                    _ when uses.Any(u => u.Package.CentralVersion is not null) => Localizer.Get("msg.packageManagerViewModel.noteCentral", "central"),
                     _ => null,
                 },
                 IsChecked = _tab == PackageTab.Updates,
@@ -814,7 +818,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
             var transitive = _installed.SelectMany(p => p.Transitive).Where(t => Matches(t.Id)).OrderBy(t => t.Id, StringComparer.OrdinalIgnoreCase).ToList();
             if (transitive.Count > 0)
             {
-                Rows.Add(PackageRowViewModel.Header("Transitive packages"));
+                Rows.Add(PackageRowViewModel.Header(Localizer.Get("msg.packageManagerViewModel.transitivePackages", "Transitive packages")));
                 foreach (var package in transitive)
                 {
                     Rows.Add(new PackageRowViewModel(package.Id) { Version = package.Resolved, InstalledVersion = package.Resolved, IsTransitive = true });
@@ -831,7 +835,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
     private static string VersionText(List<(ProjectPackages Project, InstalledPackage Package)> uses)
     {
         var versions = Versions(uses);
-        return versions.Count == 1 ? versions[0] : "multiple";
+        return versions.Count == 1 ? versions[0] : MultipleVersions;
     }
 
     // ------------------------------------------------------------------ details
@@ -872,7 +876,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
             {
                 PackageTab.Browse => null,
                 PackageTab.Updates => row.LatestVersion,
-                _ => row.InstalledVersion is { } installed && installed != "multiple" ? installed : null,
+                _ => row.InstalledVersion is { } installed && installed != MultipleVersions ? installed : null,
             };
             // D39: a Browse row's verified owner is what its search said; elsewhere the host asks nuget.org beside the details.
             var browse = _tab == PackageTab.Browse;
@@ -926,8 +930,8 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         details.IsCentral = !IsSolution && central is not null;
         details.CentralNote = details.IsCentral
             ? package?.VersionOverride is not null
-                ? $"This project overrides the central version ({package.CentralVersion}) with VersionOverride."
-                : $"Versions are managed centrally in {Path.GetFileName(central!.CentralPackagesFile) ?? "Directory.Packages.props"}."
+                ? Localizer.Format("msg.packageManagerViewModel.overridesCentralVersion", "This project overrides the central version ({0}) with VersionOverride.", package.CentralVersion)
+                : Localizer.Format("msg.packageManagerViewModel.managedCentrallyIn", "Versions are managed centrally in {0}.", Path.GetFileName(central!.CentralPackagesFile) ?? "Directory.Packages.props")
             : null;
         if (IsSolution)
         {
@@ -981,7 +985,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         }
 
         await RunEditAsync(
-            $"Installing {details.Id} {version.Version}…",
+            Localizer.Format("msg.packageManagerViewModel.installing", "Installing {0} {1}…", details.Id, version.Version),
             () => _packages.InstallAsync([.. targets.Select(t => new PackageEditTarget(t))], details.Id, version.Version, versionOverride, CancellationToken.None)).ConfigureAwait(true);
     }
 
@@ -996,16 +1000,17 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var uninstall = Localizer.Get("msg.packageManagerViewModel.uninstall", "Uninstall");
         var answer = await _context.Dialogs.ShowAsync(new DialogRequest(
-            $"Uninstall {details.Id}?",
-            $"{details.Id} will be removed from {string.Join(", ", targets.Select(Path.GetFileNameWithoutExtension))}.",
-            ["Uninstall", "Cancel"]) { IsDanger = true }).ConfigureAwait(true);
-        if (answer.Button != "Uninstall")
+            Localizer.Format("msg.packageManagerViewModel.uninstallPackage", "Uninstall {0}?", details.Id),
+            Localizer.Format("msg.packageManagerViewModel.willBeRemovedFrom", "{0} will be removed from {1}.", details.Id, string.Join(", ", targets.Select(Path.GetFileNameWithoutExtension))),
+            [uninstall, Localizer.Get("msg.packageManagerViewModel.cancel", "Cancel")]) { IsDanger = true }).ConfigureAwait(true);
+        if (answer.Button != uninstall)
         {
             return;
         }
 
-        await RunEditAsync($"Uninstalling {details.Id}…", () => _packages.UninstallAsync(targets, details.Id, CancellationToken.None)).ConfigureAwait(true);
+        await RunEditAsync(Localizer.Format("msg.packageManagerViewModel.uninstalling", "Uninstalling {0}…", details.Id), () => _packages.UninstallAsync(targets, details.Id, CancellationToken.None)).ConfigureAwait(true);
     }
 
     /// <summary>Updates the checked packages (Updates tab) to their latest versions in every project that uses them.</summary>
@@ -1018,7 +1023,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         }
 
         var groups = InstalledGroups();
-        await RunEditAsync($"Updating {rows.Count} package(s)…", async () =>
+        await RunEditAsync(Localizer.Format("msg.packageManagerViewModel.updatingPackages", "Updating {0} package(s)…", rows.Count), async () =>
         {
             var changed = new List<string>();
             foreach (var row in rows)
@@ -1042,7 +1047,7 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
         try
         {
             var changed = await edit().ConfigureAwait(true);
-            RestoreStatus = changed.Count == 0 ? null : "Restoring packages…";
+            RestoreStatus = changed.Count == 0 ? null : Localizer.Get("msg.packageManagerViewModel.restoringPackages", "Restoring packages…");
             if (changed.Count == 0)
             {
                 _context.Notifications.Info(Localizer.Get("msg.packageManagerViewModel.nothingChanged", "Nothing changed."));
@@ -1062,13 +1067,14 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
 
     private async Task<bool> AcceptLicenseAsync(PackageDetailsViewModel details, string version)
     {
-        var licence = details.LicenseText ?? details.LicenseUrl ?? "(see the package's licence)";
+        var licence = details.LicenseText ?? details.LicenseUrl ?? Localizer.Get("msg.packageManagerViewModel.seeThePackagesLicence", "(see the package's licence)");
+        var accept = Localizer.Get("msg.packageManagerViewModel.iAccept", "I Accept");
+        var decline = Localizer.Get("msg.packageManagerViewModel.iDecline", "I Decline");
         var answer = await _context.Dialogs.ShowAsync(new DialogRequest(
-            "License Acceptance",
-            $"{details.Id} {version} requires you to accept its licence terms before installing it.\n\nLicence: {licence}\n\n"
-            + "By clicking \"I Accept\", you agree to the licence terms of the package. Codalus IDE does not grant licences to third-party packages.",
-            ["I Accept", "I Decline"]) { DefaultButton = "I Decline" }).ConfigureAwait(true);
-        return answer.Button == "I Accept";
+            Localizer.Get("msg.packageManagerViewModel.licenseAcceptance", "License Acceptance"),
+            Localizer.Format("msg.packageManagerViewModel.requiresYouToAcceptItsLicence", "{0} {1} requires you to accept its licence terms before installing it.\n\nLicence: {2}\n\nBy clicking \"{3}\", you agree to the licence terms of the package. Codalus IDE does not grant licences to third-party packages.", details.Id, version, licence, accept),
+            [accept, decline]) { DefaultButton = decline }).ConfigureAwait(true);
+        return answer.Button == accept;
     }
 
     private enum CentralChoice
@@ -1099,17 +1105,17 @@ public sealed class PackageManagerViewModel : ObservableObject, IDisposable
             .Select(p => p.Name)
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        var buttons = targets.Count == 1 ? new[] { "Change Central Version", "Override in This Project", "Cancel" } : ["Change Central Version", "Cancel"];
+        var change = Localizer.Get("msg.packageManagerViewModel.changeCentralVersion", "Change Central Version");
+        var overrideHere = Localizer.Get("msg.packageManagerViewModel.overrideInThisProject", "Override in This Project");
+        var cancel = Localizer.Get("msg.packageManagerViewModel.cancel", "Cancel");
+        var buttons = targets.Count == 1 ? new[] { change, overrideHere, cancel } : [change, cancel];
         var answer = await _context.Dialogs.ShowAsync(new DialogRequest(
-            "Change the central version?",
-            $"{id} {existing.CentralVersion} is set in {string.Join(", ", files.Select(Path.GetFileName))}. Changing it to {version} affects {affected.Count} project(s): {string.Join(", ", affected)}.",
+            Localizer.Get("msg.packageManagerViewModel.changeTheCentralVersion", "Change the central version?"),
+            Localizer.Format("msg.packageManagerViewModel.isSetInChangingItAffects", "{0} {1} is set in {2}. Changing it to {3} affects {4} project(s): {5}.", id, existing.CentralVersion, string.Join(", ", files.Select(Path.GetFileName)), version, affected.Count, string.Join(", ", affected)),
             buttons)).ConfigureAwait(true);
-        return answer.Button switch
-        {
-            "Change Central Version" => CentralChoice.Change,
-            "Override in This Project" => CentralChoice.Override,
-            _ => null,
-        };
+        return answer.Button == change ? CentralChoice.Change
+            : answer.Button == overrideHere ? CentralChoice.Override
+            : (CentralChoice?)null;
     }
 
     // ------------------------------------------------------------------ helpers
@@ -1281,7 +1287,7 @@ public sealed class PackageRowViewModel(string id) : ObservableObject
 
     public bool IsInstalled => _installedVersion is not null && !IsTransitive;
 
-    public bool HasUpdate => LatestVersion is not null && PackageManagerViewModel.Compare(_installedVersion, LatestVersion) < 0 && _installedVersion != "multiple";
+    public bool HasUpdate => LatestVersion is not null && PackageManagerViewModel.Compare(_installedVersion, LatestVersion) < 0 && _installedVersion != PackageManagerViewModel.MultipleVersions;
 
     /// <summary>"by Authors, 1.2M downloads".</summary>
     public string? Byline
@@ -1291,12 +1297,12 @@ public sealed class PackageRowViewModel(string id) : ObservableObject
             var parts = new List<string>();
             if (Authors is { Length: > 0 })
             {
-                parts.Add("by " + Authors);
+                parts.Add(Localizer.Format("msg.packageManagerViewModel.byAuthors", "by {0}", Authors));
             }
 
             if (Downloads is { } downloads)
             {
-                parts.Add(FormatDownloads(downloads) + " downloads");
+                parts.Add(Localizer.Format("msg.packageManagerViewModel.downloads", "{0} downloads", FormatDownloads(downloads)));
             }
 
             return parts.Count == 0 ? null : string.Join(", ", parts);
@@ -1309,7 +1315,16 @@ public sealed class PackageRowViewModel(string id) : ObservableObject
 
     public string Initial => IsHeader || Id.Length == 0 ? string.Empty : Id[..1].ToUpperInvariant();
 
-    public string AccessibleName => IsHeader ? Id : $"{Id} {VersionLine}{(IsPrerelease ? ", prerelease" : string.Empty)}{(IsDeprecated ? ", deprecated" : string.Empty)}{(IsVulnerable ? ", vulnerable" : string.Empty)}{(IsInstalled ? ", installed" : string.Empty)}{(IsUpdatable ? ", update available" : string.Empty)}{(IsVerified ? ", verified owner" : string.Empty)}";
+    public string AccessibleName => IsHeader ? Id : string.Join(", ", new[]
+    {
+        $"{Id} {VersionLine}",
+        IsPrerelease ? Localizer.Get("msg.packageManagerViewModel.namePrerelease", "prerelease") : null,
+        IsDeprecated ? Localizer.Get("msg.packageManagerViewModel.nameDeprecated", "deprecated") : null,
+        IsVulnerable ? Localizer.Get("msg.packageManagerViewModel.nameVulnerable", "vulnerable") : null,
+        IsInstalled ? Localizer.Get("msg.packageManagerViewModel.nameInstalled", "installed") : null,
+        IsUpdatable ? Localizer.Get("msg.packageManagerViewModel.nameUpdateAvailable", "update available") : null,
+        IsVerified ? Localizer.Get("msg.packageManagerViewModel.nameVerifiedOwner", "verified owner") : null,
+    }.OfType<string>());
 
     internal static string FormatDownloads(long downloads) => downloads switch
     {
@@ -1438,7 +1453,7 @@ public sealed class PackageDetailsViewModel : ObservableObject
 
     public bool IsInstalled => _installedVersion is not null;
 
-    public string InstalledText => _installedVersion is null ? "Not installed" : "Installed: " + _installedVersion;
+    public string InstalledText => _installedVersion is null ? Localizer.Get("msg.packageManagerViewModel.notInstalled", "Not installed") : Localizer.Format("msg.packageManagerViewModel.installedVersion", "Installed: {0}", _installedVersion);
 
     public bool IsGlobal { get; set; }
 
@@ -1478,7 +1493,7 @@ public sealed class PackageDetailsViewModel : ObservableObject
 
     public bool CanUninstall => !IsGlobal && (Projects.Count == 0 ? IsInstalled : Projects.Any(p => p.IsChecked && p.InstalledVersion is not null));
 
-    public string InstallLabel => _installedVersion is null || Projects.Count > 0 ? "Install" : "Update";
+    public string InstallLabel => _installedVersion is null || Projects.Count > 0 ? Localizer.Get("msg.packageManagerViewModel.install", "Install") : Localizer.Get("msg.packageManagerViewModel.update", "Update");
 
     public void RefreshCommands()
     {
@@ -1535,26 +1550,28 @@ public sealed class PackageDetailsViewModel : ObservableObject
         {
             if (Package is not { } package || package.DependencyGroups.Length == 0)
             {
-                return "No dependencies";
+                return Localizer.Get("msg.packageManagerViewModel.noDependencies", "No dependencies");
             }
 
             return string.Join("\n", package.DependencyGroups.Select(g =>
                 g.TargetFramework + (g.Dependencies.Length == 0
-                    ? "\n    No dependencies"
+                    ? "\n    " + Localizer.Get("msg.packageManagerViewModel.noDependencies", "No dependencies")
                     : string.Concat(g.Dependencies.Select(d => $"\n    {d.Id} ({d.Range})")))));
         }
     }
 
     public string? DeprecationText => Package?.Deprecation is { } deprecation
-        ? "This version is deprecated" + (deprecation.Reasons.Length > 0 ? $" ({string.Join(", ", deprecation.Reasons)})" : string.Empty) + "."
+        ? (deprecation.Reasons.Length > 0 ? Localizer.Format("msg.packageManagerViewModel.deprecatedReasons", "This version is deprecated ({0}).", string.Join(", ", deprecation.Reasons)) : Localizer.Get("msg.packageManagerViewModel.deprecated", "This version is deprecated."))
           + (deprecation.Message is { } message ? " " + message : string.Empty)
-          + (deprecation.AlternateId is { } alternate ? $" Alternative: {alternate}{(deprecation.AlternateRange is { } range ? " " + range : string.Empty)}." : string.Empty)
+          + (deprecation.AlternateId is { } alternate ? " " + Localizer.Format("msg.packageManagerViewModel.alternative", "Alternative: {0}.", deprecation.AlternateRange is { } range ? alternate + " " + range : alternate) : string.Empty)
         : null;
 
     public bool IsDeprecated => DeprecationText is not null;
 
     public string? VulnerabilityText => Package is { Vulnerabilities.Length: > 0 } package
-        ? $"This version has {package.Vulnerabilities.Length} known vulnerabilit{(package.Vulnerabilities.Length == 1 ? "y" : "ies")} ({string.Join(", ", package.Vulnerabilities.Select(v => Severity(v.Severity)).Distinct())})."
+        ? package.Vulnerabilities.Length == 1
+            ? Localizer.Format("msg.packageManagerViewModel.oneVulnerability", "This version has 1 known vulnerability ({0}).", string.Join(", ", package.Vulnerabilities.Select(v => Severity(v.Severity)).Distinct()))
+            : Localizer.Format("msg.packageManagerViewModel.vulnerabilities", "This version has {0} known vulnerabilities ({1}).", package.Vulnerabilities.Length, string.Join(", ", package.Vulnerabilities.Select(v => Severity(v.Severity)).Distinct()))
         : null;
 
     public bool IsVulnerable => VulnerabilityText is not null;
@@ -1563,11 +1580,11 @@ public sealed class PackageDetailsViewModel : ObservableObject
 
     internal static string Severity(int severity) => severity switch
     {
-        0 => "low",
-        1 => "moderate",
-        2 => "high",
-        3 => "critical",
-        _ => "unknown severity",
+        0 => Localizer.Get("msg.packageManagerViewModel.severityLow", "low"),
+        1 => Localizer.Get("msg.packageManagerViewModel.severityModerate", "moderate"),
+        2 => Localizer.Get("msg.packageManagerViewModel.severityHigh", "high"),
+        3 => Localizer.Get("msg.packageManagerViewModel.severityCritical", "critical"),
+        _ => Localizer.Get("msg.packageManagerViewModel.severityUnknown", "unknown severity"),
     };
 
     public void Apply(PackageDetails package)
@@ -1582,31 +1599,31 @@ public sealed class PackageDetailsViewModel : ObservableObject
                 var notes = new List<string>();
                 if (string.Equals(version.Version, _installedVersion, StringComparison.OrdinalIgnoreCase))
                 {
-                    notes.Add("installed");
+                    notes.Add(Localizer.Get("msg.packageManagerViewModel.versionInstalled", "installed"));
                 }
 
                 if (version == package.Versions[0])
                 {
-                    notes.Add(version.Version.Contains('-', StringComparison.Ordinal) ? "latest prerelease" : "latest");
+                    notes.Add(version.Version.Contains('-', StringComparison.Ordinal) ? Localizer.Get("msg.packageManagerViewModel.versionLatestPrerelease", "latest prerelease") : Localizer.Get("msg.packageManagerViewModel.versionLatest", "latest"));
                 }
                 else if (version.Compatible == true && package.Versions.TakeWhile(v => v != version).All(v => v.Compatible == false))
                 {
-                    notes.Add("latest compatible");
+                    notes.Add(Localizer.Get("msg.packageManagerViewModel.versionLatestCompatible", "latest compatible"));
                 }
 
                 if (version.Compatible == false)
                 {
-                    notes.Add("not for " + string.Join(", ", _owner.TargetFrameworks));
+                    notes.Add(Localizer.Format("msg.packageManagerViewModel.versionNotFor", "not for {0}", string.Join(", ", _owner.TargetFrameworks)));
                 }
 
                 if (version.Deprecated)
                 {
-                    notes.Add("deprecated");
+                    notes.Add(Localizer.Get("msg.packageManagerViewModel.versionDeprecated", "deprecated"));
                 }
 
                 if (version.VulnerabilitySeverity >= 0)
                 {
-                    notes.Add("vulnerable");
+                    notes.Add(Localizer.Get("msg.packageManagerViewModel.versionVulnerable", "vulnerable"));
                 }
 
                 Versions.Add(new PackageVersionChoice(version.Version, notes.Count == 0 ? version.Version : $"{version.Version} ({string.Join(", ", notes)})"));

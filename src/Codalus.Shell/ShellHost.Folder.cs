@@ -29,7 +29,7 @@ public sealed partial class ShellHost
     /// </summary>
     public async Task OpenFolderWorkspaceAsync(string? folder)
     {
-        folder ??= Window is { } window ? await window.PickFolderAsync("Open Folder").ConfigureAwait(true) : null;
+        folder ??= Window is { } window ? await window.PickFolderAsync(Localizer.Get("msg.folder.openFolder", "Open Folder")).ConfigureAwait(true) : null;
         if (folder is null)
         {
             return;
@@ -48,17 +48,18 @@ public sealed partial class ShellHost
         var trusted = Trust.IsTrusted(folder);
         if (!trusted)
         {
+            var trustAndOpen = Localizer.Get("msg.folder.trustAndOpen", "Trust and Open");
+            var openWithoutTrusting = Localizer.Get("msg.folder.openWithoutTrusting", "Open Without Trusting");
             var choice = await Dialogs.ShowAsync(new DialogRequest(
-                "Do you trust the authors of this folder?",
-                $"Projects you load from a folder run code: MSBuild evaluates their project files and imports, and restore runs NuGet package targets. Its tasks run commands.\n\n{RemoteDisplay(folder)}\n\n"
-                + "Trust it to load and build its projects and run its tasks. Without trust, you can browse and edit its files.",
-                ["Trust and Open", "Open Without Trusting", "Cancel"])).ConfigureAwait(true);
-            if (choice.Button is null or "Cancel")
+                Localizer.Get("msg.folder.doYouTrustTheAuthors", "Do you trust the authors of this folder?"),
+                Localizer.Format("msg.folder.trustExplanation", "Projects you load from a folder run code: MSBuild evaluates their project files and imports, and restore runs NuGet package targets. Its tasks run commands.\n\n{0}\n\nTrust it to load and build its projects and run its tasks. Without trust, you can browse and edit its files.", RemoteDisplay(folder)),
+                [trustAndOpen, openWithoutTrusting, Localizer.Get("msg.folder.cancel", "Cancel")])).ConfigureAwait(true);
+            if (choice.Button != trustAndOpen && choice.Button != openWithoutTrusting)
             {
                 return;
             }
 
-            trusted = choice.Button == "Trust and Open";
+            trusted = choice.Button == trustAndOpen;
             if (trusted)
             {
                 Trust.Trust(folder);
@@ -108,7 +109,7 @@ public sealed partial class ShellHost
         {
             StatusBar.ClearMessage();
             BuildHostLog.AppendLine($"[open] {folder}: {ex}");
-            ReportError($"Could not open {Path.GetFileName(folder)}: {ex.Message}", BuildHostLog);
+            ReportError(Localizer.Format("msg.folder.couldNotOpen", "Could not open {0}: {1}", Path.GetFileName(folder), ex.Message), BuildHostLog);
         }
     }
 
@@ -188,7 +189,7 @@ public sealed partial class ShellHost
         var (tasks, error) = FolderConfiguration.ReadTasks(solution.Directory);
         if (error is not null)
         {
-            Workbench.Notifications.Warning("tasks.json can't be read: " + error);
+            Workbench.Notifications.Warning(Localizer.Format("msg.folder.tasksJsonCantBeRead", "tasks.json can't be read: {0}", error));
         }
 
         return tasks;
@@ -197,7 +198,7 @@ public sealed partial class ShellHost
     /// <summary>Run Task: picks one of the workspace's tasks (or runs the one named) with its output in Output → Tasks.</summary>
     public async Task<int?> RunTaskAsync(string? label = null)
     {
-        if (!RequireTrustedSolution("Tasks"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.folder.tasksFeature", "Tasks")))
         {
             return null;
         }
@@ -208,8 +209,9 @@ public sealed partial class ShellHost
         {
             if (tasks.Count == 0)
             {
-                var notification = Workbench.Notifications.Info(Localizer.Get("msg.folder.thisWorkspaceHasNoTasks", "This workspace has no tasks."), "Configure Tasks");
-                if (await notification.Result.ConfigureAwait(true) == "Configure Tasks")
+                var configureTasks = Localizer.Get("msg.folder.configureTasks", "Configure Tasks");
+                var notification = Workbench.Notifications.Info(Localizer.Get("msg.folder.thisWorkspaceHasNoTasks", "This workspace has no tasks."), configureTasks);
+                if (await notification.Result.ConfigureAwait(true) == configureTasks)
                 {
                     await ConfigureTasksAsync().ConfigureAwait(true);
                 }
@@ -218,7 +220,7 @@ public sealed partial class ShellHost
             }
 
             var items = tasks.Select(t => new QuickPickItem(t.Label) { Detail = $"{t.Command} {string.Join(' ', t.Args)}".Trim() + (t.Group is { } group ? $" · {group}" : string.Empty), Tag = t }).ToList();
-            task = (await Palette.ShowAsync(items, "Select the task to run").ConfigureAwait(true))?.Tag as FolderTask;
+            task = (await Palette.ShowAsync(items, Localizer.Get("msg.folder.selectTheTaskToRun", "Select the task to run")).ConfigureAwait(true))?.Tag as FolderTask;
         }
 
         if (task is null)
@@ -235,7 +237,11 @@ public sealed partial class ShellHost
         try
         {
             var exitCode = await FolderConfiguration.RunTaskAsync(task, Variables(), TasksLog, CancellationToken.None).ConfigureAwait(true);
-            StatusBar.ShowMessage(exitCode == 0 ? $"The task '{task.Label}' succeeded." : $"The task '{task.Label}' failed (exit code {exitCode.ToString(CultureInfo.InvariantCulture)}).", TimeSpan.FromSeconds(6));
+            StatusBar.ShowMessage(
+                exitCode == 0
+                    ? Localizer.Format("msg.folder.taskSucceeded", "The task '{0}' succeeded.", task.Label)
+                    : Localizer.Format("msg.folder.taskFailed", "The task '{0}' failed (exit code {1}).", task.Label, exitCode.ToString(CultureInfo.InvariantCulture)),
+                TimeSpan.FromSeconds(6));
             return exitCode;
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
@@ -307,7 +313,7 @@ public sealed partial class ShellHost
             return false;
         }
 
-        if (!RequireTrustedSolution("Launch configurations"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.folder.launchConfigurationsFeature", "Launch configurations")))
         {
             return true;
         }
@@ -395,7 +401,7 @@ public sealed partial class ShellHost
     {
         if (Plugins.Debuggers.FirstOrDefault(d => d.Type == configuration.Type) is not { } debugger)
         {
-            Workbench.Notifications.Error($"No debugger handles '{configuration.Type}' (the launch configuration '{configuration.Name}'). A plugin that contributes one is needed.");
+            Workbench.Notifications.Error(Localizer.Format("msg.folder.noDebuggerHandles", "No debugger handles '{0}' (the launch configuration '{1}'). A plugin that contributes one is needed.", configuration.Type, configuration.Name));
             return;
         }
 
@@ -427,8 +433,9 @@ public sealed partial class ShellHost
         var configurations = LaunchConfigurations();
         if (configurations.Count == 0)
         {
-            var notification = Workbench.Notifications.Info(Localizer.Get("msg.folder.thisWorkspaceHasNoLaunchConfigurations", "This workspace has no launch configurations."), "Configure Launch");
-            if (await notification.Result.ConfigureAwait(true) == "Configure Launch")
+            var configureLaunch = Localizer.Get("msg.folder.configureLaunch", "Configure Launch");
+            var notification = Workbench.Notifications.Info(Localizer.Get("msg.folder.thisWorkspaceHasNoLaunchConfigurations", "This workspace has no launch configurations."), configureLaunch);
+            if (await notification.Result.ConfigureAwait(true) == configureLaunch)
             {
                 await ConfigureLaunchAsync().ConfigureAwait(true);
             }
@@ -439,11 +446,11 @@ public sealed partial class ShellHost
         var current = CurrentLaunchConfiguration?.Name;
         var items = configurations.Select(c => new QuickPickItem(c.Name)
         {
-            Detail = c.Type == "project" ? c.Project : c.IsBuiltIn ? c.Program : Plugins.Debuggers.FirstOrDefault(d => d.Type == c.Type)?.Label ?? c.Type + " (no debugger installed)",
+            Detail = c.Type == "project" ? c.Project : c.IsBuiltIn ? c.Program : Plugins.Debuggers.FirstOrDefault(d => d.Type == c.Type)?.Label ?? Localizer.Format("msg.folder.noDebuggerInstalled", "{0} (no debugger installed)", c.Type),
             Tag = c.Name,
         }).ToList();
         var active = Math.Max(0, items.FindIndex(i => (string)i.Tag! == current));
-        if (await Palette.ShowAsync(items, "Select the launch configuration", active).ConfigureAwait(true) is { Tag: string picked })
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.folder.selectTheLaunchConfiguration", "Select the launch configuration"), active).ConfigureAwait(true) is { Tag: string picked })
         {
             SelectLaunchConfiguration(picked);
         }

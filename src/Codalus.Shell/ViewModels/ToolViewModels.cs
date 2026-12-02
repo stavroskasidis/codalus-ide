@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Windows.Input;
 using Codalus.Plugins.Protocol;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Output;
 using Codalus.Workbench.Plugins;
 
@@ -95,11 +96,13 @@ public sealed class PluginRowViewModel(PluginDescription plugin, bool turnedOff,
     /// </summary>
     public string State => actions?.Pending?.Invoke(plugin.Id) switch
     {
-        PluginPendingChange.Uninstall => $"{plugin.State}, uninstalled at the next start",
-        PluginPendingChange.Update => $"{plugin.State}, updated at the next start",
+        PluginPendingChange.Uninstall => Localizer.Format("msg.toolViews.pluginUninstalledAtNextStart", "{0}, uninstalled at the next start", plugin.State),
+        PluginPendingChange.Update => Localizer.Format("msg.toolViews.pluginUpdatedAtNextStart", "{0}, updated at the next start", plugin.State),
         _ => turnedOff == (plugin.State == PluginState.Disabled)
             ? plugin.State.ToString()
-            : $"{plugin.State}, turned {(turnedOff ? "off" : "on")} from the next start",
+            : turnedOff
+                ? Localizer.Format("msg.toolViews.pluginTurnedOffFromNextStart", "{0}, turned off from the next start", plugin.State)
+                : Localizer.Format("msg.toolViews.pluginTurnedOnFromNextStart", "{0}, turned on from the next start", plugin.State),
     };
 
     /// <summary>Installed from a gallery and not already on its way out: it can be uninstalled (at the next start).</summary>
@@ -107,7 +110,7 @@ public sealed class PluginRowViewModel(PluginDescription plugin, bool turnedOff,
 
     public ICommand UninstallCommand => new RelayCommand(_ => actions?.Uninstall?.Invoke(plugin.Id));
 
-    public string ToggleTitle => turnedOff ? "Turn On" : "Turn Off";
+    public string ToggleTitle => turnedOff ? Localizer.Get("msg.toolViews.turnOn", "Turn On") : Localizer.Get("msg.toolViews.turnOff", "Turn Off");
 
     public bool CanToggle => setTurnedOff is not null && plugin.State is not (PluginState.Invalid or PluginState.Incompatible);
 
@@ -117,7 +120,9 @@ public sealed class PluginRowViewModel(PluginDescription plugin, bool turnedOff,
 
     public bool HasError => !string.IsNullOrEmpty(plugin.Error) && plugin.State is PluginState.Failed or PluginState.Invalid or PluginState.Incompatible;
 
-    public string Details => $"{plugin.Id} {Version} · {(plugin.IsBuiltIn ? "built-in" : "installed")} · {plugin.HostGroup} host{Performance}";
+    public string Details => plugin.IsBuiltIn
+        ? Localizer.Format("msg.toolViews.pluginDetailsBuiltIn", "{0} {1} · built-in · {2} host{3}", plugin.Id, Version, plugin.HostGroup, Performance)
+        : Localizer.Format("msg.toolViews.pluginDetailsInstalled", "{0} {1} · installed · {2} host{3}", plugin.Id, Version, plugin.HostGroup, Performance);
 
     /// <summary>
     /// Where its time and memory go (M22d): the activation, its commands this session, and its host's memory (shared
@@ -130,17 +135,19 @@ public sealed class PluginRowViewModel(PluginDescription plugin, bool turnedOff,
             var parts = new List<string>();
             if (plugin.ActivationTime is { } activation)
             {
-                parts.Add($"activated in {Milliseconds(activation)}");
+                parts.Add(Localizer.Format("msg.toolViews.pluginActivatedIn", "activated in {0}", Milliseconds(activation)));
             }
 
             if (plugin.Commands is { Calls: > 0 } commands)
             {
-                parts.Add($"{commands.Calls} command{(commands.Calls == 1 ? "" : "s")}, slowest {Milliseconds(commands.Slowest)}");
+                parts.Add(commands.Calls == 1
+                    ? Localizer.Format("msg.toolViews.pluginOneCommandSlowest", "{0} command, slowest {1}", commands.Calls, Milliseconds(commands.Slowest))
+                    : Localizer.Format("msg.toolViews.pluginCommandsSlowest", "{0} commands, slowest {1}", commands.Calls, Milliseconds(commands.Slowest)));
             }
 
             if (hostMemory is { } bytes)
             {
-                parts.Add($"host {bytes / (1024 * 1024)} MB");
+                parts.Add(Localizer.Format("msg.toolViews.pluginHostMemory", "host {0} MB", bytes / (1024 * 1024)));
             }
 
             return parts.Count == 0 ? string.Empty : " · " + string.Join(" · ", parts);
@@ -330,7 +337,7 @@ public sealed class TreeToolViewModel : ObservableObject
         var generation = ++_generation;
         if (Roots.Count == 0)
         {
-            Message = "Loading…";
+            Message = Localizer.Get("msg.toolViews.loading", "Loading…");
         }
 
         var roots = await FetchAsync(null).ConfigureAwait(true);
@@ -359,11 +366,11 @@ public sealed class TreeToolViewModel : ObservableObject
         }
         else if (_plugins.Plugins.FirstOrDefault(p => p.ActivationEvents.Contains("onView:" + ViewId)) is { State: PluginState.Failed or PluginState.Invalid or PluginState.Incompatible } owner)
         {
-            Message = $"{owner.DisplayName} is not available: {owner.Error}";
+            Message = Localizer.Format("msg.toolViews.pluginIsNotAvailable", "{0} is not available: {1}", owner.DisplayName, owner.Error);
         }
         else
         {
-            Message = "Nothing to show.";
+            Message = Localizer.Get("msg.toolViews.nothingToShow", "Nothing to show.");
         }
     }
 
@@ -376,12 +383,12 @@ public sealed class TreeToolViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Message = $"Could not load this view: {ex.Message}";
+            Message = Localizer.Format("msg.toolViews.couldNotLoadThisView", "Could not load this view: {0}", ex.Message);
             return null;
         }
         catch (OperationCanceledException)
         {
-            Message = "The plugin did not respond in time.";
+            Message = Localizer.Get("msg.toolViews.thePluginDidNotRespondInTime", "The plugin did not respond in time.");
             return null;
         }
     }
@@ -465,7 +472,7 @@ public sealed class TreeNodeViewModel : ObservableObject
         Children.Add(Placeholder());
     }
 
-    private static TreeNodeViewModel Placeholder() => new(null, null, "Loading…");
+    private static TreeNodeViewModel Placeholder() => new(null, null, Localizer.Get("msg.toolViews.loading", "Loading…"));
 }
 
 /// <summary>A plugin-provided Markdown view (ADR 0003).</summary>

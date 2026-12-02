@@ -6,6 +6,7 @@ using Codalus.Shell.Controls;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Commands;
 using Codalus.Workbench.Components;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Menus;
 using Codalus.Workbench.Node;
 using Codalus.Workbench.ToolWindows;
@@ -49,32 +50,32 @@ public sealed partial class ShellHost
             new()
             {
                 Id = "node", Name = "Node.js", Version = NodeRuntime.Version, License = "MIT",
-                Description = "Runs the web language servers, ESLint, Prettier and the browser debugger.",
+                Description = Localizer.Get("msg.components.nodeDescription", "Runs the web language servers, ESLint, Prettier and the browser debugger."),
                 Folders = () => [Relative(Node.Folder)], IsInstalled = () => Node.IsInstalled, Install = Node.EnsureAsync,
             },
             new()
             {
                 Id = "js-debug", Name = "vscode-js-debug", Version = JsDebug.Version, License = "MIT",
-                Description = "Debugs JavaScript and Blazor WebAssembly in the browser.",
+                Description = Localizer.Get("msg.components.jsDebugDescription", "Debugs JavaScript and Blazor WebAssembly in the browser."),
                 Folders = () => [Relative(JsDebug.Folder)], IsInstalled = () => JsDebug.IsInstalled, Install = JsDebug.EnsureAsync,
             },
             new()
             {
-                Id = "fsharp", Name = "F# language service", Version = $"{Codalus.Workbench.FSharp.FSharpTools.FsAutoCompleteVersion}, {Codalus.Workbench.FSharp.FSharpTools.FantomasVersion}", License = "Apache-2.0",
-                Description = "F# editing and formatting (FsAutoComplete and Fantomas, installed with dotnet tool install).",
+                Id = "fsharp", Name = Localizer.Get("msg.components.fSharpLanguageService", "F# language service"), Version = $"{Codalus.Workbench.FSharp.FSharpTools.FsAutoCompleteVersion}, {Codalus.Workbench.FSharp.FSharpTools.FantomasVersion}", License = "Apache-2.0",
+                Description = Localizer.Get("msg.components.fSharpDescription", "F# editing and formatting (FsAutoComplete and Fantomas, installed with dotnet tool install)."),
                 Folders = () => [Relative(FSharp.FsAutoCompleteFolder), Relative(FSharp.FantomasFolder)], IsInstalled = () => FSharp.IsInstalled, Install = FSharp.EnsureAsync,
             },
             new()
             {
-                Id = "netcoredbg-remote", Name = "netcoredbg for remote targets", Version = Codalus.Workbench.Debugging.Remote.RemoteDebuggers.Version, License = "MIT",
-                Description = "Copied to SSH machines, containers and WSL to debug there (one download per platform, on first use).",
+                Id = "netcoredbg-remote", Name = Localizer.Get("msg.components.netcoredbgForRemoteTargets", "netcoredbg for remote targets"), Version = Codalus.Workbench.Debugging.Remote.RemoteDebuggers.Version, License = "MIT",
+                Description = Localizer.Get("msg.components.netcoredbgRemoteDescription", "Copied to SSH machines, containers and WSL to debug there (one download per platform, on first use)."),
                 Folders = () => [Path.Combine("netcoredbg", Codalus.Workbench.Debugging.Remote.RemoteDebuggers.Version)],
                 IsInstalled = () => Directory.Exists(Path.Combine(cache, "netcoredbg", Codalus.Workbench.Debugging.Remote.RemoteDebuggers.Version)),
             },
             new()
             {
-                Id = "icon-themes", Name = "Converted icon themes", License = "Each theme's own",
-                Description = "Plugins' SVG file icons, converted once into the IDE's vector drawings.",
+                Id = "icon-themes", Name = Localizer.Get("msg.components.convertedIconThemes", "Converted icon themes"), License = Localizer.Get("msg.components.eachThemesOwn", "Each theme's own"),
+                Description = Localizer.Get("msg.components.iconThemesDescription", "Plugins' SVG file icons, converted once into the IDE's vector drawings."),
                 Folders = () => [Relative(Path.Combine(Paths.Cache, "icon-themes"))],
                 IsInstalled = () => Directory.Exists(Path.Combine(Paths.Cache, "icon-themes")),
             },
@@ -85,8 +86,8 @@ public sealed partial class ShellHost
         {
             components.Add(new()
             {
-                Id = "codalus-debugger-osx-x64", Name = "Codalus debugger for x64 programs", Version = ShellInfo.Version, License = "MIT",
-                Description = "On Apple silicon, debugs the programs that run as x64 under Rosetta 2 (.NET 5 and earlier). Downloaded from this version's release the first time one is debugged.",
+                Id = "codalus-debugger-osx-x64", Name = Localizer.Get("msg.components.codalusDebuggerForX64", "Codalus debugger for x64 programs"), Version = ShellInfo.Version, License = "MIT",
+                Description = Localizer.Get("msg.components.codalusDebuggerX64Description", "On Apple silicon, debugs the programs that run as x64 under Rosetta 2 (.NET 5 and earlier). Downloaded from this version's release the first time one is debugged."),
                 Folders = () => [DebuggerBundles.RelativeFolder(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon)],
                 IsInstalled = () => DebuggerBundles.Installed(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) is not null,
                 Install = DebuggerBundles.Available.Any(c => c.Platform == Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon)
@@ -99,8 +100,8 @@ public sealed partial class ShellHost
         {
             components.Add(new()
             {
-                Id = "codalus-debugger-win-x86", Name = "Codalus debugger for 32-bit .NET Framework programs", Version = ShellInfo.Version, License = "MIT",
-                Description = "On Windows, debugs .NET Framework programs built for x86 or with Prefer32Bit. Downloaded from this version's release the first time one is debugged.",
+                Id = "codalus-debugger-win-x86", Name = Localizer.Get("msg.components.codalusDebuggerForX86", "Codalus debugger for 32-bit .NET Framework programs"), Version = ShellInfo.Version, License = "MIT",
+                Description = Localizer.Get("msg.components.codalusDebuggerX86Description", "On Windows, debugs .NET Framework programs built for x86 or with Prefer32Bit. Downloaded from this version's release the first time one is debugged."),
                 Folders = () => [DebuggerBundles.RelativeFolder(Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows)],
                 IsInstalled = () => DebuggerBundles.Installed(Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows) is not null,
                 Install = DebuggerBundles.Available.Any(c => c.Platform == Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows)
@@ -112,8 +113,8 @@ public sealed partial class ShellHost
         {
             components.Insert(1, new Component
             {
-                Id = "web-language-servers", Name = "Web language servers", Version = Path.GetFileName(WebServers.Folder), License = "MIT and Apache-2.0",
-                Description = "HTML, CSS, JavaScript and TypeScript editing, and ESLint (vscode-langservers-extracted, typescript-language-server).",
+                Id = "web-language-servers", Name = Localizer.Get("msg.components.webLanguageServers", "Web language servers"), Version = Path.GetFileName(WebServers.Folder), License = "MIT and Apache-2.0",
+                Description = Localizer.Get("msg.components.webLanguageServersDescription", "HTML, CSS, JavaScript and TypeScript editing, and ESLint (vscode-langservers-extracted, typescript-language-server)."),
                 Folders = () => [Relative(WebServers.Folder)], IsInstalled = () => WebServers.IsInstalled, Install = WebServers.EnsureAsync,
             });
         }
@@ -147,14 +148,14 @@ public sealed partial class ShellHost
         static string Size(long bytes) => bytes == 0 ? "" : bytes >= 1 << 20 ? $"{bytes / (1024.0 * 1024):0.#} MB" : $"{Math.Max(1, bytes / 1024)} KB";
         var children = new List<ViewNodeDto>
         {
-            new("text") { Text = "Downloaded when a feature first needs them, into " + Components.CacheFolder + ".", Style = "muted" },
+            new("text") { Text = Localizer.Format("msg.components.downloadedInto", "Downloaded when a feature first needs them, into {0}.", Components.CacheFolder), Style = "muted" },
             new("table")
             {
                 Id = "components",
-                Columns = ["Component", "Version", "Status", "Size", "Licence"],
+                Columns = [Localizer.Get("msg.components.component", "Component"), Localizer.Get("msg.components.version", "Version"), Localizer.Get("msg.components.status", "Status"), Localizer.Get("msg.components.size", "Size"), Localizer.Get("msg.components.licence", "Licence")],
                 Rows = [.. _componentStatus.Select(s => new[]
                 {
-                    s.Component.Name, s.Component.Version ?? string.Empty, s.Installed ? "installed" : "not downloaded", Size(s.Size), s.Component.License,
+                    s.Component.Name, s.Component.Version ?? string.Empty, s.Installed ? Localizer.Get("msg.components.installed", "installed") : Localizer.Get("msg.components.notDownloaded", "not downloaded"), Size(s.Size), s.Component.License,
                 })],
             },
         };
@@ -166,22 +167,22 @@ public sealed partial class ShellHost
             {
                 Children =
                 [
-                    new ViewNodeDto("button") { Id = "install", Text = "Download Now", Disabled = selected.Installed || selected.Component.Install is null },
-                    new ViewNodeDto("button") { Id = "remove", Text = "Remove", Disabled = !selected.Installed },
+                    new ViewNodeDto("button") { Id = "install", Text = Localizer.Get("msg.components.downloadNow", "Download Now"), Disabled = selected.Installed || selected.Component.Install is null },
+                    new ViewNodeDto("button") { Id = "remove", Text = Localizer.Get("msg.components.removeAction", "Remove"), Disabled = !selected.Installed },
                 ],
             });
         }
 
         children.Add(new ViewNodeDto("separator"));
-        children.Add(new ViewNodeDto("text") { Text = "Offline layout", Style = "heading" });
-        children.Add(new ViewNodeDto("text") { Text = "Export the downloaded components to a folder, and import it on a machine without internet access: features find them there and download nothing.", Style = "muted" });
+        children.Add(new ViewNodeDto("text") { Text = Localizer.Get("msg.components.offlineLayout", "Offline layout"), Style = "heading" });
+        children.Add(new ViewNodeDto("text") { Text = Localizer.Get("msg.components.offlineLayoutDescription", "Export the downloaded components to a folder, and import it on a machine without internet access: features find them there and download nothing."), Style = "muted" });
         children.Add(new ViewNodeDto("toolbar")
         {
             Children =
             [
-                new ViewNodeDto("button") { Id = "export", Text = "Export Offline Layout…" },
-                new ViewNodeDto("button") { Id = "import", Text = "Import Offline Layout…" },
-                new ViewNodeDto("button") { Id = "refresh", Text = "Refresh" },
+                new ViewNodeDto("button") { Id = "export", Text = Localizer.Get("msg.components.exportOfflineLayout", "Export Offline Layout…") },
+                new ViewNodeDto("button") { Id = "import", Text = Localizer.Get("msg.components.importOfflineLayout", "Import Offline Layout…") },
+                new ViewNodeDto("button") { Id = "refresh", Text = Localizer.Get("msg.components.refresh", "Refresh") },
             ],
         });
         if (_componentsMessage is { } message)
@@ -202,15 +203,15 @@ public sealed partial class ShellHost
                 break;
             case ("install", "click") when _selectedComponent >= 0 && _selectedComponent < _componentStatus.Count && _componentStatus[_selectedComponent].Component.Install is { } install:
                 var name = _componentStatus[_selectedComponent].Component.Name;
-                var task = Workbench.Progress.Begin($"Downloading {name}", "components");
+                var task = Workbench.Progress.Begin(Localizer.Format("msg.components.downloading", "Downloading {0}", name), "components");
                 try
                 {
                     await Task.Run(() => install(new Progress<string>(m => task.Report(m, null)), CancellationToken.None)).ConfigureAwait(true);
-                    _componentsMessage = $"{name} is installed.";
+                    _componentsMessage = Localizer.Format("msg.components.isInstalled", "{0} is installed.", name);
                 }
                 catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or InvalidDataException)
                 {
-                    _componentsMessage = $"{name} couldn't be downloaded: {ex.Message}";
+                    _componentsMessage = Localizer.Format("msg.components.couldntBeDownloaded", "{0} couldn't be downloaded: {1}", name, ex.Message);
                 }
                 finally
                 {
@@ -221,7 +222,7 @@ public sealed partial class ShellHost
                 return;
             case ("remove", "click") when _selectedComponent >= 0 && _selectedComponent < _componentStatus.Count:
                 var component = _componentStatus[_selectedComponent].Component;
-                if (!await Dialogs.ConfirmAsync($"Remove {component.Name}?", "It is downloaded again when a feature needs it.", "Remove", danger: true).ConfigureAwait(true))
+                if (!await Dialogs.ConfirmAsync(Localizer.Format("msg.components.remove", "Remove {0}?", component.Name), Localizer.Get("msg.components.itIsDownloadedAgainWhenNeeded", "It is downloaded again when a feature needs it."), Localizer.Get("msg.components.removeAction", "Remove"), danger: true).ConfigureAwait(true))
                 {
                     return;
                 }
@@ -229,30 +230,30 @@ public sealed partial class ShellHost
                 try
                 {
                     Components.Remove(component);
-                    _componentsMessage = $"{component.Name} is removed.";
+                    _componentsMessage = Localizer.Format("msg.components.isRemoved", "{0} is removed.", component.Name);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    _componentsMessage = $"{component.Name} is in use: {ex.Message}";
+                    _componentsMessage = Localizer.Format("msg.components.isInUse", "{0} is in use: {1}", component.Name, ex.Message);
                 }
 
                 await RefreshComponentsAsync().ConfigureAwait(true);
                 return;
             case ("export", "click"):
-                if ((folder ?? (Window is { } exportWindow ? await exportWindow.PickFolderAsync("Export an Offline Layout").ConfigureAwait(true) : null)) is { } target)
+                if ((folder ?? (Window is { } exportWindow ? await exportWindow.PickFolderAsync(Localizer.Get("msg.components.exportAnOfflineLayout", "Export an Offline Layout")).ConfigureAwait(true) : null)) is { } target)
                 {
                     var exported = await Task.Run(() => Components.Export(target)).ConfigureAwait(true);
-                    _componentsMessage = exported.Count == 0 ? "Nothing is downloaded yet, so the layout is empty." : $"Exported {string.Join(", ", exported.Select(e => e.Id))} to {target}.";
+                    _componentsMessage = exported.Count == 0 ? Localizer.Get("msg.components.nothingDownloadedLayoutEmpty", "Nothing is downloaded yet, so the layout is empty.") : Localizer.Format("msg.components.exportedTo", "Exported {0} to {1}.", string.Join(", ", exported.Select(e => e.Id)), target);
                 }
 
                 break;
             case ("import", "click"):
-                if ((folder ?? (Window is { } importWindow ? await importWindow.PickFolderAsync("Import an Offline Layout").ConfigureAwait(true) : null)) is { } layout)
+                if ((folder ?? (Window is { } importWindow ? await importWindow.PickFolderAsync(Localizer.Get("msg.components.importAnOfflineLayout", "Import an Offline Layout")).ConfigureAwait(true) : null)) is { } layout)
                 {
                     try
                     {
                         var imported = await Task.Run(() => Components.Import(layout)).ConfigureAwait(true);
-                        _componentsMessage = imported.Count == 0 ? "The layout has nothing this version needs that isn't here already." : $"Imported {string.Join(", ", imported)}.";
+                        _componentsMessage = imported.Count == 0 ? Localizer.Get("msg.components.layoutHasNothingNeeded", "The layout has nothing this version needs that isn't here already.") : Localizer.Format("msg.components.imported", "Imported {0}.", string.Join(", ", imported));
                     }
                     catch (Exception ex) when (ex is InvalidDataException or IOException or JsonException)
                     {

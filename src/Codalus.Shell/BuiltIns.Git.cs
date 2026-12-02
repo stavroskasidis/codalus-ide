@@ -51,6 +51,9 @@ internal static partial class BuiltIns
     /// <summary>The Git Changes window's branch drop-down: its branches in folders by their names' <c>/</c> parts (the default), or a list.</summary>
     public const string BranchPickerViewSetting = "git.branchPicker.view";
 
+    /// <summary>What a checkout does with uncommitted changes: ask (the default), bring them along, or stash them. Discarding is never automatic.</summary>
+    public const string SwitchWithChangesSetting = "git.switchWithChanges";
+
     public static IReadOnlyList<SettingDescriptor> GitSettings()
     {
         var shell = ContributionSource.Shell;
@@ -133,6 +136,16 @@ internal static partial class BuiltIns
                 EnumDescriptions = ["In folders by the parts of their names before each /", "A list, the current branch first"],
                 Scope = SettingScope.User,
                 Order = 28,
+            },
+            SettingDescriptor.Create(SwitchWithChangesSetting, "\"ask\"", SettingType.String, shell) with
+            {
+                Title = "Checkout with Uncommitted Changes",
+                Category = "Source Control",
+                Description = "What checking out another branch does when there are uncommitted changes: ask each time, bring them to the branch (merging a file the branch changes too), or stash them first. It still asks when a new file is in the way, and discarding the changes is only offered when it asks.",
+                Enum = [ShellHost.SwitchWithChangesAsk, ShellHost.SwitchWithChangesBring, ShellHost.SwitchWithChangesStash],
+                EnumDescriptions = ["Ask each time", "Bring the changes to the branch", "Stash the changes"],
+                Scope = SettingScope.User,
+                Order = 29,
             },
         ];
     }

@@ -35,6 +35,7 @@ public sealed partial class CommandSweepTests
         "solution.addProjectFile",      // plugins: adds a created project
         "solution.getInfo",             // plugins: the solution's projects
         "sourceControl.openChange",     // plugins (API 1.4.0): a provider's file compared with its original
+        "workbench.openDiff",           // plugins (API 1.5.0): two texts of a file compared
         "welcome.nextTip",              // the start page's tip
         "workbench.getRecentSolutions", // the start page
         "workbench.openExternal",       // the start page's links

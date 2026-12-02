@@ -138,7 +138,7 @@ public sealed partial class ShellHost
             : null;
         if (framework is null)
         {
-            Workbench.Notifications.Warning($"{project.Name} targets {string.Join(", ", project.TargetFrameworks)}, which has no .NET container image.");
+            Workbench.Notifications.Warning(Localizer.Format("msg.containers.targetsWhichHasNoContainerImage", "{0} targets {1}, which has no .NET container image.", project.Name, string.Join(", ", project.TargetFrameworks)));
             return null;
         }
 

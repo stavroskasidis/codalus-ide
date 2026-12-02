@@ -362,9 +362,9 @@ public sealed class DiffViewModel : ObservableObject
         private set => SetField(ref _summary, value);
     }
 
-    public string OldTitle => _oldTitle ?? LeftPath ?? (Staged ? "HEAD" : "Index");
+    public string OldTitle => _oldTitle ?? LeftPath ?? (Staged ? "HEAD" : Localizer.Get("diff.index", "Index"));
 
-    public string NewTitle => _newTitle ?? (IsFileComparison ? Path : Staged ? "Index (staged)" : "Working tree");
+    public string NewTitle => _newTitle ?? (IsFileComparison ? Path : Staged ? Localizer.Get("diff.indexStaged", "Index (staged)") : Localizer.Get("diff.workingTree", "Working tree"));
 
     public bool CanStage => !Staged && IsGitDiff;
 
@@ -407,7 +407,7 @@ public sealed class DiffViewModel : ObservableObject
             await SetTextsAsync(revisionsGated ? Text(string.Empty) : Text(oldText), revisionsGated ? Text(string.Empty) : Text(newText)).ConfigureAwait(true);
             SetSides(_oldTitle ?? string.Empty, null, _newTitle ?? string.Empty, null);
             SetState(revisionsGated);
-            Summary = AddedLines + RemovedLines == 0 ? "The files are identical." : $"+{AddedLines} −{RemovedLines}";
+            Summary = AddedLines + RemovedLines == 0 ? Localizer.Get("diff.identical", "The files are identical.") : $"+{AddedLines} −{RemovedLines}";
             Loaded();
             return;
         }
@@ -422,7 +422,7 @@ public sealed class DiffViewModel : ObservableObject
             await SetTextsAsync(filesGated ? Text(string.Empty) : TextFiles.Decode(oldFile), filesGated ? Text(string.Empty) : TextFiles.Decode(newFile)).ConfigureAwait(true);
             SetSides(Folder(LeftPath!), null, Folder(Path), null);
             SetState(filesGated);
-            Summary = AddedLines + RemovedLines == 0 ? "The files are identical." : $"+{AddedLines} −{RemovedLines}";
+            Summary = AddedLines + RemovedLines == 0 ? Localizer.Get("diff.identical", "The files are identical.") : $"+{AddedLines} −{RemovedLines}";
             Loaded();
             return;
         }
@@ -480,7 +480,10 @@ public sealed class DiffViewModel : ObservableObject
         OffersStagedChanges = !Staged && status is { IsStaged: true };
         SetState(gated);
         var changes = Changes.Count;
-        Summary = Diff is null ? "No changes." : Diff.IsBinary ? "Binary file." : $"{changes} change{(changes == 1 ? string.Empty : "s")}: +{AddedLines} −{RemovedLines}";
+        Summary = Diff is null ? Localizer.Get("diff.summaryNoChanges", "No changes.")
+            : Diff.IsBinary ? Localizer.Get("diff.summaryBinaryFile", "Binary file.")
+            : changes == 1 ? Localizer.Format("diff.summaryOneChange", "1 change: +{0} −{1}", AddedLines, RemovedLines)
+            : Localizer.Format("diff.summaryChanges", "{0} changes: +{1} −{2}", changes, AddedLines, RemovedLines);
         Loaded();
     }
 
@@ -586,13 +589,14 @@ public sealed class DiffViewModel : ObservableObject
         }
     }
 
-    /// <summary>A side named in a sentence: "the index", "the working tree", "HEAD", a revision.</summary>
-    private static string Where(DiffSide side) => side.Label switch
-    {
-        "Index" => Localizer.Get("diff.theIndex", "the index"),
-        "Working tree" => Localizer.Get("diff.theWorkingTree", "the working tree"),
-        var label => label,
-    };
+    /// <summary>
+    /// A side named in a sentence: "the index", "the working tree", "HEAD", a revision. The sides' labels are translated
+    /// (<see cref="SetSides"/>), so they're compared with the same translations.
+    /// </summary>
+    private static string Where(DiffSide side) =>
+        side.Label == Localizer.Get("diff.index", "Index") ? Localizer.Get("diff.theIndex", "the index")
+        : side.Label == Localizer.Get("diff.workingTree", "Working tree") ? Localizer.Get("diff.theWorkingTree", "the working tree")
+        : side.Label;
 
     private static int Count(ReadOnlySpan<byte> text) => text.Count((byte)'\n') + (text.Length > 0 && text[^1] != (byte)'\n' ? 1 : 0);
 
@@ -1281,7 +1285,9 @@ public sealed class DiffDocument : ShellDocument
             ? $"{System.IO.Path.GetFileName(viewModel.Path)} ({viewModel.OldTitle} → {viewModel.NewTitle})"
             : viewModel.LeftPath is { } leftPath
                 ? $"{System.IO.Path.GetFileName(leftPath)} ↔ {System.IO.Path.GetFileName(viewModel.Path)}"
-                : $"{System.IO.Path.GetFileName(viewModel.Path)} ({(viewModel.Staged ? "Staged" : "Working Tree")})";
+                : viewModel.Staged
+                    ? Localizer.Format("diff.titleStaged", "{0} (Staged)", System.IO.Path.GetFileName(viewModel.Path))
+                    : Localizer.Format("diff.titleWorkingTree", "{0} (Working Tree)", System.IO.Path.GetFileName(viewModel.Path));
     }
 
     public static string IdFor(string path, bool staged) => $"diff:{(staged ? "staged" : "worktree")}:{path}";

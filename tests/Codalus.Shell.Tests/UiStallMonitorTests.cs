@@ -211,7 +211,10 @@ public sealed class UiStallMonitorTests
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             long since;
-            while ((since = monitor.WaitingSince) == 0)
+            // Until the probe that reads as waiting is in the dispatcher's queue: it reads as waiting from just before the
+            // monitor's thread posts it, and the jobs below ran without it when that thread was held in between (Windows
+            // CI, PR 652's run 46788728245, round 3: "posted 0 ms ago").
+            while ((since = monitor.WaitingSince) == 0 || monitor.ProbePosted != since)
             {
                 Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), "The stall monitor posted no probe in 30 s of a held UI thread");
                 Thread.Sleep(1);

@@ -4,7 +4,13 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Codalus.Plugins</RootNamespace>
     <Description>The Codalus IDE plugin API (ADR 0003). Plugins reference this package and implement ICodalusPlugin.</Description>
-    <Version>1.4.0</Version>
+    <!-- The plugin API's version (PluginApi.Version): the package's, and the assembly's whatever version the app is built
+         with. package.sh publishes the app with -p:Version=<app version>, which reaches every project, and a plugin binds
+         to the host's copy of this assembly only when its version is at least the one the plugin was compiled against. -->
+    <PluginApiVersion>1.5.0</PluginApiVersion>
+    <Version>$(PluginApiVersion)</Version>
+    <AssemblyVersion>$(PluginApiVersion).0</AssemblyVersion>
+    <FileVersion>$(PluginApiVersion).0</FileVersion>
     <IsPackable>true</IsPackable>
     <PackageId>Codalus.Plugins.Abstractions</PackageId>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>

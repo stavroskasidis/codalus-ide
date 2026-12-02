@@ -20,6 +20,9 @@ public sealed record FindResultRow(string Path, int Line, int Column, int Length
     /// <summary>Find in Files: true once Replace changed this match.</summary>
     public bool IsReplaced { get; init; }
 
+    /// <summary>Replace's row: the lines its replace added (negative: removed), which move the file's later results.</summary>
+    public int LinesAdded { get; init; }
+
     /// <summary>How deep in the groups the row sits (0: the outermost).</summary>
     public int Depth { get; init; }
 
@@ -78,23 +81,27 @@ public sealed record FindResultRow(string Path, int Line, int Column, int Length
 
     public string Display => IsHeader ? Code : $"{Line,6}:  {Text}";
 
-    public string AccessibleName => IsHeader ? (GroupKey is null ? Code : $"{Code}, {(IsExpanded ? "expanded" : "collapsed")}")
-        : $"Line {Line}: {Text}";
+    public string AccessibleName => !IsHeader ? Localizer.Format("msg.findResults.lineAccessibleName", "Line {0}: {1}", Line, Text)
+        : GroupKey is null ? Code
+        : IsExpanded ? Localizer.Format("msg.findResults.headerExpanded", "{0}, expanded", Code)
+        : Localizer.Format("msg.findResults.headerCollapsed", "{0}, collapsed", Code);
 }
 
 /// <summary>How Find in Files results are grouped (the Group by drop-down).</summary>
 public static class FindResultsGrouping
 {
+    // The choices are shown as they are and compared: the translated text is both.
+
     /// <summary>A header per folder, under it a header per file: a tree that collapses.</summary>
-    public const string PathAndFile = "Path and file";
+    public static string PathAndFile => Localizer.Get("msg.findResults.groupPathAndFile", "Path and file");
 
     /// <summary>A header per file (its full path).</summary>
-    public const string File = "File";
+    public static string File => Localizer.Get("msg.findResults.groupFile", "File");
 
     /// <summary>The matches only.</summary>
-    public const string None = "None";
+    public static string None => Localizer.Get("msg.findResults.groupNone", "None");
 
-    public static IReadOnlyList<string> All { get; } = [PathAndFile, File, None];
+    public static IReadOnlyList<string> All => [PathAndFile, File, None];
 }
 
 /// <summary>
@@ -414,7 +421,7 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
 
     /// <summary>The counts; with a filter, how many of the matches it shows.</summary>
     public string Summary => _filter.Length == 0 || _matches.Count == 0 ? _summary
-        : $"{_summary}    Shown: {_shownMatches} of {_matches.Count}";
+        : Localizer.Format("msg.findResults.summaryShown", "{0}    Shown: {1} of {2}", _summary, _shownMatches, _matches.Count);
 
     private string BaseSummary
     {
@@ -738,7 +745,20 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
             return Task.CompletedTask;
         }
 
-        _matches[source] = next with { Source = -1, Depth = 0, FullPath = false };
+        _matches[source] = next with { Source = -1, Depth = 0, FullPath = false, LinesAdded = 0 };
+        if (next.LinesAdded != 0)
+        {
+            // A match over several lines replaced: the file's results below it moved with their lines.
+            for (var i = 0; i < _matches.Count; i++)
+            {
+                var later = _matches[i];
+                if (later.Line > row.Line && SolutionService.PathComparer.Equals(later.Path, row.Path))
+                {
+                    _matches[i] = later with { Line = later.Line + next.LinesAdded };
+                }
+            }
+        }
+
         Refresh();
         if (Rows.FirstOrDefault(r => !r.IsHeader && r.Source == source) is not { } shown)
         {
@@ -751,7 +771,10 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
 
     // ------------------------------------------------------------------ Find in Files
 
-    /// <summary>Find All: lists every line that matches <paramref name="options"/>, after the earlier results when <paramref name="append"/>.</summary>
+    /// <summary>
+    /// Find All: lists every line that a match of <paramref name="options"/> starts on (a regular expression may span
+    /// lines), after the earlier results when <paramref name="append"/>.
+    /// </summary>
     public async Task SearchAsync(FindInFilesOptions options, bool append = false)
     {
         _search?.Cancel();
@@ -765,7 +788,7 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
         LastSearch = options;
         Options = options;
         ReplaceWith = null;
-        Title = options.Describe("Find all");
+        Title = options.Describe(Localizer.Get("msg.findResults.findAll", "Find all"));
         _owner.RequestShow();
         if (options.Query.Length == 0)
         {
@@ -780,12 +803,12 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
         }
         catch (ArgumentException ex)
         {
-            BaseSummary = "Invalid regular expression: " + ex.Message;
+            BaseSummary = Localizer.Format("msg.findResults.invalidRegularExpression", "Invalid regular expression: {0}", ex.Message);
             return;
         }
 
         IsSearching = true;
-        BaseSummary = "Searching…";
+        BaseSummary = Localizer.Get("msg.findResults.searching", "Searching…");
         FilesToSearch? search;
         try
         {
@@ -808,7 +831,7 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
             if (_search == cts)
             {
                 IsSearching = false;
-                BaseSummary = "Search cancelled.";
+                BaseSummary = Localizer.Get("msg.findResults.searchCancelled", "Search cancelled.");
             }
 
             return;
@@ -816,7 +839,7 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
 
         var (files, openTexts) = search;
         IsSearching = true;
-        BaseSummary = $"Searching {files.Count} files…";
+        BaseSummary = Localizer.Format("msg.findResults.searchingFiles", "Searching {0} files…", files.Count);
         var lines = 0;
         var matchedFiles = 0;
         try
@@ -857,23 +880,25 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
                             continue;
                         }
 
-                        if (text.Contains('\0', StringComparison.Ordinal) || !MayMatch(regex, text, options.UseRegex))
+                        if (text.Contains('\0', StringComparison.Ordinal))
                         {
-                            continue; // binary, or the text doesn't hold the words
+                            continue; // binary
                         }
 
                         var found = false;
-                        ForEachLine(text, (lineNumber, line) =>
+                        try
                         {
-                            if (!regex.IsMatch(line) || MatchLine(file, lineNumber + 1, line.ToString(), regex) is not { } row)
+                            FindText.Of(text).Rows(file, regex, row =>
                             {
-                                return true;
-                            }
-
-                            batch.Add(row);
-                            found = true;
-                            return ++lines < MaxMatches;
-                        });
+                                batch.Add(row);
+                                found = true;
+                                return ++lines < MaxMatches;
+                            });
+                        }
+                        catch (RegexMatchTimeoutException)
+                        {
+                            // A pattern that runs too long on this file: its rows so far, and on to the next file.
+                        }
 
                         if (found)
                         {
@@ -904,12 +929,14 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
                 await PostAsync(batch, cts.Token).ConfigureAwait(false);
             }, cts.Token).ConfigureAwait(true);
             BaseSummary = lines == 0
-                ? $"No results. Total files searched: {files.Count}"
-                : $"Matching lines: {lines}{(lines >= MaxMatches ? "+" : string.Empty)}    Matching files: {matchedFiles}    Total files searched: {files.Count}";
+                ? Localizer.Format("msg.findResults.noResults", "No results. Total files searched: {0}", files.Count)
+                : lines >= MaxMatches
+                    ? Localizer.Format("msg.findResults.matchesCapped", "Matching lines: {0}+    Matching files: {1}    Total files searched: {2}", lines, matchedFiles, files.Count)
+                    : Localizer.Format("msg.findResults.matches", "Matching lines: {0}    Matching files: {1}    Total files searched: {2}", lines, matchedFiles, files.Count);
         }
         catch (OperationCanceledException)
         {
-            BaseSummary = "Search cancelled.";
+            BaseSummary = Localizer.Get("msg.findResults.searchCancelled", "Search cancelled.");
         }
         finally
         {
@@ -927,89 +954,9 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
         ReplaceWith = replaceWith;
         _matches.AddRange(rows.GroupBy(r => r.Path, SolutionService.PathComparer).SelectMany(g => g));
         Refresh();
-        Title = options.Describe("Replace all") + $" with \"{replaceWith}\"";
+        Title = Localizer.Format("msg.findResults.replaceAllWith", "{0} with \"{1}\"", options.Describe(Localizer.Get("msg.findResults.replaceAll", "Replace all")), replaceWith);
         _owner.RequestShow();
-        BaseSummary = $"Occurrences replaced: {occurrences}    Changed lines: {rows.Count}    Files changed: {files}";
-    }
-
-    /// <summary>A line of a text: its zero-based index and its characters without the line break (<c>\r\n</c> or <c>\n</c>).</summary>
-    internal delegate bool LineVisitor(int index, ReadOnlySpan<char> line);
-
-    /// <summary>
-    /// Visits the lines of <paramref name="text"/> as <c>Split('\n')</c> numbers them (a trailing newline ends with an
-    /// empty line), each without its trailing <c>\r</c>s, until <paramref name="visit"/> returns false; no string per line.
-    /// </summary>
-    internal static void ForEachLine(string text, LineVisitor visit)
-    {
-        var start = 0;
-        for (var index = 0; ; index++)
-        {
-            var newline = text.IndexOf('\n', start);
-            var end = newline < 0 ? text.Length : newline;
-            if (!visit(index, text.AsSpan(start, end - start).TrimEnd('\r')) || newline < 0)
-            {
-                return;
-            }
-
-            start = newline + 1;
-        }
-    }
-
-    /// <summary>
-    /// Whether a file's text may hold a match, asked once of the whole text for a search of words (no regular
-    /// expression, which may span lines where the line-by-line search wouldn't): most files of a search don't.
-    /// </summary>
-    internal static bool MayMatch(Regex regex, string text, bool isRegex)
-    {
-        if (isRegex)
-        {
-            return true;
-        }
-
-        try
-        {
-            return regex.IsMatch(text);
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return true; // a whole file over the per-line limit: searched line by line
-        }
-    }
-
-    /// <summary>A row for <paramref name="line"/> when it matches: its trimmed text with every match highlighted.</summary>
-    internal static FindResultRow? MatchLine(string path, int lineNumber, string line, Regex regex)
-    {
-        Match? first = null;
-        List<int>? highlights = null;
-        const int MaxShown = 400;
-        var indent = 0;
-        var shown = string.Empty;
-        foreach (Match match in regex.Matches(line))
-        {
-            if (match.Length == 0)
-            {
-                continue; // an empty match (^, \b…) finds nothing to show
-            }
-
-            if (first is null)
-            {
-                first = match;
-                highlights = [];
-                indent = line.Length - line.TrimStart().Length;
-                shown = line.Trim();
-                if (shown.Length > MaxShown)
-                {
-                    shown = shown[..MaxShown] + "…";
-                }
-            }
-
-            for (var i = Math.Max(0, match.Index - indent); i < Math.Min(match.Index - indent + match.Length, Math.Min(shown.Length, MaxShown)); i++)
-            {
-                highlights!.Add(i);
-            }
-        }
-
-        return first is null ? null : new FindResultRow(path, lineNumber, first.Index, first.Length, shown, false) { Highlights = highlights };
+        BaseSummary = Localizer.Format("msg.findResults.replaced", "Occurrences replaced: {0}    Changed lines: {1}    Files changed: {2}", occurrences, rows.Count, files);
     }
 
     /// <summary>Adds a batch of results on the UI thread (awaited, so a finished search shows all of them).</summary>

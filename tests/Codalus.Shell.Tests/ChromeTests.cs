@@ -277,6 +277,42 @@ public class ChromeTests
         Assert.DoesNotContain(vm.Items, i => i.Category == "Terminal");
     }
 
+    /// <summary>
+    /// In another display language a category keeps its place in the Options tree (its group is found by its own name) and
+    /// shows its title, which the page's header and a setting's heading use too, and a search finds.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_translated_category_stays_in_its_group_and_shows_its_title()
+    {
+        await using var f = ShellFixture.Create();
+        var settings = f.Shell.Workbench.Settings;
+        settings.Register(
+        [
+            SettingDescriptor.Create("sample.translated", "true", SettingType.Boolean, Workbench.Commands.ContributionSource.Plugin("sample", builtIn: false)) with
+            {
+                Title = "Sample",
+                Category = "C# Interactive",
+                CategoryTitle = "Διαδραστικό C#",
+            },
+        ]);
+        var vm = new SettingsViewModel(settings, () => { });
+
+        var group = vm.Categories.Single(c => c.Name == "Terminal and Interactive");
+        var category = Assert.Single(group.Children, c => c.Name == "C# Interactive");
+        Assert.Equal("Διαδραστικό C#", category.Title);
+        Assert.Equal("code", category.Icon); // by its name, not its title
+        Assert.DoesNotContain(vm.Categories, c => c.Children.Any(child => child.Title == "Διαδραστικό C#") && c.Name == "Other");
+
+        vm.SelectedCategory = category;
+        Assert.Equal("Διαδραστικό C#", vm.PageTitle);
+        var item = Assert.Single(vm.Items);
+        Assert.Equal("Διαδραστικό C#: Sample", item.Heading);
+
+        vm.SelectedCategory = vm.Categories[0];
+        vm.Search = "Διαδραστικό";
+        Assert.Contains(vm.Items, i => i.Key == "sample.translated");
+    }
+
     [AvaloniaFact]
     public async Task The_keyboard_scheme_switches_the_default_bindings()
     {

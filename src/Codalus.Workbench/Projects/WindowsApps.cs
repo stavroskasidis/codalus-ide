@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using Codalus.Projects.Protocol;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Setup;
 
 namespace Codalus.Workbench.Projects;
@@ -269,9 +270,9 @@ public static class WindowsApps
     /// <summary>A hint for a failed registration, from PowerShell's output (Developer Mode, a missing dependency), or null.</summary>
     public static string? RegisterFailureHint(string output) =>
         output.Contains("0x80073CFF", StringComparison.OrdinalIgnoreCase) || output.Contains("developer mode", StringComparison.OrdinalIgnoreCase) || output.Contains("developer license", StringComparison.OrdinalIgnoreCase)
-            ? "Registering a build's layout needs Developer Mode (Settings → System → For developers)."
+            ? Localizer.Get("msg.windowsAppsTools.registerNeedsDeveloperMode", "Registering a build's layout needs Developer Mode (Settings → System → For developers).")
             : output.Contains("0x80073CF3", StringComparison.OrdinalIgnoreCase)
-            ? "A package it depends on is missing: install the Windows App SDK runtime its Microsoft.WindowsAppSDK version needs."
+            ? Localizer.Get("msg.windowsAppsTools.dependencyMissing", "A package it depends on is missing: install the Windows App SDK runtime its Microsoft.WindowsAppSDK version needs.")
             : null;
 
     // ------------------------------------------------------------------ the environment
@@ -344,21 +345,21 @@ public static class WindowsApps
         var rows = new List<ToolStatus>();
         if (apps.Any(p => IsPackaged(p.WindowsPackageType)))
         {
-            rows.Add(new ToolStatus(DeveloperModeToolId, "Developer Mode", false, developerMode == true ? ToolState.Found : ToolState.Missing, "Running and debugging the solution's packaged (MSIX) apps")
+            rows.Add(new ToolStatus(DeveloperModeToolId, Localizer.Get("msg.windowsAppsTools.developerMode", "Developer Mode"), false, developerMode == true ? ToolState.Found : ToolState.Missing, Localizer.Get("msg.windowsAppsTools.developerModeNeededFor", "Running and debugging the solution's packaged (MSIX) apps"))
             {
-                Version = developerMode switch { true => "on", false => "off", _ => null },
-                Detail = developerMode == true ? null : "Registering a build's layout needs it: Settings → System → For developers.",
+                Version = developerMode switch { true => Localizer.Get("msg.windowsAppsTools.on", "on"), false => Localizer.Get("msg.windowsAppsTools.off", "off"), _ => null },
+                Detail = developerMode == true ? null : Localizer.Get("msg.windowsAppsTools.registerNeedsIt", "Registering a build's layout needs it: Settings → System → For developers."),
             });
         }
 
         foreach (var channel in apps.Select(RuntimeChannel).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
             var installed = runtimes?.Where(r => channel is null || r.Channel == channel).OrderByDescending(r => r.Version, StringComparer.Ordinal).FirstOrDefault();
-            rows.Add(new ToolStatus(RuntimeToolId + (channel is null ? string.Empty : ":" + channel), channel is null ? "Windows App SDK runtime" : $"Windows App SDK runtime {channel}", false,
-                installed is not null ? ToolState.Found : ToolState.Missing, "Running the solution's Windows App SDK apps that aren't self-contained (WindowsAppSDKSelfContained)")
+            rows.Add(new ToolStatus(RuntimeToolId + (channel is null ? string.Empty : ":" + channel), channel is null ? Localizer.Get("msg.windowsAppsTools.runtime", "Windows App SDK runtime") : Localizer.Format("msg.windowsAppsTools.runtimeChannel", "Windows App SDK runtime {0}", channel), false,
+                installed is not null ? ToolState.Found : ToolState.Missing, Localizer.Get("msg.windowsAppsTools.runtimeNeededFor", "Running the solution's Windows App SDK apps that aren't self-contained (WindowsAppSDKSelfContained)"))
             {
                 Version = installed?.Version,
-                Detail = runtimes is null ? "The installed runtimes couldn't be listed (PowerShell's Get-AppxPackage)." : null,
+                Detail = runtimes is null ? Localizer.Get("msg.windowsAppsTools.runtimesNotListed", "The installed runtimes couldn't be listed (PowerShell's Get-AppxPackage).") : null,
             });
         }
 
@@ -370,7 +371,7 @@ public static class WindowsApps
     {
         if (tool.Id == DeveloperModeToolId)
         {
-            return new InstallPlan(tool.Id, InstallKind.OpenPage, "Settings → System → For developers, where Developer Mode is turned on", "ms-settings:" + DeveloperSettingsPage);
+            return new InstallPlan(tool.Id, InstallKind.OpenPage, Localizer.Get("msg.windowsAppsTools.developerSettingsPage", "Settings → System → For developers, where Developer Mode is turned on"), "ms-settings:" + DeveloperSettingsPage);
         }
 
         if (!tool.Id.StartsWith(RuntimeToolId, StringComparison.Ordinal))
@@ -381,10 +382,10 @@ public static class WindowsApps
         var channel = tool.Id.Length > RuntimeToolId.Length + 1 ? tool.Id[(RuntimeToolId.Length + 1)..] : null;
         if (channel is null || !hasWinget)
         {
-            return new InstallPlan(tool.Id, InstallKind.OpenPage, "The Windows App SDK's download page", RuntimeDownloadPage);
+            return new InstallPlan(tool.Id, InstallKind.OpenPage, Localizer.Get("msg.windowsAppsTools.downloadPage", "The Windows App SDK's download page"), RuntimeDownloadPage);
         }
 
         string[] arguments = ["install", "--id", "Microsoft.WindowsAppRuntime." + channel, "--exact", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"];
-        return new InstallPlan(tool.Id, InstallKind.Run, $"The Windows App SDK runtime {channel} with winget", "winget " + string.Join(' ', arguments), "winget", arguments);
+        return new InstallPlan(tool.Id, InstallKind.Run, Localizer.Format("msg.windowsAppsTools.runtimeWithWinget", "The Windows App SDK runtime {0} with winget", channel), "winget " + string.Join(' ', arguments), "winget", arguments);
     }
 }

@@ -141,6 +141,8 @@ What it starts is this copy of Codalus IDE (the installed app, the AppImage file
 - **Reset**: the menu as it was.
 - **New Toolbar…, Delete Toolbar**: your own toolbars, shown after the standard toolbar's buttons.
 
+Plugins can add controls of their own to the standard toolbar, to toolbars of theirs (shown after yours, their name on the separator's hover) and to the status bar: buttons, drop-downs, search boxes, check boxes and labels. Customize doesn't list those; turning the plugin off removes them.
+
 Changes apply at once and are the setting `workbench.commandBarCustomizations`, so they belong to the profile and sync with it.
 
 ## Profiles
@@ -164,9 +166,9 @@ Settings Sync keeps your settings, keyboard shortcuts, snippets and saved window
 
 ## Display language
 
-Environment → Display Language (`workbench.locale`) chooses the language of menus, commands, settings and windows. It's English unless you choose another: Codalus IDE never picks one from your operating system. Each language is listed by its own name (Italiano, Deutsch). The [first-run setup](getting-started.md#the-first-run-setup)'s welcome page asks too. A change applies when Codalus IDE starts again, so a notification offers **Restart** (File → Restart does the same). `--locale <name>` overrides it for one run.
+Environment → Display Language (`workbench.locale`) chooses the language of menus, commands, settings and windows. It's English unless you choose another: Codalus IDE never picks one from your operating system. Each language is listed by its own name (Italiano, Deutsch). The [first-run setup](getting-started.md#the-first-run-setup)'s welcome page asks too, also when Help → Set Up Codalus IDE runs it again. A change applies when Codalus IDE starts again, so a notification offers **Restart** (File → Restart does the same). `--locale <name>` overrides it for one run.
 
-Codalus IDE comes in English, Deutsch (German), Ελληνικά (Greek), Français (French) and Italiano (Italian). The four translations are first versions made by machine translation, to be corrected by native speakers; [Translating](../translating.md) explains how to help, and how to add a language. Text the interface builds in code (empty-state labels, counts, quick pick entries) and log lines are still in English, as is any string a translation doesn't have yet. Two pseudo-languages are for checking translations:
+Codalus IDE comes in English, Deutsch (German), Ελληνικά (Greek), Français (French) and Italiano (Italian). The four translations are first versions made by machine translation, to be corrected by native speakers; [Translating](../translating.md) explains how to help, and how to add a language. Notifications, dialogs, quick picks, the status bar, progress lines and the labels windows build in code are translated too. Log lines and output, product names and a few labels that are also values (Find in Files' Look in choices, Add New Item's categories) are still in English, as is any string a translation doesn't have yet. Two pseudo-languages are for checking translations. Display Language doesn't list them: start Codalus IDE with `--locale <name>` (or set `CODALUS_LOCALE`) to use one.
 - `qps-ploc` shows every translatable string accented and longer, so untranslated or clipped text stands out.
 - `qps-plocm` does the same and lays the window out right to left, as Arabic or Hebrew would.
 

@@ -169,8 +169,8 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
         get
         {
             var detail = _node.Detail is { } d ? " " + d : string.Empty;
-            var warning = _node.IsWarning ? ", warning" : string.Empty;
-            var excluded = _node.IsExcluded ? ", not in the project" : string.Empty;
+            var warning = _node.IsWarning ? ", " + Localizer.Get("msg.solutionExplorerViewModel.nameWarning", "warning") : string.Empty;
+            var excluded = _node.IsExcluded ? ", " + Localizer.Get("msg.solutionExplorerViewModel.nameNotInProject", "not in the project") : string.Empty;
             var git = GitDescription(_gitState) is { } state ? ", " + state : string.Empty;
             return $"{_node.Name}{detail}{warning}{excluded}{git}";
         }
@@ -1955,8 +1955,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             {
                 // The folder view: a folder the search's listing didn't go into (node_modules, or one past its limit) has
                 // nothing to show, and showed as an empty folder (M57).
-                rows.Add((new ExplorerNode(node.Id + "|unsearched", ExplorerNodeKind.Message, Localizer.Get("msg.solutionExplorerViewModel.notSearched",
-                    "Not searched. Clear the search box and expand the folder to see what is in it.")) { Icon = "dot", IsMuted = true }, depth + 1));
+                rows.Add((new ExplorerNode(node.Id + "|unsearched", ExplorerNodeKind.Message, Localizer.Get("msg.solutionExplorerViewModel.notSearched", "Not searched. Clear the search box and expand the folder to see what is in it.")) { Icon = "dot", IsMuted = true }, depth + 1));
             }
 
             return true;
@@ -2709,7 +2708,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         {
             case { Kind: ExplorerNodeKind.SolutionFolder, SolutionFolderId: { } id, Name: var current }:
             {
-                var name = await _shell.Dialogs.InputAsync(Localizer.Get("msg.solutionExplorerViewModel.renameSolutionFolder", "Rename Solution Folder"), Localizer.Get("msg.solutionExplorerViewModel.newName", "New name:"), current, n => string.IsNullOrWhiteSpace(n) || n.IndexOfAny(['/', '\\']) >= 0 ? "Enter a name without slashes." : null).ConfigureAwait(true);
+                var name = await _shell.Dialogs.InputAsync(Localizer.Get("msg.solutionExplorerViewModel.renameSolutionFolder", "Rename Solution Folder"), Localizer.Get("msg.solutionExplorerViewModel.newName", "New name:"), current, n => string.IsNullOrWhiteSpace(n) || n.IndexOfAny(['/', '\\']) >= 0 ? Localizer.Get("msg.solutionExplorerViewModel.enterANameWithoutSlashes", "Enter a name without slashes.") : null).ConfigureAwait(true);
                 if (name is not null && name != current)
                 {
                     await TryAsync(() => _shell.Solutions.RenameSolutionFolderAsync(id, name, CancellationToken.None)).ConfigureAwait(true);
@@ -2724,7 +2723,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
                 var current = System.IO.Path.GetFileName(path);
                 var stem = Node.Kind == ExplorerNodeKind.Folder ? current.Length : System.IO.Path.GetFileNameWithoutExtension(current).Length;
                 var name = await _shell.Dialogs.InputAsync(
-                    Node.Kind == ExplorerNodeKind.Project ? "Rename Project File" : "Rename",
+                    Node.Kind == ExplorerNodeKind.Project ? Localizer.Get("msg.solutionExplorerViewModel.renameProjectFile", "Rename Project File") : Localizer.Get("msg.solutionExplorerViewModel.rename", "Rename"),
                     Localizer.Format("msg.solutionExplorerViewModel.newNameFor", "New name for '{0}':", current),
                     current,
                     n => n == current ? null : ValidateName(directory, n, current),
@@ -2774,7 +2773,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
     }
 
-    private static string TrashName => OperatingSystem.IsWindows() ? "Recycle Bin" : "Trash";
+    private static string TrashName => OperatingSystem.IsWindows() ? Localizer.Get("msg.solutionExplorerViewModel.recycleBin", "Recycle Bin") : Localizer.Get("msg.solutionExplorerViewModel.trash", "Trash");
 
     public void Cut() => _clipboard = Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Folder, Path: { } path, IsLinked: false } ? ([path], true) : _clipboard;
 
@@ -2879,7 +2878,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     public async Task AddSolutionFolderAsync()
     {
         var parent = Node is { Kind: ExplorerNodeKind.SolutionFolder, SolutionFolderId: { } id } ? id : null;
-        var name = await _shell.Dialogs.InputAsync(Localizer.Get("msg.solutionExplorerViewModel.newSolutionFolder", "New Solution Folder"), Localizer.Get("msg.solutionExplorerViewModel.name", "Name:"), "New Folder", n => string.IsNullOrWhiteSpace(n) || n.IndexOfAny(['/', '\\']) >= 0 ? "Enter a name without slashes." : null).ConfigureAwait(true);
+        var name = await _shell.Dialogs.InputAsync(Localizer.Get("msg.solutionExplorerViewModel.newSolutionFolder", "New Solution Folder"), Localizer.Get("msg.solutionExplorerViewModel.name", "Name:"), "New Folder", n => string.IsNullOrWhiteSpace(n) || n.IndexOfAny(['/', '\\']) >= 0 ? Localizer.Get("msg.solutionExplorerViewModel.enterANameWithoutSlashes", "Enter a name without slashes.") : null).ConfigureAwait(true);
         if (name is not null)
         {
             await TryAsync(() => _shell.Solutions.AddSolutionFolderAsync(name, parent, CancellationToken.None)).ConfigureAwait(true);
@@ -2904,7 +2903,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             return;
         }
 
-        if (await _shell.Palette.ShowAsync(candidates, $"Add a project reference to {System.IO.Path.GetFileNameWithoutExtension(project)}").ConfigureAwait(true) is { Tag: string reference })
+        if (await _shell.Palette.ShowAsync(candidates, Localizer.Format("msg.solutionExplorerViewModel.addAProjectReferenceTo", "Add a project reference to {0}", System.IO.Path.GetFileNameWithoutExtension(project))).ConfigureAwait(true) is { Tag: string reference })
         {
             await TryAsync(() => _shell.Solutions.AddProjectReferenceAsync(project, reference, CancellationToken.None)).ConfigureAwait(true);
         }
@@ -2942,17 +2941,17 @@ public sealed class SolutionExplorerViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            return "Enter a name.";
+            return Localizer.Get("msg.solutionExplorerViewModel.enterAName", "Enter a name.");
         }
 
         if (name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0 || name.IndexOfAny(['/', '\\']) >= 0 || name is "." or "..")
         {
-            return "The name contains characters that aren't allowed in file names.";
+            return Localizer.Get("msg.solutionExplorerViewModel.nameHasInvalidCharacters", "The name contains characters that aren't allowed in file names.");
         }
 
         var target = System.IO.Path.Combine(directory, name);
         var caseOnlyRename = current is not null && string.Equals(current, name, StringComparison.OrdinalIgnoreCase);
-        return !caseOnlyRename && (File.Exists(target) || Directory.Exists(target)) ? $"'{name}' already exists here." : null;
+        return !caseOnlyRename && (File.Exists(target) || Directory.Exists(target)) ? Localizer.Format("msg.solutionExplorerViewModel.alreadyExistsHere", "'{0}' already exists here.", name) : null;
     }
 
     /// <summary>

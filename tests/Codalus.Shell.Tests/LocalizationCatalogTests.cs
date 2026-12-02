@@ -13,7 +13,7 @@ namespace Codalus.Shell.Tests;
 /// </summary>
 public sealed partial class LocalizationCatalogTests
 {
-    private static readonly string[] s_generatedPrefixes = ["command.", "category.", "setting.", "settingCategory.", "toolWindow.", "menu.", "msg."];
+    private static readonly string[] s_generatedPrefixes = ["command.", "category.", "setting.", "settingCategory.", "toolWindow.", "menu.", "menuItem.", "msg."];
 
     private static readonly JsonSerializerOptions s_catalogJson = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -89,6 +89,12 @@ public sealed partial class LocalizationCatalogTests
         foreach (var rule in workbench.Menus.Rules.Where(r => r is { Submenu: not null, Title: not null } && r.Source == ContributionSource.Shell))
         {
             expected[$"menu.{rule.Submenu}"] = rule.Title!;
+        }
+
+        // An entry's own title, where it isn't its command's (Solution Explorer's Build, File → Open → Folder…).
+        foreach (var rule in workbench.Menus.Rules.Where(r => r is { Submenu: null, Title: not null } && r.Source == ContributionSource.Shell))
+        {
+            expected[Workbench.Menus.MenuRegistry.TitleKey(rule)] = rule.Title!;
         }
 
         // The Start page's tips and keyboard schemes, looked up by their command's or scheme's id.

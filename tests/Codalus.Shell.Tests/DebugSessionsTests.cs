@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Codalus.Debugging;
@@ -102,6 +103,26 @@ public sealed class DebugSessionsTests
         var log = f.Shell.DebugLog.GetText();
         Assert.True(log.Contains("[Partner] The program has exited with code", StringComparison.Ordinal) && log.Contains("[Debuggee] The program has exited with code", StringComparison.Ordinal),
             "Each program's exit is in the Debug Console:\n" + log);
+
+        // #648: each line a program wrote starts with its name, and the console's picker shows one program's output alone,
+        // the session's own lines with it.
+        // A line of its own, ended by \r\n on Windows (CI, run 46795577392).
+        Assert.True(
+            Regex.IsMatch(log, @"(?m)^\[Partner\] partner says partner\r?$") && Regex.IsMatch(log, @"(?m)^\[Debuggee\] total="),
+            "Each program's lines start with its name in the Debug Console:\n" + log);
+        f.Shell.Layout.ShowToolWindow(DebugConsoleViewModel.ToolWindowId);
+        var console = f.Shell.DebugConsole;
+        await ShellFixture.PumpUntil(() => console.ShowsPrograms && f.Window.GetVisualDescendants().OfType<DebugConsoleView>().Any());
+        Assert.Equal(["Debuggee", "Partner"], console.Programs.Where(p => !p.IsAll).Select(p => p.Name).Order());
+        var view = f.Window.GetVisualDescendants().OfType<DebugConsoleView>().Single();
+        console.Selected = console.Programs.Single(p => p.Name == "Partner");
+        await ShellFixture.PumpUntil(
+            () => view.Text.Contains("partner says partner", StringComparison.Ordinal) && view.Text.Contains("The program has exited with code", StringComparison.Ordinal),
+            describe: () => "Partner's view:\n" + view.Text);
+        Assert.DoesNotContain("total=", view.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("[Partner]", view.Text, StringComparison.Ordinal);
+        console.Clear();
+        await ShellFixture.PumpUntil(() => !console.ShowsPrograms && console.Selected.IsAll);
 
         // Saved with the solution: reopening it brings the startup projects back.
         f.Shell.SaveEditorSession();

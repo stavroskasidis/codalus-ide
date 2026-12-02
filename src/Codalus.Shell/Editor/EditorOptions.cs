@@ -236,6 +236,23 @@ public interface IEditorServices
     /// <summary>Quick Info's Add to Chat: sends a diagnostic and the code around it to AI Chat (AI on only).</summary>
     Task AddDiagnosticToChatAsync(CodeEditorController editor, Diagnostic diagnostic) => Task.CompletedTask;
 
+    /// <summary>What the find boxes share with each other and with Find and Replace (as in the classic IDE), or null: the box keeps its own.</summary>
+    ViewModels.FindOptionsState? FindState => null;
+
+    /// <summary>The scopes the find box offers, in order (folders that Find and Replace browsed to after them).</summary>
+    IReadOnlyList<string> FindBoxScopes => [ViewModels.FindScopes.Selection, ViewModels.FindScopes.CurrentDocument];
+
+    /// <summary>
+    /// The find box with a scope of several files, past its document's last match (first, when
+    /// <paramref name="backwards"/>): opens the next file of the scope after <paramref name="path"/> that has a match, with
+    /// its first match (last) selected and its find box open, focused when <paramref name="focusBox"/>. False when no
+    /// other file has one.
+    /// </summary>
+    Task<bool> FindInScopeAsync(string? path, bool backwards, bool focusBox) => Task.FromResult(false);
+
+    /// <summary>The find box's Replace All with a scope of several files: Find and Replace's (it asks first).</summary>
+    Task ReplaceAllInScopeAsync() => Task.CompletedTask;
+
     EditorOptions Options { get; }
 
     EditorTheme Theme { get; }

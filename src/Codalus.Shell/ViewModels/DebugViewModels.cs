@@ -1157,18 +1157,74 @@ public sealed class DebugConsoleViewModel : ObservableObject
     public const string ToolWindowId = "debug.console";
 
     private readonly DebugService _debugger;
+    private readonly DebugConsoleChannels _channels;
     private readonly List<string> _history = [];
     private string _input = string.Empty;
     private int _historyIndex;
+    private DebugConsoleProgram _selected;
 
-    public DebugConsoleViewModel(DebugService debugger, OutputChannel channel, EditorFont font)
+    public DebugConsoleViewModel(DebugService debugger, DebugConsoleChannels channels, EditorFont font)
     {
         _debugger = debugger;
-        Channel = channel;
+        _channels = channels;
         Font = font;
+        _selected = new DebugConsoleProgram(Localizer.Get("msg.debugConsole.allPrograms", "All programs"), channels.All, IsAll: true);
+        Programs.Add(_selected);
+        channels.ProgramsChanged += (_, _) => Ui.Post(RefreshPrograms);
+        RefreshPrograms();
     }
 
-    public OutputChannel Channel { get; }
+    /// <summary>The console's channel: every program's output, and where evaluations go.</summary>
+    public OutputChannel Channel => _channels.All;
+
+    /// <summary>The picker's entries (#648): All programs, then each program of the session that wrote output.</summary>
+    public ObservableCollection<DebugConsoleProgram> Programs { get; } = [];
+
+    /// <summary>Whether the picker shows: once a session has two programs or more. A session of one looks as it always did.</summary>
+    public bool ShowsPrograms => Programs.Count > 2;
+
+    /// <summary>The picker's choice. It stays until the program's view goes (a new session, Clear All).</summary>
+    public DebugConsoleProgram Selected
+    {
+        get => _selected;
+        set
+        {
+            if (value is not null && SetField(ref _selected, value))
+            {
+                OnPropertyChanged(nameof(Shown));
+            }
+        }
+    }
+
+    /// <summary>The channel the console shows: <see cref="Channel"/>, or the chosen program's.</summary>
+    public OutputChannel Shown => _selected.Channel;
+
+    private void RefreshPrograms()
+    {
+        var names = _channels.Programs;
+        for (var i = Programs.Count - 1; i >= 1; i--)
+        {
+            if (!names.Contains(Programs[i].Name, StringComparer.Ordinal) || _channels.Channel(Programs[i].Name) != Programs[i].Channel)
+            {
+                Programs.RemoveAt(i);
+            }
+        }
+
+        foreach (var name in names)
+        {
+            if (!Programs.Any(p => !p.IsAll && string.Equals(p.Name, name, StringComparison.Ordinal)) && _channels.Channel(name) is { } channel)
+            {
+                Programs.Add(new DebugConsoleProgram(name, channel));
+            }
+        }
+
+        if (!Programs.Contains(_selected))
+        {
+            Selected = Programs[0];
+        }
+
+        OnPropertyChanged(nameof(ShowsPrograms));
+    }
 
     public EditorFont Font { get; }
 
@@ -1218,6 +1274,9 @@ public sealed class DebugConsoleViewModel : ObservableObject
     public void Clear() => Channel.Clear();
 }
 
+/// <summary>An entry of the Debug Console's program picker: All programs (<see cref="IsAll"/>) or one program's view (#648).</summary>
+public sealed record DebugConsoleProgram(string Name, OutputChannel Channel, bool IsAll = false);
+
 /// <summary>A row of the Breakpoints window: a source breakpoint (<see cref="Spec"/>) or a function breakpoint (<see cref="Function"/>).</summary>
 public sealed class BreakpointRow : ObservableObject
 {
@@ -1243,7 +1302,7 @@ public sealed class BreakpointRow : ObservableObject
 
     public BreakpointState? State { get; }
 
-    public string Location => Spec is { } spec ? $"{System.IO.Path.GetFileName(spec.Path)}, line {spec.Line}" : $"Function {Function!.Name}";
+    public string Location => Spec is { } spec ? Localizer.Format("msg.debugViewModels.fileLine", "{0}, line {1}", System.IO.Path.GetFileName(spec.Path), spec.Line) : Localizer.Format("msg.debugViewModels.function", "Function {0}", Function!.Name);
 
     public string Labels => Spec?.Labels ?? Function?.Labels ?? string.Empty;
 
@@ -1251,12 +1310,12 @@ public sealed class BreakpointRow : ObservableObject
 
     public string Details => string.Join("; ", new[]
     {
-        (Spec?.Condition ?? Function?.Condition) is { } c ? "when " + c : null,
-        Spec?.HitCondition is { } h ? "hit count " + h : null,
-        Spec?.Filter is { } f ? "filter " + f : null,
-        Spec?.LogMessage is { } m ? "log \"" + m + "\"" : null,
-        Spec?.Temporary == true ? "temporary" : null,
-        Spec?.DependsOn is { } d ? $"after {System.IO.Path.GetFileName(d.Path)}, line {d.Line}" : null,
+        (Spec?.Condition ?? Function?.Condition) is { } c ? Localizer.Format("msg.debugViewModels.when", "when {0}", c) : null,
+        Spec?.HitCondition is { } h ? Localizer.Format("msg.debugViewModels.hitCount", "hit count {0}", h) : null,
+        Spec?.Filter is { } f ? Localizer.Format("msg.debugViewModels.filter", "filter {0}", f) : null,
+        Spec?.LogMessage is { } m ? Localizer.Format("msg.debugViewModels.log", "log \"{0}\"", m) : null,
+        Spec?.Temporary == true ? Localizer.Get("msg.debugViewModels.temporary", "temporary") : null,
+        Spec?.DependsOn is { } d ? Localizer.Format("msg.debugViewModels.afterFileLine", "after {0}, line {1}", System.IO.Path.GetFileName(d.Path), d.Line) : null,
         State is { Verified: false, Message: { } message } ? message : null,
     }.OfType<string>());
 
@@ -1282,7 +1341,24 @@ public sealed class BreakpointRow : ObservableObject
         || Details.Contains(filter, StringComparison.OrdinalIgnoreCase)
         || (Spec?.Path.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false);
 
-    public string AccessibleName => $"Breakpoint {Location}{(Enabled ? string.Empty : ", disabled")}{(HasLabels ? ", labels " + Labels : string.Empty)}{(Details.Length > 0 ? ", " + Details : string.Empty)}";
+    public string AccessibleName
+    {
+        get
+        {
+            var name = Localizer.Format("msg.debugViewModels.breakpointName", "Breakpoint {0}", Location);
+            if (!Enabled)
+            {
+                name = Localizer.Format("msg.debugViewModels.nameDisabled", "{0}, disabled", name);
+            }
+
+            if (HasLabels)
+            {
+                name = Localizer.Format("msg.debugViewModels.nameLabels", "{0}, labels {1}", name, Labels);
+            }
+
+            return Details.Length > 0 ? Localizer.Format("msg.debugViewModels.nameDetails", "{0}, {1}", name, Details) : name;
+        }
+    }
 }
 
 /// <summary>
@@ -1465,7 +1541,7 @@ internal static class VariableEditing
                 return null;
             }
 
-            return "This value can't be changed.";
+            return Localizer.Get("msg.debugViewModels.valueCantBeChanged", "This value can't be changed.");
         }
         catch (Exception ex) when (ex is DapException or DapConnectionLostException or InvalidOperationException)
         {

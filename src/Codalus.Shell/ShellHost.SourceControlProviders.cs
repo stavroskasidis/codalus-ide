@@ -5,6 +5,7 @@ using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
 using Codalus.Workbench.Commands;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Menus;
 using Codalus.Workbench.ToolWindows;
 
@@ -53,7 +54,37 @@ public sealed partial class ShellHost
                 await Ui.RunAsync(() => OpenSourceControlDiffAsync(provider, path)).ConfigureAwait(false);
                 return null;
             });
+
+        // For plugins (API 1.5.0): any two texts, a shelved file against the version it was shelved from.
+        Workbench.Commands.Register(
+            new CommandDescriptor(OpenTextDiffCommand, "Compare Two Versions", ContributionSource.Shell) { ShowInPalette = false },
+            async (args, _) =>
+            {
+                if (args.Count < 5 || args.Take(5).Any(a => a.ValueKind != System.Text.Json.JsonValueKind.String))
+                {
+                    throw new ArgumentException($"{OpenTextDiffCommand} expects the file's path, the left side's title and text, and the right side's title and text.");
+                }
+
+                var (path, leftTitle, left, rightTitle, right) = (args[0].GetString()!, args[1].GetString()!, args[2].GetString()!, args[3].GetString()!, args[4].GetString()!);
+                await Ui.RunAsync(() => OpenTextDiffAsync(path, leftTitle, left, rightTitle, right)).ConfigureAwait(false);
+                return null;
+            });
     }
+
+    /// <summary>Two texts of a file, from a plugin, compared (<c>workbench.openDiff</c>).</summary>
+    public async Task OpenTextDiffAsync(string path, string leftTitle, string left, string rightTitle, string right)
+    {
+        var viewModel = new DiffViewModel(path, $"text:{path}|{leftTitle}|{rightTitle}", leftTitle, () => Task.FromResult(left), rightTitle, () => Task.FromResult(right));
+        var document = NewDiffDocument(viewModel);
+        await document.ViewModel.LoadAsync().ConfigureAwait(true);
+        Layout.OpenDocument(document, focus: true);
+    }
+
+    /// <summary>
+    /// Opens two texts a plugin gives in the diff (plugin API 1.5.0): the file they're versions of (it names the document
+    /// and picks the colors), the left side's title and text, then the right side's.
+    /// </summary>
+    public const string OpenTextDiffCommand = "workbench.openDiff";
 
     /// <summary>Opens a provider's file compared with its original: the provider's id, then the path (plugin API 1.4.0).</summary>
     public const string OpenSourceControlChangeCommand = "sourceControl.openChange";
@@ -66,7 +97,7 @@ public sealed partial class ShellHost
         var providers = Plugins.SourceControls;
         if (providers.Count == 0)
         {
-            return new ViewNodeDto("stack") { Children = [new ViewNodeDto("text") { Text = "No plugin provides source control here. Git is in Git Changes.", Style = "muted" }] };
+            return new ViewNodeDto("stack") { Children = [new ViewNodeDto("text") { Text = Localizer.Get("msg.sourceControlProviders.noProvider", "No plugin provides source control here. Git is in Git Changes."), Style = "muted" }] };
         }
 
         var children = new List<ViewNodeDto>();
@@ -79,8 +110,8 @@ public sealed partial class ShellHost
                 Orientation = "horizontal",
                 Children =
                 [
-                    new ViewNodeDto("textbox") { Id = "message:" + provider.Id, Value = _scmMessages.GetValueOrDefault(provider.Id), Placeholder = provider.InputPlaceholder ?? "Message" },
-                    new ViewNodeDto("button") { Id = "accept:" + provider.Id, Text = provider.AcceptLabel ?? "Commit", Style = "primary" },
+                    new ViewNodeDto("textbox") { Id = "message:" + provider.Id, Value = _scmMessages.GetValueOrDefault(provider.Id), Placeholder = provider.InputPlaceholder ?? Localizer.Get("msg.sourceControlProviders.message", "Message") },
+                    new ViewNodeDto("button") { Id = "accept:" + provider.Id, Text = provider.AcceptLabel ?? Localizer.Get("msg.sourceControlProviders.commit", "Commit"), Style = "primary" },
                 ],
             });
             foreach (var group in provider.Groups)
@@ -89,7 +120,7 @@ public sealed partial class ShellHost
                 children.Add(new ViewNodeDto("table")
                 {
                     Id = $"group:{provider.Id}:{group.Id}",
-                    Columns = ["", "File"],
+                    Columns = ["", Localizer.Get("msg.sourceControlProviders.file", "File")],
                     Rows = [.. group.Resources.Select(r => new[] { r.Status, Path.GetRelativePath(provider.Root, r.Path) })],
                 });
             }
@@ -113,7 +144,7 @@ public sealed partial class ShellHost
                 var message = _scmMessages.GetValueOrDefault(parts[1]) ?? string.Empty;
                 if (message.Trim().Length == 0)
                 {
-                    StatusBar.ShowMessage("Enter a message first.", TimeSpan.FromSeconds(4));
+                    StatusBar.ShowMessage(Localizer.Get("msg.sourceControlProviders.enterAMessageFirst", "Enter a message first."), TimeSpan.FromSeconds(4));
                     return;
                 }
 
@@ -125,7 +156,7 @@ public sealed partial class ShellHost
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or Codalus.Rpc.JsonRpcRemoteException or Codalus.Rpc.JsonRpcConnectionLostException)
                 {
-                    Workbench.Notifications.Error($"The commit failed: {ex.Message}");
+                    Workbench.Notifications.Error(Localizer.Format("msg.sourceControlProviders.theCommitFailed", "The commit failed: {0}", ex.Message));
                 }
 
                 break;

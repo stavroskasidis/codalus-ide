@@ -289,7 +289,7 @@ internal sealed class ShellFixture : IAsyncDisposable
     /// <summary>
     /// A left click raised on the headless window itself, as an OS raises one: nothing else runs before or after it. Use it
     /// for a double-click. Avalonia.Headless's own MouseDown and MouseUp extensions run the dispatcher's jobs and force up to
-    /// ten render ticks before and after each event (12.1.6's HeadlessWindowExtensions.RunJobsOnImpl), and the window stamps
+    /// ten render ticks before and after each event (12.2.1's HeadlessWindowExtensions.RunJobsOnImpl, unchanged from 12.1.6), and the window stamps
     /// an event with its stopwatch as it's raised, so whatever the first click starts pushes the second press later: 238 ms
     /// apart on an idle Linux session, 693 ms on Linux CI (run 45758630133), past the 500 ms double-click time, and the two
     /// presses count one click each. An OS stamps a press when it happens, so a slow frame doesn't split a user's

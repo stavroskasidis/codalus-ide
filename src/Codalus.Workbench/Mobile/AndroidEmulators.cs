@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Mobile;
 
@@ -233,15 +234,15 @@ public static class AndroidEmulators
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            return "Enter a name.";
+            return Localizer.Get("msg.androidEmulators.enterName", "Enter a name.");
         }
 
         if (!name.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-'))
         {
-            return "Use only letters, digits, '.', '_' and '-'.";
+            return Localizer.Get("msg.androidEmulators.invalidName", "Use only letters, digits, '.', '_' and '-'.");
         }
 
-        return existing.Any(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)) ? $"There's already an emulator named {name}." : null;
+        return existing.Any(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)) ? Localizer.Format("msg.androidEmulators.nameTaken", "There's already an emulator named {0}.", name) : null;
     }
 
     /// <summary>A name for a new emulator of <paramref name="device"/> on <paramref name="apiLevel"/>: <c>Pixel_7_API_35</c>, then <c>_2</c>….</summary>

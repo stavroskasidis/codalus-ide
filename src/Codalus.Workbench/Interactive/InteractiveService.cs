@@ -1,6 +1,7 @@
 using Codalus.Interactive.Protocol;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Rpc;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Interactive;
 
@@ -191,7 +192,7 @@ public sealed class InteractiveService : IAsyncDisposable
         }
         catch (JsonRpcConnectionLostException)
         {
-            return new ExecuteResult(false, null, "The interactive host exited. The state was reset.", [], 0);
+            return new ExecuteResult(false, null, Localizer.Get("msg.interactive.hostExited", "The interactive host exited. The state was reset."), [], 0);
         }
     }
 

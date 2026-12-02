@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Plugins;
 
 namespace Codalus.Shell;
@@ -65,11 +66,12 @@ public sealed partial class ShellHost
         }
 
         var seconds = plugin.ActivationTime?.TotalSeconds ?? 0;
+        var turnOff = Localizer.Get("msg.pluginPerformance.turnItOff", "Turn It Off");
         if (await Workbench.Notifications.Warning(
-                $"{plugin.DisplayName} took {seconds:0.0} s to start, and it has been slow in {sessions.Length} sessions. Plugins share their host, so a slow one delays the others.",
-                "Turn It Off", "Show Plugins").Result.ConfigureAwait(true) is { } choice)
+                Localizer.Format("msg.pluginPerformance.tookSecondsToStart", "{0} took {1:0.0} s to start, and it has been slow in {2} sessions. Plugins share their host, so a slow one delays the others.", plugin.DisplayName, seconds, sessions.Length),
+                turnOff, Localizer.Get("msg.pluginPerformance.showPlugins", "Show Plugins")).Result.ConfigureAwait(true) is { } choice)
         {
-            if (choice == "Turn It Off")
+            if (choice == turnOff)
             {
                 await SetPluginTurnedOffAsync(plugin.Id, off: true).ConfigureAwait(true);
             }

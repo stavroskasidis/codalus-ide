@@ -115,4 +115,20 @@ public sealed class SourceControlProviderTests
         await Assert.ThrowsAnyAsync<ArgumentException>(() => f.Shell.Workbench.Commands.ExecuteAsync(ShellHost.OpenSourceControlChangeCommand, [JsonSerializer.SerializeToElement("other-scm"), JsonSerializer.SerializeToElement(a)], CancellationToken.None));
         await Assert.ThrowsAnyAsync<ArgumentException>(() => f.Shell.Workbench.Commands.ExecuteAsync(ShellHost.OpenSourceControlChangeCommand, [], CancellationToken.None));
     }
+
+    [AvaloniaFact]
+    public async Task A_plugin_opens_two_texts_of_a_file_in_the_diff()
+    {
+        await using var f = ShellFixture.Create();
+        var path = Path.Combine(f.UserData, "Program.cs");
+
+        // workbench.openDiff (plugin API 1.5.0): the file, then each side's title and text.
+        await f.Shell.Workbench.Commands.ExecuteAsync(ShellHost.OpenTextDiffCommand, [.. new[] { path, "Program.cs;C12", "class A {}\n", "Shelved", "class B {}\n" }.Select(a => JsonSerializer.SerializeToElement(a))], CancellationToken.None);
+
+        await ShellFixture.PumpUntil(() => f.Shell.Layout.ActiveDocument is DiffDocument, seconds: 30);
+        var diff = ((DiffDocument)f.Shell.Layout.ActiveDocument!).ViewModel;
+        Assert.Equal("Program.cs;C12", diff.OldTitle);
+        Assert.Equal("Shelved", diff.NewTitle);
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => f.Shell.Workbench.Commands.ExecuteAsync(ShellHost.OpenTextDiffCommand, [JsonSerializer.SerializeToElement(path)], CancellationToken.None));
+    }
 }

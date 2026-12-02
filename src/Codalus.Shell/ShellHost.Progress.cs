@@ -3,6 +3,7 @@ using Codalus.Projects.Protocol;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Commands;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Notifications;
 
 namespace Codalus.Shell;
@@ -40,15 +41,17 @@ public sealed partial class ShellHost
         Builds.Started += (_, request) => Ui.Post(() =>
         {
             _buildTask?.End();
-            var what = request.Project is { } project ? Path.GetFileNameWithoutExtension(project) : Solutions.Solution?.Name ?? "the solution";
-            var verb = request.Target switch
+            var what = request.Project is { } project ? Path.GetFileNameWithoutExtension(project) : Solutions.Solution?.Name ?? Localizer.Get("msg.progress.theSolution", "the solution");
+            // The targets are BuildTargets' (lower case); this compared "Rebuild", "Clean" and "Publish", so every task said Building.
+            var title = request.Target.ToLowerInvariant() switch
             {
-                "Rebuild" => "Rebuilding",
-                "Clean" => "Cleaning",
-                "Publish" => "Publishing",
-                _ => "Building",
+                BuildTargets.Rebuild => Localizer.Format("msg.progress.rebuilding", "Rebuilding {0}", what),
+                BuildTargets.Clean => Localizer.Format("msg.progress.cleaning", "Cleaning {0}", what),
+                BuildTargets.Publish => Localizer.Format("msg.progress.publishing", "Publishing {0}", what),
+                BuildTargets.Pack => Localizer.Format("msg.progress.packing", "Packing {0}", what),
+                _ => Localizer.Format("msg.progress.building", "Building {0}", what),
             };
-            _buildTask = Workbench.Progress.Begin($"{verb} {what}", "Build", () => Builds.Cancel());
+            _buildTask = Workbench.Progress.Begin(title, "Build", () => Builds.Cancel());
         });
         Builds.Finished += (_, _) => Ui.Post(() =>
         {
@@ -66,9 +69,11 @@ public sealed partial class ShellHost
             return;
         }
 
-        _loadTask ??= Workbench.Progress.Begin("Loading projects", "Solution");
+        _loadTask ??= Workbench.Progress.Begin(Localizer.Get("msg.progress.loadingProjects", "Loading projects"), "Solution");
         _loadTask.Report(
-            $"Loading project {progress.Evaluated + 1} of {progress.Total}" + (progress.Current is { } current ? ": " + current : string.Empty),
+            progress.Current is { } current
+                ? Localizer.Format("msg.progress.loadingProjectOfCurrent", "Loading project {0} of {1}: {2}", progress.Evaluated + 1, progress.Total, current)
+                : Localizer.Format("msg.progress.loadingProjectOf", "Loading project {0} of {1}", progress.Evaluated + 1, progress.Total),
             100.0 * progress.Evaluated / progress.Total);
     }
 
@@ -76,7 +81,7 @@ public sealed partial class ShellHost
     {
         if (Solutions.RestoreState == "running")
         {
-            _restoreTask ??= Workbench.Progress.Begin("Restoring packages", "NuGet");
+            _restoreTask ??= Workbench.Progress.Begin(Localizer.Get("msg.progress.restoringPackages", "Restoring packages"), "NuGet");
         }
         else
         {
@@ -86,9 +91,11 @@ public sealed partial class ShellHost
     }
 
     /// <summary>What a task says in the status bar: its message (which names what it's on), else its title.</summary>
-    private static string Describe(ProgressTask task) =>
-        (task.Message is { Length: > 0 } message ? message : task.Title + "…")
-        + (task.IsCancellationRequested ? " (cancelling)" : string.Empty);
+    private static string Describe(ProgressTask task)
+    {
+        var text = task.Message is { Length: > 0 } message ? message : task.Title + "…";
+        return task.IsCancellationRequested ? Localizer.Format("msg.progress.cancelling", "{0} (cancelling)", text) : text;
+    }
 
     private void UpdateProgressStatus()
     {
@@ -100,7 +107,7 @@ public sealed partial class ShellHost
         }
 
         var shown = running[^1];
-        var text = Describe(shown) + (running.Count > 1 ? $"  (+{running.Count - 1} more)" : string.Empty);
+        var text = running.Count > 1 ? Localizer.Format("msg.progress.andMore", "{0}  (+{1} more)", Describe(shown), running.Count - 1) : Describe(shown);
         var tooltip = string.Join('\n', running.Select(t => $"{t.Source}: {Describe(t)}"
             + (t.Percent is { } percent ? " (" + Math.Round(percent).ToString(CultureInfo.InvariantCulture) + "%)" : string.Empty)));
         StatusBar.SetProgress(text, shown.Percent, running.Any(t => t.Cancellable && !t.IsCancellationRequested), tooltip);
@@ -112,7 +119,7 @@ public sealed partial class ShellHost
         var running = Workbench.Progress.Running;
         if (running.Count == 0)
         {
-            StatusBar.ShowMessage("Nothing is running.", TimeSpan.FromSeconds(3));
+            StatusBar.ShowMessage(Localizer.Get("msg.progress.nothingIsRunning", "Nothing is running."), TimeSpan.FromSeconds(3));
             return;
         }
 
@@ -120,10 +127,10 @@ public sealed partial class ShellHost
         {
             Detail = t.Source
                 + (t.Percent is { } percent ? " · " + Math.Round(percent).ToString(CultureInfo.InvariantCulture) + "%" : string.Empty)
-                + (t.Cancellable && !t.IsCancellationRequested ? " · choose to cancel" : string.Empty),
+                + (t.Cancellable && !t.IsCancellationRequested ? " · " + Localizer.Get("msg.progress.chooseToCancel", "choose to cancel") : string.Empty),
             Tag = t,
         }).ToList();
-        if (await Palette.ShowAsync(items, "Running tasks").ConfigureAwait(true) is { Tag: ProgressTask { Cancellable: true } task })
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.progress.runningTasks", "Running tasks")).ConfigureAwait(true) is { Tag: ProgressTask { Cancellable: true } task })
         {
             task.Cancel();
         }

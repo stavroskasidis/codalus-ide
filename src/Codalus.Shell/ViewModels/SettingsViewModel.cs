@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows.Input;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Settings;
 
 namespace Codalus.Shell.ViewModels;
@@ -15,7 +16,7 @@ public sealed class SettingsDocument : ShellDocument
     public SettingsDocument(SettingsViewModel viewModel)
     {
         Id = DocumentId;
-        Title = "Settings";
+        Title = Localizer.Get("msg.settings.documentTitle", "Settings");
         ViewModel = viewModel;
     }
 
@@ -26,11 +27,15 @@ public sealed class SettingsDocument : ShellDocument
 
 /// <summary>
 /// A node of the Options tree (M29): All Settings, a group (Environment, Text Editor…) or a category in it. A group
-/// shows the settings of all its categories.
+/// shows the settings of all its categories. <see cref="Name"/> is the name it's known by (English), which picks its icon and
+/// its group; <see cref="Title"/> is what shows, in the display language.
 /// </summary>
 public sealed record SettingCategoryViewModel(string Name, int Count, bool IsAll = false)
 {
-    public string Label => $"{Name} ({Count})";
+    /// <summary>The node's name in the display language (the name until it's set).</summary>
+    public string Title { get; init; } = Name;
+
+    public string Label => $"{Title} ({Count})";
 
     /// <summary>The node's icon, in its palette color (M34h, docs/design/controls/Options.dc.html).</summary>
     public string Icon => IsAll ? "list" : IconOf(Name);
@@ -132,7 +137,7 @@ public sealed class SettingsViewModel : ObservableObject
 
     public string FilePath => Scope == SettingScope.Workspace ? _settings.WorkspaceFile! : _settings.UserFile;
 
-    public string FileLabel => Scope == SettingScope.Workspace ? $"Workspace settings: {FilePath}" : $"User settings: {FilePath}";
+    public string FileLabel => Scope == SettingScope.Workspace ? Localizer.Format("msg.settings.workspaceSettingsFile", "Workspace settings: {0}", FilePath) : Localizer.Format("msg.settings.userSettingsFile", "User settings: {0}", FilePath);
 
     public bool HasWorkspace => _settings.WorkspaceFile is not null;
 
@@ -165,7 +170,9 @@ public sealed class SettingsViewModel : ObservableObject
     }
 
     /// <summary>The page's header (M34h): the chosen node of the tree, its icon, and how many settings it shows and are changed.</summary>
-    public string PageTitle => _selectedCategory?.Name ?? "All Settings";
+    public string PageTitle => _selectedCategory?.Title ?? AllSettingsTitle;
+
+    private static string AllSettingsTitle => Localizer.Get("msg.settings.allSettings", "All Settings");
 
     public string PageIcon => _selectedCategory?.Icon ?? "list";
 
@@ -174,8 +181,10 @@ public sealed class SettingsViewModel : ObservableObject
         get
         {
             var modified = Items.Count(i => i.IsModified);
-            var count = Items.Count == 1 ? "1 setting" : $"{Items.Count.ToString(CultureInfo.CurrentCulture)} settings";
-            return modified == 0 ? count : $"{count} · {modified.ToString(CultureInfo.CurrentCulture)} modified";
+            var count = Items.Count == 1
+                ? Localizer.Get("msg.settings.oneSetting", "1 setting")
+                : Localizer.Format("msg.settings.nSettings", "{0} settings", Items.Count.ToString(CultureInfo.CurrentCulture));
+            return modified == 0 ? count : Localizer.Format("msg.settings.countModified", "{0} · {1} modified", count, modified.ToString(CultureInfo.CurrentCulture));
         }
     }
 
@@ -285,15 +294,17 @@ public sealed class SettingsViewModel : ObservableObject
 
         var selected = _selectedCategory?.Name;
         Categories.Clear();
-        Categories.Add(new SettingCategoryViewModel("All Settings", _all.Count, IsAll: true));
+        Categories.Add(new SettingCategoryViewModel("All Settings", _all.Count, IsAll: true) { Title = AllSettingsTitle });
+        // Grouped by the categories' own names (OptionsGroup knows them in English), shown and sorted by their titles.
         foreach (var group in _all.GroupBy(i => OptionsGroup(i.Category), StringComparer.Ordinal).OrderBy(g => Array.IndexOf(s_groups, g.Key)))
         {
             var categories = group.GroupBy(i => i.Category, StringComparer.OrdinalIgnoreCase)
-                .OrderBy(c => c.Key, StringComparer.CurrentCultureIgnoreCase)
-                .Select(c => new SettingCategoryViewModel(c.Key, c.Count()))
+                .Select(c => new SettingCategoryViewModel(c.Key, c.Count()) { Title = c.First().CategoryTitle })
+                .OrderBy(c => c.Title, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
             Categories.Add(new SettingCategoryViewModel(group.Key, group.Count())
             {
+                Title = GroupTitle(group.Key),
                 Children = categories,
                 Categories = categories.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase),
             });
@@ -307,6 +318,19 @@ public sealed class SettingsViewModel : ObservableObject
 
     private static readonly string[] s_groups =
         ["Environment", "Text Editor", "Projects and Solutions", "Debugging", "Source Control", "Testing", "Terminal and Interactive", "Other"];
+
+    /// <summary>A group of the Options tree in the display language.</summary>
+    internal static string GroupTitle(string group) => group switch
+    {
+        "Environment" => Localizer.Get("msg.settings.group.environment", "Environment"),
+        "Text Editor" => Localizer.Get("msg.settings.group.textEditor", "Text Editor"),
+        "Projects and Solutions" => Localizer.Get("msg.settings.group.projectsAndSolutions", "Projects and Solutions"),
+        "Debugging" => Localizer.Get("msg.settings.group.debugging", "Debugging"),
+        "Source Control" => Localizer.Get("msg.settings.group.sourceControl", "Source Control"),
+        "Testing" => Localizer.Get("msg.settings.group.testing", "Testing"),
+        "Terminal and Interactive" => Localizer.Get("msg.settings.group.terminalAndInteractive", "Terminal and Interactive"),
+        _ => Localizer.Get("msg.settings.group.other", "Other"),
+    };
 
     /// <summary>The Options group of a category (or of a key prefix, for settings without one), as a classic IDE arranges them.</summary>
     internal static string OptionsGroup(string category)
@@ -397,7 +421,11 @@ public abstract class SettingItemViewModel : ObservableObject
 
     public string Title => Descriptor.DisplayTitle;
 
+    /// <summary>The category's own name (English), which places the setting in the Options tree.</summary>
     public string Category => Descriptor.DisplayCategory;
+
+    /// <summary>The category in the display language.</summary>
+    public string CategoryTitle => Descriptor.DisplayCategoryTitle;
 
     public string? Description => Descriptor.Description;
 
@@ -411,7 +439,7 @@ public abstract class SettingItemViewModel : ObservableObject
 
     public bool HasStatus => !string.IsNullOrEmpty(Status);
 
-    public string Heading => $"{Category}: {Title}";
+    public string Heading => $"{CategoryTitle}: {Title}";
 
     /// <summary>Whether the page shows the category before the title (a group, All Settings or a search; M34h).</summary>
     public bool ShowCategory
@@ -432,7 +460,7 @@ public abstract class SettingItemViewModel : ObservableObject
     /// <summary>A boolean is one check box whose label is its title (M34h).</summary>
     public virtual bool IsBool => false;
 
-    public string AccessibleName => IsModified ? $"{Heading} (modified)" : Heading;
+    public string AccessibleName => IsModified ? Localizer.Format("msg.settings.modifiedAccessibleName", "{0} (modified)", Heading) : Heading;
 
     public bool IsModified
     {
@@ -478,6 +506,7 @@ public abstract class SettingItemViewModel : ObservableObject
         Key.Contains(word, StringComparison.OrdinalIgnoreCase)
         || Title.Contains(word, StringComparison.OrdinalIgnoreCase)
         || Category.Contains(word, StringComparison.OrdinalIgnoreCase)
+        || CategoryTitle.Contains(word, StringComparison.OrdinalIgnoreCase)
         || (Description?.Contains(word, StringComparison.OrdinalIgnoreCase) ?? false);
 
     public void Refresh()
@@ -517,11 +546,11 @@ public abstract class SettingItemViewModel : ObservableObject
         }
         catch (IOException ex)
         {
-            Error = $"Could not write settings.json: {ex.Message}";
+            Error = Localizer.Format("msg.settings.couldNotWriteSettingsJson", "Could not write settings.json: {0}", ex.Message);
         }
         catch (UnauthorizedAccessException ex)
         {
-            Error = $"Could not write settings.json: {ex.Message}";
+            Error = Localizer.Format("msg.settings.couldNotWriteSettingsJson", "Could not write settings.json: {0}", ex.Message);
         }
     }
 
@@ -565,7 +594,7 @@ public sealed class EnumSettingViewModel : SettingItemViewModel
     public EnumSettingViewModel(SettingDescriptor descriptor, SettingsService settings, Func<SettingScope> scope)
         : base(descriptor, settings, scope)
     {
-        Options = [.. descriptor.Enum!.Select((value, i) => new EnumOption(value, value, descriptor.EnumDescriptions?.ElementAtOrDefault(i)))];
+        Options = [.. descriptor.Enum!.Select((value, i) => new EnumOption(value, descriptor.EnumItemLabels?.ElementAtOrDefault(i) ?? value, descriptor.EnumDescriptions?.ElementAtOrDefault(i)))];
         Refresh();
     }
 
@@ -612,10 +641,22 @@ public class TextSettingViewModel : SettingItemViewModel
 
     public string? Watermark => Descriptor.Type switch
     {
-        SettingType.StringArray => "One value per line",
-        SettingType.Object => "A JSON object, such as { \"comments\": \"#6A9955\" }",
-        SettingType.Integer => "An integer" + Range(),
-        SettingType.Number => "A number" + Range(),
+        SettingType.StringArray => Localizer.Get("msg.settings.watermarkOneValuePerLine", "One value per line"),
+        SettingType.Object => Localizer.Get("msg.settings.watermarkJsonObject", "A JSON object, such as { \"comments\": \"#6A9955\" }"),
+        SettingType.Integer => (Invariant(Descriptor.Minimum), Invariant(Descriptor.Maximum)) switch
+        {
+            ({ } min, { } max) => Localizer.Format("msg.settings.watermarkIntegerFromTo", "An integer from {0} to {1}", min, max),
+            ({ } min, null) => Localizer.Format("msg.settings.watermarkIntegerAtLeast", "An integer ≥ {0}", min),
+            (null, { } max) => Localizer.Format("msg.settings.watermarkIntegerAtMost", "An integer ≤ {0}", max),
+            _ => Localizer.Get("msg.settings.watermarkInteger", "An integer"),
+        },
+        SettingType.Number => (Invariant(Descriptor.Minimum), Invariant(Descriptor.Maximum)) switch
+        {
+            ({ } min, { } max) => Localizer.Format("msg.settings.watermarkNumberFromTo", "A number from {0} to {1}", min, max),
+            ({ } min, null) => Localizer.Format("msg.settings.watermarkNumberAtLeast", "A number ≥ {0}", min),
+            (null, { } max) => Localizer.Format("msg.settings.watermarkNumberAtMost", "A number ≤ {0}", max),
+            _ => Localizer.Get("msg.settings.watermarkNumber", "A number"),
+        },
         _ => null,
     };
 
@@ -638,10 +679,10 @@ public class TextSettingViewModel : SettingItemViewModel
                 value = Json(number.ToString("R", CultureInfo.InvariantCulture));
                 break;
             case SettingType.Integer:
-                Error = "Expected an integer.";
+                Error = Localizer.Get("msg.settings.expectedAnInteger", "Expected an integer.");
                 return;
             case SettingType.Number:
-                Error = "Expected a number.";
+                Error = Localizer.Get("msg.settings.expectedANumber", "Expected a number.");
                 return;
             case SettingType.Object:
                 try
@@ -649,7 +690,7 @@ public class TextSettingViewModel : SettingItemViewModel
                     using var document = JsonDocument.Parse(text.Length == 0 ? "{}" : text);
                     if (document.RootElement.ValueKind != JsonValueKind.Object)
                     {
-                        Error = "Expected a JSON object.";
+                        Error = Localizer.Get("msg.settings.expectedAJsonObject", "Expected a JSON object.");
                         return;
                     }
 
@@ -657,7 +698,7 @@ public class TextSettingViewModel : SettingItemViewModel
                 }
                 catch (JsonException ex)
                 {
-                    Error = "Not valid JSON: " + ex.Message;
+                    Error = Localizer.Format("msg.settings.notValidJson", "Not valid JSON: {0}", ex.Message);
                     return;
                 }
 
@@ -689,13 +730,8 @@ public class TextSettingViewModel : SettingItemViewModel
         Error = null;
     }
 
-    private string Range() => (Descriptor.Minimum, Descriptor.Maximum) switch
-    {
-        ({ } min, { } max) => string.Create(CultureInfo.InvariantCulture, $" from {min} to {max}"),
-        ({ } min, null) => string.Create(CultureInfo.InvariantCulture, $" ≥ {min}"),
-        (null, { } max) => string.Create(CultureInfo.InvariantCulture, $" ≤ {max}"),
-        _ => string.Empty,
-    };
+    /// <summary>A bound as the setting's JSON writes it (a dot for decimals, whatever the display language).</summary>
+    private static string? Invariant(double? bound) => bound?.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>A path setting (<see cref="SettingDescriptor.Browse"/>): its text with a Browse button (<see cref="Controls.PathBox"/>).</summary>

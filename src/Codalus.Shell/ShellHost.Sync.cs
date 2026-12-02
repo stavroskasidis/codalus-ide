@@ -72,14 +72,14 @@ public sealed partial class ShellHost
         {
             var kind = await Palette.ShowAsync(
                 [
-                    new QuickPickItem("A Folder…") { Detail = "One that another tool syncs, such as a cloud drive", Tag = "folder" },
-                    new QuickPickItem("A Git Repository…") { Detail = "Any remote you can push to; a gist's clone URL works", Tag = "git" },
-                ], "Sync settings with").ConfigureAwait(true) is { Tag: string picked } ? picked : null;
+                    new QuickPickItem(Localizer.Get("msg.sync.aFolder", "A Folder…")) { Detail = Localizer.Get("msg.sync.oneThatAnotherToolSyncs", "One that another tool syncs, such as a cloud drive"), Tag = "folder" },
+                    new QuickPickItem(Localizer.Get("msg.sync.aGitRepository", "A Git Repository…")) { Detail = Localizer.Get("msg.sync.anyRemoteYouCanPushTo", "Any remote you can push to; a gist's clone URL works"), Tag = "git" },
+                ], Localizer.Get("msg.sync.syncSettingsWith", "Sync settings with")).ConfigureAwait(true) is { Tag: string picked } ? picked : null;
             target = kind switch
             {
-                "folder" => Window is { } window ? await window.PickFolderAsync("Sync Settings with a Folder").ConfigureAwait(true) : null,
+                "folder" => Window is { } window ? await window.PickFolderAsync(Localizer.Get("msg.sync.syncSettingsWithAFolder", "Sync Settings with a Folder")).ConfigureAwait(true) : null,
                 "git" => await Dialogs.InputAsync(Localizer.Get("msg.sync.syncSettingsWithAGitRepository", "Sync Settings with a Git Repository"), Localizer.Get("msg.sync.theRepositorysUrl", "The repository's URL"), string.Empty,
-                    url => SettingsSync.IsGitTarget(url.Trim()) ? null : "A Git URL: https://…, ssh://…, git@host:path or ….git").ConfigureAwait(true),
+                    url => SettingsSync.IsGitTarget(url.Trim()) ? null : Localizer.Get("msg.sync.aGitUrl", "A Git URL: https://…, ssh://…, git@host:path or ….git")).ConfigureAwait(true),
                 _ => null,
             };
         }
@@ -154,7 +154,7 @@ public sealed partial class ShellHost
                 case SyncOutcome.UpToDate or SyncOutcome.Pushed:
                     if (!quiet)
                     {
-                        StatusBar.ShowMessage(result.Outcome == SyncOutcome.Pushed ? "Settings synced." : "Settings are up to date.", TimeSpan.FromSeconds(4));
+                        StatusBar.ShowMessage(result.Outcome == SyncOutcome.Pushed ? Localizer.Get("msg.sync.settingsSynced", "Settings synced.") : Localizer.Get("msg.sync.settingsAreUpToDate", "Settings are up to date."), TimeSpan.FromSeconds(4));
                     }
 
                     break;
@@ -168,14 +168,16 @@ public sealed partial class ShellHost
                     await sync.ResolveAsync(target, LocalSyncDocument(), push: false, CancellationToken.None).ConfigureAwait(true);
                     break;
                 case SyncOutcome.Conflict:
+                    var useSynced = Localizer.Get("msg.sync.useSynced", "Use Synced");
+                    var keepMine = Localizer.Get("msg.sync.keepMine", "Keep Mine");
                     var choice = await Workbench.Notifications.Warning(
-                        Localizer.Format("msg.sync.settingsChangedBothHereAndIn", "Settings changed both here and in {0} since the last sync. Which do you keep?", target), "Use Synced", "Keep Mine").Result.ConfigureAwait(true);
-                    if (choice == "Use Synced")
+                        Localizer.Format("msg.sync.settingsChangedBothHereAndIn", "Settings changed both here and in {0} since the last sync. Which do you keep?", target), useSynced, keepMine).Result.ConfigureAwait(true);
+                    if (choice == useSynced)
                     {
                         await ApplySyncedAsync(result.Remote!).ConfigureAwait(true);
                         await sync.ResolveAsync(target, LocalSyncDocument(), push: false, CancellationToken.None).ConfigureAwait(true);
                     }
-                    else if (choice == "Keep Mine")
+                    else if (choice == keepMine)
                     {
                         await sync.ResolveAsync(target, LocalSyncDocument(), push: true, CancellationToken.None).ConfigureAwait(true);
                     }

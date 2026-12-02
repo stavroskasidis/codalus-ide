@@ -654,7 +654,7 @@ public sealed partial class ShellHost : IEditorServices
         {
             if (await client.MetadataTextAsync(uri, CancellationToken.None).ConfigureAwait(true) is not { } metadata)
             {
-                ShowMessage("The type could not be decompiled.");
+                ShowMessage(Localizer.Get("msg.editor.theTypeCouldNotBeDecompiled", "The type could not be decompiled."));
                 return null;
             }
 
@@ -667,7 +667,7 @@ public sealed partial class ShellHost : IEditorServices
         }
         else
         {
-            ShowMessage("The generated file is no longer available.");
+            ShowMessage(Localizer.Get("msg.editor.theGeneratedFileIsNoLongerAvailable", "The generated file is no longer available."));
             return null;
         }
 
@@ -901,12 +901,12 @@ public sealed partial class ShellHost : IEditorServices
         }
 
         var text = Solutions.DesignTimeProgress is { Completed: false, Total: > 0 } building
-            ? $"$(refresh) Loading C# projects {building.Built}/{building.Total}…"
-            : "$(refresh) Analyzing C# projects…";
+            ? Localizer.Format("msg.editor.loadingCSharpProjects", "$(refresh) Loading C# projects {0}/{1}…", building.Built, building.Total)
+            : Localizer.Get("msg.editor.analyzingCSharpProjects", "$(refresh) Analyzing C# projects…");
         Workbench.StatusBar.Set(new StatusBarItem("codalus.languageStatus", status.State == WorkspaceStates.Ready ? string.Empty : text, StatusBarAlignment.Left, 50, StatusSource)
         {
             Visible = status.State != WorkspaceStates.Ready,
-            Tooltip = $"{status.Projects} project(s) loaded in the C# language service",
+            Tooltip = Localizer.Format("msg.editor.projectsLoadedInLanguageService", "{0} project(s) loaded in the C# language service", status.Projects),
         });
     }
 
@@ -958,7 +958,7 @@ public sealed partial class ShellHost : IEditorServices
         {
             var items = locations.Select(l => new QuickPickItem($"{Path.GetFileName(DocumentUris.ToPath(l.Uri) ?? DocumentUris.GeneratedPath(l.Uri))}({l.Range.Start.Line + 1})")
             {
-                Detail = DocumentUris.ToPath(l.Uri) ?? "generated",
+                Detail = DocumentUris.ToPath(l.Uri) ?? Localizer.Get("msg.editor.generated", "generated"),
                 Tag = l,
             }).ToList();
             if (await Palette.ShowAsync(items, title).ConfigureAwait(true) is not { Tag: Location picked })
@@ -1223,8 +1223,9 @@ public sealed partial class ShellHost : IEditorServices
 
     private async Task ResolveConflictAsync(CodeDocument model)
     {
-        var choice = await Workbench.Notifications.Warning(Localizer.Format("msg.editor.changedOnDiskAndYouHave", "{0} changed on disk, and you have unsaved changes.", model.Name), "Reload", "Keep Mine").Result.ConfigureAwait(false);
-        if (choice == "Reload")
+        var reload = Localizer.Get("msg.editor.reload", "Reload");
+        var choice = await Workbench.Notifications.Warning(Localizer.Format("msg.editor.changedOnDiskAndYouHave", "{0} changed on disk, and you have unsaved changes.", model.Name), reload, Localizer.Get("msg.editor.keepMine", "Keep Mine")).Result.ConfigureAwait(false);
+        if (choice == reload)
         {
             await Ui.RunAsync(async () =>
             {
@@ -1369,12 +1370,12 @@ public sealed partial class ShellHost : IEditorServices
         var items = Layout.Documents
             .Select(d => new QuickPickItem(d.Title)
             {
-                Detail = (d.IsPinned ? "pinned · " : d.IsPreview ? "preview · " : string.Empty) + d.FilePath,
+                Detail = d.IsPinned ? Localizer.Format("msg.editor.pinnedDocument", "pinned · {0}", d.FilePath) : d.IsPreview ? Localizer.Format("msg.editor.previewDocument", "preview · {0}", d.FilePath) : d.FilePath,
                 Icon = d.HasTabIcon ? d.TabIcon : null,
                 Tag = d,
             })
             .ToList();
-        if (items.Count > 0 && await Palette.ShowAsync(items, "Open documents").ConfigureAwait(true) is { Tag: Docking.ShellDocument document })
+        if (items.Count > 0 && await Palette.ShowAsync(items, Localizer.Get("msg.editor.openDocuments", "Open documents")).ConfigureAwait(true) is { Tag: Docking.ShellDocument document })
         {
             Layout.OpenDocument(document, focus: true);
         }
@@ -1474,14 +1475,20 @@ public sealed partial class ShellHost : IEditorServices
         const string source = StatusSource + ".document";
         var caret = controller.Caret;
         var model = editor.Model;
-        var position = $"Ln {caret.Line}, Col {caret.Column}" + (caret.SelectionLength > 0 ? $" ({caret.SelectionLength} selected)" : string.Empty) + (caret.Carets > 1 ? $" · {caret.Carets} carets" : string.Empty);
+        var position = (caret.SelectionLength > 0, caret.Carets > 1) switch
+        {
+            (true, true) => Localizer.Format("msg.editor.positionSelectedCarets", "Ln {0}, Col {1} ({2} selected) · {3} carets", caret.Line, caret.Column, caret.SelectionLength, caret.Carets),
+            (true, false) => Localizer.Format("msg.editor.positionSelected", "Ln {0}, Col {1} ({2} selected)", caret.Line, caret.Column, caret.SelectionLength),
+            (false, true) => Localizer.Format("msg.editor.positionCarets", "Ln {0}, Col {1} · {2} carets", caret.Line, caret.Column, caret.Carets),
+            _ => Localizer.Format("msg.editor.position", "Ln {0}, Col {1}", caret.Line, caret.Column),
+        };
         Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.position", position, StatusBarAlignment.Right, 900, source) { AccessibleName = position, Command = "editor.action.gotoLine" });
-        var indentation = controller.Editor.Options.ConvertTabsToSpaces ? $"Spaces: {controller.Editor.Options.IndentationSize}" : $"Tab Size: {controller.Editor.Options.IndentationSize}";
+        var indentation = controller.Editor.Options.ConvertTabsToSpaces ? Localizer.Format("msg.editor.indentationSpaces", "Spaces: {0}", controller.Editor.Options.IndentationSize) : Localizer.Format("msg.editor.indentationTabSize", "Tab Size: {0}", controller.Editor.Options.IndentationSize);
         Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.indentation", indentation, StatusBarAlignment.Right, 890, source));
-        Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.encoding", model.Format.EncodingName, StatusBarAlignment.Right, 880, source) { Tooltip = "Encoding" });
-        Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.eol", model.Format.LineEndingName, StatusBarAlignment.Right, 870, source) { Tooltip = "Line endings (click to change)", Command = "editor.action.changeEndOfLine" });
-        var language = model.LanguageId is { } id ? Workbench.LanguageDefinitions.Get(id)?.Name ?? id : "Plain Text";
-        Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.language", language, StatusBarAlignment.Right, 860, source) { Tooltip = "Language" });
+        Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.encoding", model.Format.EncodingName, StatusBarAlignment.Right, 880, source) { Tooltip = Localizer.Get("msg.editor.encoding", "Encoding") });
+        Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.eol", model.Format.LineEndingName, StatusBarAlignment.Right, 870, source) { Tooltip = Localizer.Get("msg.editor.lineEndingsClickToChange", "Line endings (click to change)"), Command = "editor.action.changeEndOfLine" });
+        var language = model.LanguageId is { } id ? Workbench.LanguageDefinitions.Get(id)?.Name ?? id : Localizer.Get("msg.editor.plainText", "Plain Text");
+        Workbench.StatusBar.Set(new StatusBarItem("codalus.editor.language", language, StatusBarAlignment.Right, 860, source) { Tooltip = Localizer.Get("msg.editor.language", "Language") });
         Workbench.Context.Set("editorHasSelection", caret.SelectionLength > 0);
         Workbench.Context.Set("editorHasMultipleSelections", caret.Carets > 1);
     }
@@ -1504,14 +1511,14 @@ public sealed partial class ShellHost : IEditorServices
             var command = BuiltIns.ViewCommandPrefix + ErrorListViewModel.ToolWindowId;
             Workbench.StatusBar.Set(new StatusBarItem("codalus.problems.errors", $"$(error) {errors}", StatusBarAlignment.Left, 100, StatusSource)
             {
-                Tooltip = $"{errors} error(s): open the Error List",
-                AccessibleName = $"{errors} errors",
+                Tooltip = Localizer.Format("msg.editor.errorsOpenErrorList", "{0} error(s): open the Error List", errors),
+                AccessibleName = Localizer.Format("msg.editor.errorsAccessible", "{0} errors", errors),
                 Command = command,
             });
             Workbench.StatusBar.Set(new StatusBarItem("codalus.problems.warnings", $"$(warning) {warnings}", StatusBarAlignment.Left, 99, StatusSource)
             {
-                Tooltip = $"{warnings} warning(s): open the Error List",
-                AccessibleName = $"{warnings} warnings",
+                Tooltip = Localizer.Format("msg.editor.warningsOpenErrorList", "{0} warning(s): open the Error List", warnings),
+                AccessibleName = Localizer.Format("msg.editor.warningsAccessible", "{0} warnings", warnings),
                 Command = command,
             });
         }, Avalonia.Threading.DispatcherPriority.Background);
@@ -1526,7 +1533,7 @@ public sealed partial class ShellHost : IEditorServices
         }
 
         var items = new[] { new QuickPickItem("LF") { Tag = "\n" }, new QuickPickItem("CRLF") { Tag = "\r\n" } };
-        if (await Palette.ShowAsync(items, "Select the line ending").ConfigureAwait(true) is not { Tag: string lineEnding })
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.editor.selectTheLineEnding", "Select the line ending")).ConfigureAwait(true) is not { Tag: string lineEnding })
         {
             return;
         }

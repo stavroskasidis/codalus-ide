@@ -150,7 +150,7 @@ public sealed partial class PluginDescription
         }
         catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException)
         {
-            return new PluginDescription(null, directory, isBuiltIn) { State = PluginState.Invalid, Error = $"Cannot read {PluginManifest.FileName}: {ex.Message}" };
+            return new PluginDescription(null, directory, isBuiltIn) { State = PluginState.Invalid, Error = Localization.Localizer.Format("msg.pluginDescription.cannotReadManifest", "Cannot read {0}: {1}", PluginManifest.FileName, ex.Message) };
         }
 
         var plugin = new PluginDescription(manifest, directory, isBuiltIn);
@@ -239,7 +239,7 @@ public sealed partial class PluginDescription
         if (!range!.Satisfies(SemanticVersion.Parse(PluginMethods.ApiVersion)))
         {
             State = PluginState.Incompatible;
-            Error = $"Requires plugin API {range} but this version of Codalus IDE provides {PluginMethods.ApiVersion}.";
+            Error = Localization.Localizer.Format("msg.pluginDescription.requiresPluginApi", "Requires plugin API {0} but this version of Codalus IDE provides {1}.", range, PluginMethods.ApiVersion);
             return;
         }
 
@@ -299,6 +299,42 @@ public sealed partial class PluginDescription
             var problems = new List<string>();
             KeybindingService.TryParseRule(binding, KeybindingSource.Plugin, platform, Id, problems);
             warnings.AddRange(problems);
+        }
+
+        var toolbarIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var toolbar in c?.Toolbars ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(toolbar.Id) || string.IsNullOrWhiteSpace(toolbar.Title) || toolbar.Id == "standard" || !toolbarIds.Add(toolbar.Id))
+            {
+                warnings.Add($"Ignoring toolbar '{toolbar.Id}': it needs a unique id (not 'standard') and a title.");
+            }
+        }
+
+        var toolbarItemIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in c?.ToolbarItems ?? [])
+        {
+            var where = item.Location is { } location && (PluginToolbars.Locations.Contains(location)
+                || (location.StartsWith(PluginToolbars.ToolbarPrefix, StringComparison.Ordinal) && toolbarIds.Contains(location[PluginToolbars.ToolbarPrefix.Length..])));
+            if (string.IsNullOrWhiteSpace(item.Id) || !toolbarItemIds.Add(item.Id) || !where || !PluginToolbars.Kinds.Contains(item.Kind))
+            {
+                warnings.Add($"Ignoring toolbar item '{item.Id}': it needs a unique id, a location ({string.Join(", ", PluginToolbars.Locations)} or toolbar/<one of this plugin's toolbars>) and a kind ({string.Join(", ", PluginToolbars.Kinds)}).");
+                continue;
+            }
+
+            if (item.Kind is not ("label" or "menuButton") && (item.Command is null || !commandIds.Contains(item.Command)))
+            {
+                warnings.Add($"Toolbar item '{item.Id}' needs a command this plugin declares.");
+            }
+
+            foreach (var command in (item.Items ?? []).Where(i => !commandIds.Contains(i)))
+            {
+                warnings.Add($"Toolbar item '{item.Id}' refers to '{command}', which this plugin does not declare.");
+            }
+
+            if (!WhenClause.TryParse(item.When, out _, out var error))
+            {
+                warnings.Add($"Toolbar item '{item.Id}': its when-clause doesn't parse, so it always shows ({error})");
+            }
         }
 
         foreach (var window in c?.ToolWindows ?? [])

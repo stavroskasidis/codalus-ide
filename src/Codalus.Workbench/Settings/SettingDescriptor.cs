@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Codalus.Workbench.Commands;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Settings;
 
@@ -65,9 +66,22 @@ public sealed record SettingDescriptor(string Key, SettingType Type, JsonElement
 
     public string? Category { get; init; }
 
+    /// <summary>
+    /// <see cref="Category"/> in the display language (the shell's settings, from the catalogue), which the Settings page
+    /// shows. <see cref="Category"/> stays the name the category is known by, which places it in the Options tree.
+    /// </summary>
+    public string? CategoryTitle { get; init; }
+
     public IReadOnlyList<string>? Enum { get; init; }
 
     public IReadOnlyList<string>? EnumDescriptions { get; init; }
+
+    /// <summary>
+    /// What the Settings page's drop-down shows for each of <see cref="Enum"/>'s values instead of the value itself
+    /// (<c>enumItemLabels</c> in VS Code), as given: names that read the same in every language, such as each display
+    /// language named in itself.
+    /// </summary>
+    public IReadOnlyList<string>? EnumItemLabels { get; init; }
 
     /// <summary>
     /// False when the enum's names are found at run time and aren't text to translate (the terminal's shells, M23c):
@@ -88,6 +102,9 @@ public sealed record SettingDescriptor(string Key, SettingType Type, JsonElement
 
     public string DisplayCategory => Category ?? (Key.LastIndexOf('.') is var i and > 0 ? Key[..i] : "General");
 
+    /// <summary>The category as the Settings page shows it: <see cref="CategoryTitle"/>, else <see cref="DisplayCategory"/>.</summary>
+    public string DisplayCategoryTitle => CategoryTitle ?? DisplayCategory;
+
     public string DisplayTitle => Title ?? Humanize(Key[(Key.LastIndexOf('.') + 1)..]);
 
     public static SettingDescriptor Create(string key, string defaultJson, SettingType type, ContributionSource source)
@@ -102,19 +119,19 @@ public sealed record SettingDescriptor(string Key, SettingType Type, JsonElement
         switch (Type)
         {
             case SettingType.Boolean when value.ValueKind is not (JsonValueKind.True or JsonValueKind.False):
-                return "Expected true or false.";
+                return Localizer.Get("msg.settingDescriptor.expectedBoolean", "Expected true or false.");
             case SettingType.String when value.ValueKind != JsonValueKind.String:
-                return "Expected a string.";
+                return Localizer.Get("msg.settingDescriptor.expectedString", "Expected a string.");
             case SettingType.String when Enum is { Count: > 0 } && !Enum.Contains(value.GetString()!):
-                return $"Expected one of: {string.Join(", ", Enum)}.";
+                return Localizer.Format("msg.settingDescriptor.expectedOneOf", "Expected one of: {0}.", string.Join(", ", Enum));
             case SettingType.Integer when value.ValueKind != JsonValueKind.Number || !value.TryGetInt64(out _):
-                return "Expected an integer.";
+                return Localizer.Get("msg.settingDescriptor.expectedInteger", "Expected an integer.");
             case SettingType.Number when value.ValueKind != JsonValueKind.Number:
-                return "Expected a number.";
+                return Localizer.Get("msg.settingDescriptor.expectedNumber", "Expected a number.");
             case SettingType.StringArray when value.ValueKind != JsonValueKind.Array || value.EnumerateArray().Any(e => e.ValueKind != JsonValueKind.String):
-                return "Expected an array of strings.";
+                return Localizer.Get("msg.settingDescriptor.expectedStringArray", "Expected an array of strings.");
             case SettingType.Object when value.ValueKind != JsonValueKind.Object:
-                return "Expected an object.";
+                return Localizer.Get("msg.settingDescriptor.expectedObject", "Expected an object.");
         }
 
         if (Type is SettingType.Integer or SettingType.Number)
@@ -122,12 +139,12 @@ public sealed record SettingDescriptor(string Key, SettingType Type, JsonElement
             var number = value.GetDouble();
             if (Minimum is { } min && number < min)
             {
-                return $"Must be at least {min.ToString(CultureInfo.InvariantCulture)}.";
+                return Localizer.Format("msg.settingDescriptor.atLeast", "Must be at least {0}.", min.ToString(CultureInfo.InvariantCulture));
             }
 
             if (Maximum is { } max && number > max)
             {
-                return $"Must be at most {max.ToString(CultureInfo.InvariantCulture)}.";
+                return Localizer.Format("msg.settingDescriptor.atMost", "Must be at most {0}.", max.ToString(CultureInfo.InvariantCulture));
             }
         }
 

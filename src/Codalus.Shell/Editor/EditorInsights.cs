@@ -11,6 +11,7 @@ using AvaloniaEdit.Rendering;
 using Codalus.LanguageServices.Client;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Editor;
 
@@ -1264,12 +1265,12 @@ public sealed class EditorInsights : IDisposable
 
     internal static string RelationTitle(string relation) => relation switch
     {
-        InheritanceRelations.Implements => "Implements",
-        InheritanceRelations.ImplementedBy => "Implemented by",
-        InheritanceRelations.Overrides => "Overrides",
-        InheritanceRelations.OverriddenBy => "Overridden by",
-        InheritanceRelations.Inherits => "Inherits from",
-        InheritanceRelations.InheritedBy => "Derived types",
+        InheritanceRelations.Implements => Localizer.Get("msg.editorInsights.implements", "Implements"),
+        InheritanceRelations.ImplementedBy => Localizer.Get("msg.editorInsights.implementedBy", "Implemented by"),
+        InheritanceRelations.Overrides => Localizer.Get("msg.editorInsights.overrides", "Overrides"),
+        InheritanceRelations.OverriddenBy => Localizer.Get("msg.editorInsights.overriddenBy", "Overridden by"),
+        InheritanceRelations.Inherits => Localizer.Get("msg.editorInsights.inheritsFrom", "Inherits from"),
+        InheritanceRelations.InheritedBy => Localizer.Get("msg.editorInsights.derivedTypes", "Derived types"),
         _ => relation,
     };
 

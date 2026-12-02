@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text.Json;
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Mobile;
 
@@ -60,13 +61,13 @@ public static class Distribution
 
     public static string Title(DistributionChannel channel) => channel switch
     {
-        DistributionChannel.AdHoc => "Ad Hoc",
+        DistributionChannel.AdHoc => Localizer.Get("msg.distribution.adHoc", "Ad Hoc"),
         DistributionChannel.GooglePlay => "Google Play",
         DistributionChannel.AppStore => "App Store Connect",
-        DistributionChannel.Enterprise => "Enterprise",
-        DistributionChannel.Development => "Development",
+        DistributionChannel.Enterprise => Localizer.Get("msg.distribution.enterprise", "Enterprise"),
+        DistributionChannel.Development => Localizer.Get("msg.distribution.development", "Development"),
         DistributionChannel.DeveloperId => "Developer ID",
-        DistributionChannel.Sideload => "Sideload",
+        DistributionChannel.Sideload => Localizer.Get("msg.distribution.sideload", "Sideload"),
         DistributionChannel.MicrosoftStore => "Microsoft Store",
         _ => channel.ToString(),
     };
@@ -74,16 +75,16 @@ public static class Distribution
     /// <summary>What the channel makes, in a sentence.</summary>
     public static string Description(MobilePlatform platform, DistributionChannel channel, bool packaged = true) => (platform, channel) switch
     {
-        (MobilePlatform.Android, DistributionChannel.AdHoc) => "A signed .apk to install on devices directly or share outside the store.",
-        (MobilePlatform.Android, DistributionChannel.GooglePlay) => "A signed Android App Bundle (.aab) to upload in the Play Console.",
-        (MobilePlatform.iOS, DistributionChannel.AppStore) => "An .ipa signed for App Store Connect and TestFlight, to upload with Transporter.",
-        (MobilePlatform.iOS, DistributionChannel.AdHoc) => "An .ipa for the devices an ad hoc provisioning profile lists.",
-        (MobilePlatform.iOS, DistributionChannel.Enterprise) => "An .ipa for an Apple Developer Enterprise Program's in-house distribution.",
-        (_, DistributionChannel.Development) => "Signed with a development profile, for the devices it lists.",
-        (MobilePlatform.MacCatalyst, DistributionChannel.AppStore) => "A signed installer package (.pkg) for the Mac App Store, to upload with Transporter.",
-        (MobilePlatform.MacCatalyst, DistributionChannel.DeveloperId) => "An app signed with Developer ID, to notarize and share outside the Mac App Store.",
-        (MobilePlatform.Windows, DistributionChannel.Sideload) => packaged ? "A signed .msix to install directly, with the certificate's .cer when it is a test certificate." : "The unpackaged app, self-contained, as a .zip.",
-        (MobilePlatform.Windows, DistributionChannel.MicrosoftStore) => "An .msixupload for Partner Center; the Store signs it, so no certificate is needed.",
+        (MobilePlatform.Android, DistributionChannel.AdHoc) => Localizer.Get("msg.distribution.androidAdHoc", "A signed .apk to install on devices directly or share outside the store."),
+        (MobilePlatform.Android, DistributionChannel.GooglePlay) => Localizer.Get("msg.distribution.androidGooglePlay", "A signed Android App Bundle (.aab) to upload in the Play Console."),
+        (MobilePlatform.iOS, DistributionChannel.AppStore) => Localizer.Get("msg.distribution.iosAppStore", "An .ipa signed for App Store Connect and TestFlight, to upload with Transporter."),
+        (MobilePlatform.iOS, DistributionChannel.AdHoc) => Localizer.Get("msg.distribution.iosAdHoc", "An .ipa for the devices an ad hoc provisioning profile lists."),
+        (MobilePlatform.iOS, DistributionChannel.Enterprise) => Localizer.Get("msg.distribution.iosEnterprise", "An .ipa for an Apple Developer Enterprise Program's in-house distribution."),
+        (_, DistributionChannel.Development) => Localizer.Get("msg.distribution.developmentDescription", "Signed with a development profile, for the devices it lists."),
+        (MobilePlatform.MacCatalyst, DistributionChannel.AppStore) => Localizer.Get("msg.distribution.macAppStore", "A signed installer package (.pkg) for the Mac App Store, to upload with Transporter."),
+        (MobilePlatform.MacCatalyst, DistributionChannel.DeveloperId) => Localizer.Get("msg.distribution.macDeveloperId", "An app signed with Developer ID, to notarize and share outside the Mac App Store."),
+        (MobilePlatform.Windows, DistributionChannel.Sideload) => packaged ? Localizer.Get("msg.distribution.windowsSideloadPackaged", "A signed .msix to install directly, with the certificate's .cer when it is a test certificate.") : Localizer.Get("msg.distribution.windowsSideloadUnpackaged", "The unpackaged app, self-contained, as a .zip."),
+        (MobilePlatform.Windows, DistributionChannel.MicrosoftStore) => Localizer.Get("msg.distribution.windowsMicrosoftStore", "An .msixupload for Partner Center; the Store signs it, so no certificate is needed."),
         _ => string.Empty,
     };
 

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Editor;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -109,21 +110,21 @@ public sealed class SymbolNodeViewModel : ObservableObject, ITreeRow
 
     public static string KindName(int kind) => kind switch
     {
-        SymbolKind.Namespace => "Namespace",
-        SymbolKind.Class => "Class",
-        SymbolKind.Interface => "Interface",
-        SymbolKind.Struct => "Struct",
-        SymbolKind.Enum => "Enum",
-        SymbolKind.EnumMember => "Enum member",
-        SymbolKind.Method => "Method",
-        SymbolKind.Constructor => "Constructor",
-        SymbolKind.Property => "Property",
-        SymbolKind.Field => "Field",
-        SymbolKind.Constant => "Constant",
-        SymbolKind.Event => "Event",
-        SymbolKind.Operator => "Operator",
-        SymbolKind.Function => "Delegate",
-        _ => "Symbol",
+        SymbolKind.Namespace => Localizer.Get("msg.navigationViewModels.kindNamespace", "Namespace"),
+        SymbolKind.Class => Localizer.Get("msg.navigationViewModels.kindClass", "Class"),
+        SymbolKind.Interface => Localizer.Get("msg.navigationViewModels.kindInterface", "Interface"),
+        SymbolKind.Struct => Localizer.Get("msg.navigationViewModels.kindStruct", "Struct"),
+        SymbolKind.Enum => Localizer.Get("msg.navigationViewModels.kindEnum", "Enum"),
+        SymbolKind.EnumMember => Localizer.Get("msg.navigationViewModels.kindEnumMember", "Enum member"),
+        SymbolKind.Method => Localizer.Get("msg.navigationViewModels.kindMethod", "Method"),
+        SymbolKind.Constructor => Localizer.Get("msg.navigationViewModels.kindConstructor", "Constructor"),
+        SymbolKind.Property => Localizer.Get("msg.navigationViewModels.kindProperty", "Property"),
+        SymbolKind.Field => Localizer.Get("msg.navigationViewModels.kindField", "Field"),
+        SymbolKind.Constant => Localizer.Get("msg.navigationViewModels.kindConstant", "Constant"),
+        SymbolKind.Event => Localizer.Get("msg.navigationViewModels.kindEvent", "Event"),
+        SymbolKind.Operator => Localizer.Get("msg.navigationViewModels.kindOperator", "Operator"),
+        SymbolKind.Function => Localizer.Get("msg.navigationViewModels.kindDelegate", "Delegate"),
+        _ => Localizer.Get("msg.navigationViewModels.kindSymbol", "Symbol"),
     };
 }
 
@@ -144,7 +145,7 @@ public sealed class DocumentOutlineViewModel : ObservableObject, IShownAware
     private CodeEditorController? _editor;
     private CodeEditorController? _shownEditor; // whose rows show
     private string _filter = string.Empty;
-    private string _message = "Open a document to see its outline.";
+    private string _message = Localizer.Get("msg.navigationViewModels.openDocumentForOutline", "Open a document to see its outline.");
     private SymbolNodeViewModel? _current;
     private bool _stale = true; // the rows wait for the window to be shown
     private int _generation; // the rebuild whose rows are wanted; an older one's are dropped
@@ -270,8 +271,8 @@ public sealed class DocumentOutlineViewModel : ObservableObject, IShownAware
         if (_editor is null || _editor.Insights.Symbols.Count == 0)
         {
             _building = false;
-            Message = _editor is null ? "Open a document to see its outline."
-                : _editor.Insights.SymbolsVersion < 0 ? "No outline for this document." : "This document has no symbols.";
+            Message = _editor is null ? Localizer.Get("msg.navigationViewModels.openDocumentForOutline", "Open a document to see its outline.")
+                : _editor.Insights.SymbolsVersion < 0 ? Localizer.Get("msg.navigationViewModels.noOutline", "No outline for this document.") : Localizer.Get("msg.navigationViewModels.noSymbols", "This document has no symbols.");
             Show([], _editor);
             return;
         }
@@ -290,7 +291,7 @@ public sealed class DocumentOutlineViewModel : ObservableObject, IShownAware
                 return;
             }
 
-            Message = filter.Length > 0 && rows.Count == 0 ? $"No symbols match '{filter}'." : string.Empty;
+            Message = filter.Length > 0 && rows.Count == 0 ? Localizer.Format("msg.navigationViewModels.noSymbolsMatch", "No symbols match '{0}'.", filter) : string.Empty;
             Show(rows, editor);
         }
         finally
@@ -480,7 +481,7 @@ public sealed class HierarchyNodeViewModel : ObservableObject
         _load = load;
         if (load is not null)
         {
-            Children.Add(Placeholder("Loading…"));
+            Children.Add(Placeholder(Localizer.Get("msg.navigationViewModels.loading", "Loading…")));
         }
     }
 
@@ -529,11 +530,11 @@ public sealed class HierarchyNodeViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            children = [Placeholder("Could not load: " + ex.Message)];
+            children = [Placeholder(Localizer.Format("msg.navigationViewModels.couldNotLoad", "Could not load: {0}", ex.Message))];
         }
 
         Children.Clear();
-        foreach (var child in children.Count == 0 ? [Placeholder("(none)")] : children)
+        foreach (var child in children.Count == 0 ? [Placeholder(Localizer.Get("msg.navigationViewModels.none", "(none)"))] : children)
         {
             Children.Add(child);
         }
@@ -550,7 +551,7 @@ public sealed class HierarchyViewModel(Func<Location, Task> open) : ObservableOb
 {
     public const string ToolWindowId = "hierarchy";
 
-    private string _title = "Call Hierarchy";
+    private string _title = Localizer.Get("msg.navigationViewModels.callHierarchy", "Call Hierarchy");
 
     public string Title
     {
@@ -591,7 +592,7 @@ public sealed class CodeDefinitionViewModel(Func<Location, Task> open, IEditorSe
 
     public const string ToolWindowId = "codeDefinition";
 
-    private string _title = "No definition at the caret.";
+    private string _title = Localizer.Get("msg.navigationViewModels.noDefinitionAtCaret", "No definition at the caret.");
     private string _text = string.Empty;
     private string? _languageId;
     private Location? _location;

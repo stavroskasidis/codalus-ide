@@ -1,5 +1,6 @@
 using System.Globalization;
 using Codalus.Workbench.Git;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Testing;
 
 namespace Codalus.Shell.Editor;
@@ -28,7 +29,9 @@ public static class LensDetails
         var latest = committed.MaxBy(r => r.Date)!;
         var authors = committed.Select(r => r.Author).Distinct(StringComparer.Ordinal).Count();
         var changes = committed.Select(r => r.Commit).Distinct(StringComparer.Ordinal).Count();
-        return $"{latest.Author}, {Ago(now - latest.Date)} | {Count(authors, "author")}, {Count(changes, "change")}";
+        return Localizer.Format("msg.lensDetails.history", "{0}, {1} | {2}, {3}", latest.Author, Ago(now - latest.Date),
+            authors == 1 ? Localizer.Get("msg.lensDetails.oneAuthor", "1 author") : Localizer.Format("msg.lensDetails.authors", "{0} authors", authors),
+            changes == 1 ? Localizer.Get("msg.lensDetails.oneChange", "1 change") : Localizer.Format("msg.lensDetails.changes", "{0} changes", changes));
     }
 
     /// <summary>A test's last outcome (<c>✓ Passed</c>), or a class's (<c>3/4 passing</c>); null for other nodes.</summary>
@@ -38,11 +41,11 @@ public static class LensDetails
         {
             return node.Outcome switch
             {
-                TestOutcome.Passed => node.Result?.Duration is { } duration ? $"✓ Passed ({Duration(duration)})" : "✓ Passed",
-                TestOutcome.Failed or TestOutcome.Errored => "✗ Failed",
-                TestOutcome.Skipped => "Skipped",
-                TestOutcome.Running or TestOutcome.Queued => "Running…",
-                _ => "Not run",
+                TestOutcome.Passed => node.Result?.Duration is { } duration ? Localizer.Format("msg.lensDetails.passedIn", "✓ Passed ({0})", Duration(duration)) : Localizer.Get("msg.lensDetails.passed", "✓ Passed"),
+                TestOutcome.Failed or TestOutcome.Errored => Localizer.Get("msg.lensDetails.failed", "✗ Failed"),
+                TestOutcome.Skipped => Localizer.Get("msg.lensDetails.skipped", "Skipped"),
+                TestOutcome.Running or TestOutcome.Queued => Localizer.Get("msg.lensDetails.running", "Running…"),
+                _ => Localizer.Get("msg.lensDetails.notRun", "Not run"),
             };
         }
 
@@ -55,30 +58,30 @@ public static class LensDetails
         var ran = leaves.Count(l => l.Outcome is TestOutcome.Passed or TestOutcome.Failed or TestOutcome.Errored);
         if (ran == 0)
         {
-            return Count(leaves.Count, "test") + ", not run";
+            return leaves.Count == 1 ? Localizer.Get("msg.lensDetails.oneTestNotRun", "1 test, not run") : Localizer.Format("msg.lensDetails.testsNotRun", "{0} tests, not run", leaves.Count);
         }
 
         var failed = leaves.Count(l => l.Outcome.IsFailure());
-        var passing = $"{leaves.Count(l => l.Outcome == TestOutcome.Passed)}/{leaves.Count} passing";
-        return failed > 0 ? $"✗ {passing}" : $"✓ {passing}";
+        var passed = leaves.Count(l => l.Outcome == TestOutcome.Passed);
+        return failed > 0
+            ? Localizer.Format("msg.lensDetails.passingWithFailures", "✗ {0}/{1} passing", passed, leaves.Count)
+            : Localizer.Format("msg.lensDetails.passing", "✓ {0}/{1} passing", passed, leaves.Count);
     }
 
     /// <summary><c>just now</c>, <c>5 minutes ago</c>, <c>yesterday</c>, <c>3 months ago</c>…</summary>
     public static string Ago(TimeSpan elapsed) => elapsed switch
     {
-        { TotalMinutes: < 1 } => "just now",
-        { TotalHours: < 1 } => Count((int)elapsed.TotalMinutes, "minute") + " ago",
-        { TotalDays: < 1 } => Count((int)elapsed.TotalHours, "hour") + " ago",
-        { TotalDays: < 2 } => "yesterday",
-        { TotalDays: < 31 } => Count((int)elapsed.TotalDays, "day") + " ago",
-        { TotalDays: < 365 } => Count((int)(elapsed.TotalDays / 30.4), "month") + " ago",
-        _ => Count((int)(elapsed.TotalDays / 365.25), "year") + " ago",
+        { TotalMinutes: < 1 } => Localizer.Get("msg.editingSafety.justNow", "just now"),
+        { TotalHours: < 1 } => (int)elapsed.TotalMinutes is var minutes && minutes == 1 ? Localizer.Get("msg.lensDetails.oneMinuteAgo", "1 minute ago") : Localizer.Format("msg.lensDetails.minutesAgo", "{0} minutes ago", minutes),
+        { TotalDays: < 1 } => (int)elapsed.TotalHours is var hours && hours == 1 ? Localizer.Get("msg.lensDetails.oneHourAgo", "1 hour ago") : Localizer.Format("msg.lensDetails.hoursAgo", "{0} hours ago", hours),
+        { TotalDays: < 2 } => Localizer.Get("msg.lensDetails.yesterday", "yesterday"),
+        { TotalDays: < 31 } => Localizer.Format("msg.lensDetails.daysAgo", "{0} days ago", (int)elapsed.TotalDays),
+        { TotalDays: < 365 } => (int)(elapsed.TotalDays / 30.4) is var months && months == 1 ? Localizer.Get("msg.lensDetails.oneMonthAgo", "1 month ago") : Localizer.Format("msg.lensDetails.monthsAgo", "{0} months ago", months),
+        _ => (int)(elapsed.TotalDays / 365.25) is var years && years == 1 ? Localizer.Get("msg.lensDetails.oneYearAgo", "1 year ago") : Localizer.Format("msg.lensDetails.yearsAgo", "{0} years ago", years),
     };
 
     private static string Duration(TimeSpan duration) =>
         duration.TotalSeconds < 1
             ? ((int)Math.Round(duration.TotalMilliseconds)).ToString(CultureInfo.InvariantCulture) + " ms"
             : duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s";
-
-    private static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 }

@@ -27,8 +27,11 @@ public sealed partial class ShellHost
     /// </summary>
     public const string DebugConsoleSetting = "debug.console";
 
-    /// <summary>A console window on Windows, as a classic IDE; the Debug Console elsewhere.</summary>
-    public static string DefaultDebugConsole => OperatingSystem.IsWindows() ? "externalConsole" : "internalConsole";
+    /// <summary>
+    /// A console window on Windows, as a classic IDE; the integrated terminal elsewhere (#648), so each program of a
+    /// session of several has a console of its own, with input, as each has a window on Windows.
+    /// </summary>
+    public static string DefaultDebugConsole => OperatingSystem.IsWindows() ? "externalConsole" : "integratedTerminal";
 
     private CrashDumpWatcher? _crashWatcher;
     private (RemoteTarget Target, RemoteProcess Process)? _lastRemote;
@@ -227,7 +230,7 @@ public sealed partial class ShellHost
     /// <summary>Configure Startup Projects: single or multiple startup projects, with each one's action and launch profile.</summary>
     public StartupProjectsViewModel? OpenStartupProjects()
     {
-        if (!RequireTrustedSolution("Startup projects"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.debugSessions.startupProjectsFeature", "Startup projects")))
         {
             return null;
         }
@@ -235,7 +238,7 @@ public sealed partial class ShellHost
         return OpenManagement(
             "startupProjects",
             () => new StartupProjectsViewModel(Runs, Solutions, () => Ui.Post(SaveEditorSession)),
-            _ => "Startup Projects");
+            _ => Localizer.Get("msg.debugSessions.startupProjectsTitle", "Startup Projects"));
     }
 
     // ------------------------------------------------------------------ WSL launch profile
@@ -281,15 +284,15 @@ public sealed partial class ShellHost
         {
             List<QuickPickItem> kinds =
             [
-                new("SSH…") { Tag = "ssh", Detail = "A Linux or macOS machine, through your ssh and its keys" },
-                new("Docker or Podman container…") { Tag = "container", Detail = "A running container, through " + string.Join(' ', AttachContainerTool) + " exec" },
+                new(Localizer.Get("msg.debugSessions.ssh", "SSH…")) { Tag = "ssh", Detail = Localizer.Get("msg.debugSessions.sshDetail", "A Linux or macOS machine, through your ssh and its keys") },
+                new(Localizer.Get("msg.debugSessions.dockerOrPodmanContainer", "Docker or Podman container…")) { Tag = "container", Detail = Localizer.Format("msg.debugSessions.containerDetail", "A running container, through {0} exec", string.Join(' ', AttachContainerTool)) },
             ];
             if (OperatingSystem.IsWindows())
             {
-                kinds.Add(new QuickPickItem("WSL distribution…") { Tag = "wsl", Detail = "A Linux distribution of the Windows Subsystem for Linux" });
+                kinds.Add(new QuickPickItem(Localizer.Get("msg.debugSessions.wslDistribution", "WSL distribution…")) { Tag = "wsl", Detail = Localizer.Get("msg.debugSessions.wslDetail", "A Linux distribution of the Windows Subsystem for Linux") });
             }
 
-            if (await Palette.ShowAsync(kinds, "Attach to a process on…").ConfigureAwait(true) is not { Tag: string picked })
+            if (await Palette.ShowAsync(kinds, Localizer.Get("msg.debugSessions.attachToAProcessOn", "Attach to a process on…")).ConfigureAwait(true) is not { Tag: string picked })
             {
                 return;
             }
@@ -326,7 +329,7 @@ public sealed partial class ShellHost
             Localizer.Get("msg.debugSessions.attachOverSsh", "Attach over SSH"),
             Localizer.Get("msg.debugSessions.theMachineUserHostWithPort", "The machine: user@host, with :port if it isn't 22. Your ssh, its keys and ~/.ssh/config are used; netcoredbg is copied there on first use."),
             _lastSshDestination,
-            text => SshTarget.Parse(text) is null ? "Enter user@host or user@host:port." : null).ConfigureAwait(true);
+            text => SshTarget.Parse(text) is null ? Localizer.Get("msg.debugSessions.enterUserAtHost", "Enter user@host or user@host:port.") : null).ConfigureAwait(true);
         if (destination is null || SshTarget.Parse(destination) is not { } target)
         {
             return null;
@@ -372,7 +375,7 @@ public sealed partial class ShellHost
         }
 
         var items = containers.Select(c => new QuickPickItem(c.Name) { Tag = c.Name, Detail = $"{c.Image} · {c.Id}" }).ToList();
-        return await Palette.ShowAsync(items, "Attach to a process in a container").ConfigureAwait(true) is { Tag: string container }
+        return await Palette.ShowAsync(items, Localizer.Get("msg.debugSessions.attachInAContainer", "Attach to a process in a container")).ConfigureAwait(true) is { Tag: string container }
             ? new ContainerTarget(container, tool)
             : null;
     }
@@ -405,8 +408,8 @@ public sealed partial class ShellHost
             return null;
         }
 
-        var items = distributions.Select((d, i) => new QuickPickItem(d) { Tag = d, Detail = i == 0 ? "default" : null }).ToList();
-        return await Palette.ShowAsync(items, "Attach to a process in a WSL distribution").ConfigureAwait(true) is { Tag: string distribution }
+        var items = distributions.Select((d, i) => new QuickPickItem(d) { Tag = d, Detail = i == 0 ? Localizer.Get("msg.debugSessions.defaultDistribution", "default") : null }).ToList();
+        return await Palette.ShowAsync(items, Localizer.Get("msg.debugSessions.attachInAWslDistribution", "Attach to a process in a WSL distribution")).ConfigureAwait(true) is { Tag: string distribution }
             ? new WslTarget(distribution)
             : null;
     }
@@ -438,7 +441,7 @@ public sealed partial class ShellHost
                 Tag = p,
                 Detail = (p.IsDotnet ? ".NET · " : string.Empty) + p.CommandLine,
             }).ToList();
-            if (await Palette.ShowAsync(items, $"Attach to a process on {target.Display} (.NET processes are listed first)").ConfigureAwait(true) is not { Tag: RemoteProcess picked })
+            if (await Palette.ShowAsync(items, Localizer.Format("msg.debugSessions.attachToAProcessOnTarget", "Attach to a process on {0} (.NET processes are listed first)", target.Display)).ConfigureAwait(true) is not { Tag: RemoteProcess picked })
             {
                 return false;
             }
@@ -582,7 +585,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
-            Workbench.Notifications.Error("Just-In-Time debugging's state couldn't be read: " + ex.Message);
+            Workbench.Notifications.Error(Localizer.Format("msg.debugSessions.jitStateCouldntBeRead", "Just-In-Time debugging's state couldn't be read: {0}", ex.Message));
             return;
         }
 
@@ -590,17 +593,21 @@ public sealed partial class ShellHost
         if (turnOn is null)
         {
             var message = registered
-                ? $"On: .NET programs you start write a dump to {Jit.DumpFolder} when they crash, and Codalus IDE offers to open it. Turning it off removes the variables from {Jit.Environment.Description}."
-                : $"When a .NET program you start crashes, it writes a full dump to {Jit.DumpFolder}, and Codalus IDE offers to open it in the dump view. "
-                  + $"This sets DOTNET_DbgEnableMiniDump, DOTNET_DbgMiniDumpType and DOTNET_DbgMiniDumpName in {Jit.Environment.Description}, for programs started from now on; no administrator rights are needed. Dumps can be large."
-                  + (OperatingSystem.IsWindows() ? " Attaching to a crashing program live, as a registered system debugger, would need administrator rights and isn't offered." : string.Empty);
-            var answer = await Dialogs.ShowAsync(new DialogRequest("Just-In-Time Debugging", message, [registered ? "Turn Off" : "Turn On", "Cancel"])).ConfigureAwait(true);
-            if (answer.Button is not ("Turn On" or "Turn Off"))
+                ? Localizer.Format("msg.debugSessions.jitIsOn", "On: .NET programs you start write a dump to {0} when they crash, and Codalus IDE offers to open it. Turning it off removes the variables from {1}.", Jit.DumpFolder, Jit.Environment.Description)
+                : Localizer.Format("msg.debugSessions.jitIsOff", "When a .NET program you start crashes, it writes a full dump to {0}, and Codalus IDE offers to open it in the dump view. This sets DOTNET_DbgEnableMiniDump, DOTNET_DbgMiniDumpType and DOTNET_DbgMiniDumpName in {1}, for programs started from now on; no administrator rights are needed. Dumps can be large.", Jit.DumpFolder, Jit.Environment.Description)
+                  + (OperatingSystem.IsWindows() ? " " + Localizer.Get("msg.debugSessions.jitNoLiveAttachOnWindows", "Attaching to a crashing program live, as a registered system debugger, would need administrator rights and isn't offered.") : string.Empty);
+            var turnOnButton = Localizer.Get("msg.debugSessions.turnOn", "Turn On");
+            var turnOffButton = Localizer.Get("msg.debugSessions.turnOff", "Turn Off");
+            var answer = await Dialogs.ShowAsync(new DialogRequest(
+                Localizer.Get("msg.debugSessions.justInTimeDebugging", "Just-In-Time Debugging"),
+                message,
+                [registered ? turnOffButton : turnOnButton, Localizer.Get("msg.debugSessions.cancel", "Cancel")])).ConfigureAwait(true);
+            if (answer.Button != turnOnButton && answer.Button != turnOffButton)
             {
                 return;
             }
 
-            turnOn = answer.Button == "Turn On";
+            turnOn = answer.Button == turnOnButton;
         }
 
         try
@@ -619,7 +626,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or PlatformNotSupportedException)
         {
-            Workbench.Notifications.Error("Just-In-Time debugging couldn't be changed: " + ex.Message);
+            Workbench.Notifications.Error(Localizer.Format("msg.debugSessions.jitCouldntBeChanged", "Just-In-Time debugging couldn't be changed: {0}", ex.Message));
             return;
         }
 
@@ -657,12 +664,14 @@ public sealed partial class ShellHost
     private async Task OfferCrashDumpAsync(CrashDump dump)
     {
         var who = dump.ProcessId is { } pid ? $"{dump.Program} (process {pid.ToString(CultureInfo.InvariantCulture)})" : dump.Program;
-        var choice = await Workbench.Notifications.Warning(Localizer.Format("msg.debugSessions.crashedAndWroteADump", "{0} crashed and wrote a dump.", who), "Open Dump", "Show in Folder").Result.ConfigureAwait(true);
-        if (choice == "Open Dump")
+        var openDump = Localizer.Get("msg.debugSessions.openDump", "Open Dump");
+        var showInFolder = Localizer.Get("msg.debugSessions.showInFolder", "Show in Folder");
+        var choice = await Workbench.Notifications.Warning(Localizer.Format("msg.debugSessions.crashedAndWroteADump", "{0} crashed and wrote a dump.", who), openDump, showInFolder).Result.ConfigureAwait(true);
+        if (choice == openDump)
         {
             await OpenDumpAsync(dump.Path).ConfigureAwait(true);
         }
-        else if (choice == "Show in Folder")
+        else if (choice == showInFolder)
         {
             RevealPath(dump.Path);
         }

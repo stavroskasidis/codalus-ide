@@ -154,6 +154,7 @@ public partial class PolishTests
         await ShellFixture.PumpUntil(() => f.Shell.IsSetupOpen);
         var setup = f.Shell.SetupModel!;
         var setupWindow = f.Shell.SetupWindowView!;
+        await setup.NextAsync(); // past the welcome page, which is checked below
         foreach (var step in new[] { "appearance", "keyboard", "settings", "tools", "ai", "ai agent", "ai assistant", "summary" })
         {
             switch (step)

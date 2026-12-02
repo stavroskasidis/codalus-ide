@@ -1,0 +1,11 @@
+{
+  "description": "Pull requests, commentaires de revue, pipelines, éléments de travail et publication pour Azure DevOps. Inactif tant que vous ne vous connectez pas.",
+  "setting.azureDevOps.serverUrl.title": "Serveur",
+  "setting.azureDevOps.serverUrl.description": "Le serveur Azure DevOps : https://dev.azure.com, ou l'adresse d'un Azure DevOps Server sans la collection (https://tfs.contoso.com/tfs). Défini quand vous vous connectez depuis un dépôt dont le distant est sur un Azure DevOps Server.",
+  "setting.azureDevOps.authorityUrl.title": "Autorité de connexion",
+  "setting.azureDevOps.authorityUrl.description": "L'autorité Microsoft Entra ID pour la connexion avec un code d'appareil.",
+  "setting.azureDevOps.profileUrl.title": "Service de profil",
+  "setting.azureDevOps.profileUrl.description": "Le service de profil d'Azure DevOps (qui est connecté, ses organisations).",
+  "setting.azureDevOps.oauthClientId.title": "ID client OAuth",
+  "setting.azureDevOps.oauthClientId.description": "L'ID client de l'application Microsoft Entra ID utilisée pour se connecter avec un code d'appareil. Par défaut, l'application de Codalus IDE, pour Azure DevOps Services (dev.azure.com). Un Azure DevOps Server se connecte plutôt avec votre compte Windows ou un jeton. Vide : connexion avec un jeton d'accès personnel."
+}

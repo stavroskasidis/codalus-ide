@@ -2,6 +2,7 @@ using Codalus.Shell.Editor;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Bookmarks;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell;
 
@@ -35,7 +36,7 @@ public sealed partial class ShellHost
         if (ActiveEditor is { Controller: { } controller } editor && !editor.Model.IsReadOnly)
         {
             var added = Bookmarks.Toggle(editor.Model.Path, controller.Caret.Line);
-            StatusBar.ShowMessage(added ? $"Bookmark added on line {controller.Caret.Line}." : "Bookmark removed.", TimeSpan.FromSeconds(2));
+            StatusBar.ShowMessage(added ? Localizer.Format("msg.bookmarks.addedOnLine", "Bookmark added on line {0}.", controller.Caret.Line) : Localizer.Get("msg.bookmarks.removed", "Bookmark removed."), TimeSpan.FromSeconds(2));
         }
     }
 
@@ -46,7 +47,7 @@ public sealed partial class ShellHost
         var line = ActiveEditor?.Controller?.Caret.Line ?? 0;
         if (Bookmarks.Next(path, line, direction) is not { } bookmark)
         {
-            ShowMessage("There are no bookmarks.");
+            ShowMessage(Localizer.Get("msg.bookmarks.none", "There are no bookmarks."));
             return;
         }
 
@@ -61,11 +62,15 @@ public sealed partial class ShellHost
 
     private async Task RenameBookmarkAsync(Bookmark bookmark)
     {
-        var choice = await Dialogs.ShowAsync(new DialogRequest("Rename Bookmark", $"Name for the bookmark at {Path.GetFileName(bookmark.Path)}:{bookmark.Line}:", ["Rename", "Cancel"])
+        var rename = Localizer.Get("msg.bookmarks.rename", "Rename");
+        var choice = await Dialogs.ShowAsync(new DialogRequest(
+            Localizer.Get("msg.bookmarks.renameBookmark", "Rename Bookmark"),
+            Localizer.Format("msg.bookmarks.nameForTheBookmarkAt", "Name for the bookmark at {0}:{1}:", Path.GetFileName(bookmark.Path), bookmark.Line),
+            [rename, Localizer.Get("msg.bookmarks.cancel", "Cancel")])
         {
             Input = bookmark.Name ?? string.Empty,
         }).ConfigureAwait(true);
-        if (choice.Button == "Rename")
+        if (choice.Button == rename)
         {
             Bookmarks.Rename(bookmark, choice.Input);
         }

@@ -9,6 +9,7 @@ using Codalus.Shell.Docking;
 using Codalus.Shell.Editor;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell;
 
@@ -115,7 +116,7 @@ public sealed class ViewLocator : IDataTemplate
         PerformanceProfilerViewModel vm => new PerformanceProfilerView { DataContext = vm },
         ProfilingReportViewModel vm => new ProfilingReportView { DataContext = vm },
         ProfilingComparisonViewModel vm => new ProfilingComparisonView { DataContext = vm },
-        _ => new TextBlock { Text = "This view is not available.", Margin = new Thickness(12) },
+        _ => new TextBlock { Text = Localizer.Get("msg.viewLocator.viewNotAvailable", "This view is not available."), Margin = new Thickness(12) },
     };
 
     private static Control BuildToolContent(object? content) => content switch
@@ -188,7 +189,7 @@ public sealed class ViewLocator : IDataTemplate
         EntityFrameworkViewModel vm => new EntityFrameworkView { DataContext = vm },
         DatabaseExplorerViewModel vm => new DatabaseExplorerView { DataContext = vm },
         QueryResultsViewModel vm => new QueryResultsView(vm, vm.Font!),
-        _ => new TextBlock { Text = "This tool window is not available.", Margin = new Thickness(12) },
+        _ => new TextBlock { Text = Localizer.Get("msg.viewLocator.toolWindowNotAvailable", "This tool window is not available."), Margin = new Thickness(12) },
     };
 }
 

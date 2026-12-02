@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Testing;
 
 namespace Codalus.Shell.ViewModels;
@@ -59,7 +60,7 @@ public sealed class CoverageRowViewModel(CoverageNode node, int depth, bool expa
     /// (<see cref="Views.TreeRowsList"/>, M57), not words in its name.
     /// </summary>
     public string AccessibleName =>
-        string.Format(CultureInfo.CurrentCulture, "{0}, {1} lines covered ({2}), {3} branches covered", Label, LinePercent, Lines, BranchPercent);
+        Localizer.Format("msg.coverageResults.rowAccessibleName", "{0}, {1} lines covered ({2}), {3} branches covered", Label, LinePercent, Lines, BranchPercent);
 }
 
 /// <summary>
@@ -112,7 +113,7 @@ public sealed class CoverageResultsViewModel : ObservableObject
 
     public bool IsEmpty => !HasCoverage;
 
-    public string EmptyText => "No coverage yet. Run tests with coverage (Test → Run All Tests with Coverage, or the coverage button in the Test Explorer).";
+    public string EmptyText => Localizer.Get("msg.coverageResults.noCoverageYet", "No coverage yet. Run tests with coverage (Test → Run All Tests with Coverage, or the coverage button in the Test Explorer).");
 
     public string Summary
     {
@@ -199,18 +200,24 @@ public sealed class CoverageResultsViewModel : ObservableObject
 
         Selected = selectedKey is null ? null : Rows.FirstOrDefault(r => r.Key == selectedKey);
         var totals = _coverage.Totals;
-        Summary = _coverage.HasCoverage
-            ? string.Format(
-                CultureInfo.CurrentCulture,
-                "Lines {0} ({1} of {2}) · Branches {3} ({4} of {5}){6}",
-                CoverageCounts.Percent(totals.LinePercent),
-                totals.LinesCovered,
-                totals.LinesTotal,
-                CoverageCounts.Percent(totals.BranchPercent),
-                totals.BranchesCovered,
-                totals.BranchesTotal,
-                _coverage.CollectedAt is { } at ? " · " + at.ToLocalTime().ToString("t", CultureInfo.CurrentCulture) : string.Empty)
-            : string.Empty;
+        Summary = !_coverage.HasCoverage
+            ? string.Empty
+            : _coverage.CollectedAt is { } at
+                ? Localizer.Format("msg.coverageResults.summaryAt", "Lines {0} ({1} of {2}) · Branches {3} ({4} of {5}) · {6}",
+                    CoverageCounts.Percent(totals.LinePercent),
+                    totals.LinesCovered,
+                    totals.LinesTotal,
+                    CoverageCounts.Percent(totals.BranchPercent),
+                    totals.BranchesCovered,
+                    totals.BranchesTotal,
+                    at.ToLocalTime().ToString("t", CultureInfo.CurrentCulture))
+                : Localizer.Format("msg.coverageResults.summary", "Lines {0} ({1} of {2}) · Branches {3} ({4} of {5})",
+                    CoverageCounts.Percent(totals.LinePercent),
+                    totals.LinesCovered,
+                    totals.LinesTotal,
+                    CoverageCounts.Percent(totals.BranchPercent),
+                    totals.BranchesCovered,
+                    totals.BranchesTotal);
         OnPropertyChanged(nameof(HasCoverage));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(ShowColoring));

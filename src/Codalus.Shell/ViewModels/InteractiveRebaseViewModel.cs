@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Git;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -76,7 +77,7 @@ public sealed class InteractiveRebaseViewModel : ObservableObject
 
     public string OntoTitle { get; }
 
-    public string Heading => $"Rebase {Steps.Count} commit(s) onto {OntoTitle}. The list is oldest first.";
+    public string Heading => Localizer.Format("msg.interactiveRebase.heading", "Rebase {0} commit(s) onto {1}. The list is oldest first.", Steps.Count, OntoTitle);
 
     public ObservableCollection<RebaseStepRow> Steps { get; } = [];
 
@@ -130,7 +131,7 @@ public sealed class InteractiveRebaseViewModel : ObservableObject
         var first = steps.FirstOrDefault(s => s.Action != "drop");
         if (first is { Action: "squash" or "fixup" })
         {
-            Error = "The first commit kept can't be squashed or fixed up: there's nothing before it to combine with.";
+            Error = Localizer.Get("msg.interactiveRebase.firstCommitCantBeSquashed", "The first commit kept can't be squashed or fixed up: there's nothing before it to combine with.");
             return;
         }
 
@@ -157,7 +158,7 @@ public sealed class InteractiveRebaseDocument : ShellDocument
     {
         ViewModel = viewModel;
         Id = DocumentId;
-        Title = "Interactive Rebase";
+        Title = Localizer.Get("msg.interactiveRebase.title", "Interactive Rebase");
     }
 
     public override string Kind => "interactiveRebase";

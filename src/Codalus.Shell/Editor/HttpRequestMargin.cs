@@ -6,6 +6,7 @@ using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using Codalus.Workbench.Http;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Editor;
 
@@ -27,7 +28,7 @@ public sealed class HttpRequestMargin : AbstractMargin
         _enabled = enabled;
         _send = send;
         Cursor = new Cursor(StandardCursorType.Hand);
-        ToolTip.SetTip(this, "Send request (Ctrl+Alt+R)");
+        ToolTip.SetTip(this, Localizer.Get("msg.httpRequestMargin.sendRequest", "Send request (Ctrl+Alt+R)"));
     }
 
     /// <summary>The request lines (1-based) of the document, when it is a .http file.</summary>

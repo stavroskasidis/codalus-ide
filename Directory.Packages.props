@@ -6,7 +6,7 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>false</CentralPackageTransitivePinningEnabled>
-    <AvaloniaVersion>12.1.6</AvaloniaVersion>
+    <AvaloniaVersion>12.2.1</AvaloniaVersion>
     <RoslynVersion>5.12.0</RoslynVersion>
     <!-- Coverlet is bundled with the .NET test plugin (ADR 0011), not referenced: see its project file. -->
     <CoverletVersion>10.1.0</CoverletVersion>
@@ -28,9 +28,9 @@
     <PackageVersion Include="Tint" Version="0.3.0" />
     <PackageVersion Include="Tint.Grammars" Version="0.3.0" />
     <PackageVersion Include="Tint.Themes" Version="0.3.0" />
-    <PackageVersion Include="Dock.Avalonia" Version="12.1.5" />
-    <PackageVersion Include="Dock.Model.Mvvm" Version="12.1.5" />
-    <PackageVersion Include="Dock.Avalonia.Themes.Fluent" Version="12.1.5" />
+    <PackageVersion Include="Dock.Avalonia" Version="12.2.0" />
+    <PackageVersion Include="Dock.Model.Mvvm" Version="12.2.0" />
+    <PackageVersion Include="Dock.Avalonia.Themes.Fluent" Version="12.2.0" />
   </ItemGroup>
   <ItemGroup Label="Language services and build host">
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="$(RoslynVersion)" />

@@ -13,7 +13,12 @@ namespace Codalus.Shell.ViewModels;
 public sealed class StartupProjectRowViewModel(string path, string name, StartupAction action, bool executable) : ObservableObject
 {
     /// <summary>The actions, in <see cref="StartupAction"/>'s order.</summary>
-    public static IReadOnlyList<string> Actions { get; } = ["None", "Start", "Start without debugging"];
+    public static IReadOnlyList<string> Actions =>
+    [
+        Localizer.Get("msg.startupProjects.actionNone", "None"),
+        Localizer.Get("msg.startupProjects.actionStart", "Start"),
+        Localizer.Get("msg.startupProjects.actionStartWithoutDebugging", "Start without debugging"),
+    ];
 
     private int _actionIndex = (int)action;
     private string? _profile;
@@ -290,7 +295,7 @@ public sealed class StartupProjectsViewModel : ObservableObject, ILoadable
             }
             catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException)
             {
-                Status = $"{row.Name}'s launch profiles couldn't be read: {ex.Message}";
+                Status = Localizer.Format("msg.startupProjects.launchProfilesCouldntBeRead", "{0}'s launch profiles couldn't be read: {1}", row.Name, ex.Message);
             }
         }
     }

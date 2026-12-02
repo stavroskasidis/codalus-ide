@@ -2,6 +2,7 @@ using Codalus.Platform;
 using Codalus.Projects.Protocol;
 using Codalus.Workbench.Build;
 using Codalus.Workbench.Commands;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Settings;
 using Codalus.Workbench.Setup;
 
@@ -80,7 +81,7 @@ public sealed class MobileService(PlatformKind platform, AndroidToolchain androi
         if (platform == PlatformKind.MacOS)
         {
             devices.AddRange(await AppleDevicesAsync(cancellationToken).ConfigureAwait(false));
-            devices.Add(new MobileDevice(MobileTargets.ThisMacId, "This Mac", MobilePlatform.MacCatalyst, MobileDeviceKind.ThisMac, IsRunning: true));
+            devices.Add(new MobileDevice(MobileTargets.ThisMacId, Localizer.Get("msg.mobileService.thisMac", "This Mac"), MobilePlatform.MacCatalyst, MobileDeviceKind.ThisMac, IsRunning: true));
         }
 
         if (platform == PlatformKind.Windows)

@@ -90,13 +90,18 @@ public sealed record ReferenceRow(string Path, int Line, int Column, string Text
 /// <summary>How the References window groups its results (Group by), the classic IDE's choices.</summary>
 public static class ReferencesGrouping
 {
-    public const string ProjectThenDefinition = "Project then Definition";
-    public const string DefinitionOnly = "Definition only";
-    public const string DefinitionThenProject = "Definition then Project";
-    public const string DefinitionThenPath = "Definition then Path";
-    public const string ProjectThenDefinitionThenPath = "Project, Definition then Path";
+    public static string ProjectThenDefinition => Localizer.Get("msg.references.groupProjectThenDefinition", "Project then Definition");
 
-    public static IReadOnlyList<string> All { get; } = [ProjectThenDefinition, DefinitionOnly, DefinitionThenProject, DefinitionThenPath, ProjectThenDefinitionThenPath];
+    public static string DefinitionOnly => Localizer.Get("msg.references.groupDefinitionOnly", "Definition only");
+
+    public static string DefinitionThenProject => Localizer.Get("msg.references.groupDefinitionThenProject", "Definition then Project");
+
+    public static string DefinitionThenPath => Localizer.Get("msg.references.groupDefinitionThenPath", "Definition then Path");
+
+    public static string ProjectThenDefinitionThenPath => Localizer.Get("msg.references.groupProjectThenDefinitionThenPath", "Project, Definition then Path");
+
+    /// <summary>The groupings as Group by shows them, in the order of <see cref="Ids"/>.</summary>
+    public static IReadOnlyList<string> All => [ProjectThenDefinition, DefinitionOnly, DefinitionThenProject, DefinitionThenPath, ProjectThenDefinitionThenPath];
 
     /// <summary>The groupings' values in the <c>references.groupBy</c> setting, in the order of <see cref="All"/>.</summary>
     public static IReadOnlyList<string> Ids { get; } = ["projectThenDefinition", "definitionOnly", "definitionThenProject", "definitionThenPath", "projectThenDefinitionThenPath"];
@@ -106,12 +111,12 @@ public static class ReferencesGrouping
     public static string ToId(string grouping) => Ids[Math.Max(0, Array.IndexOf(All.ToArray(), grouping))];
 
     /// <summary>The levels of a grouping, outermost first.</summary>
-    internal static IReadOnlyList<ReferenceColumn> Levels(string grouping) => grouping switch
+    internal static IReadOnlyList<ReferenceColumn> Levels(string grouping) => ToId(grouping) switch
     {
-        DefinitionOnly => [ReferenceColumn.Definition],
-        DefinitionThenProject => [ReferenceColumn.Definition, ReferenceColumn.Project],
-        DefinitionThenPath => [ReferenceColumn.Definition, ReferenceColumn.File],
-        ProjectThenDefinitionThenPath => [ReferenceColumn.Project, ReferenceColumn.Definition, ReferenceColumn.File],
+        "definitionOnly" => [ReferenceColumn.Definition],
+        "definitionThenProject" => [ReferenceColumn.Definition, ReferenceColumn.Project],
+        "definitionThenPath" => [ReferenceColumn.Definition, ReferenceColumn.File],
+        "projectThenDefinitionThenPath" => [ReferenceColumn.Project, ReferenceColumn.Definition, ReferenceColumn.File],
         _ => [ReferenceColumn.Project, ReferenceColumn.Definition],
     };
 }
@@ -119,12 +124,15 @@ public static class ReferencesGrouping
 /// <summary>Which results the References window shows (its scope box): the search itself covers the whole solution.</summary>
 public static class ReferencesScope
 {
-    public const string EntireSolution = "Entire solution";
-    public const string CurrentProject = "Current project";
-    public const string CurrentDocument = "Current document";
-    public const string OpenDocuments = "Open documents";
+    public static string EntireSolution => Localizer.Get("msg.references.scopeEntireSolution", "Entire solution");
 
-    public static IReadOnlyList<string> All { get; } = [EntireSolution, CurrentProject, CurrentDocument, OpenDocuments];
+    public static string CurrentProject => Localizer.Get("msg.references.scopeCurrentProject", "Current project");
+
+    public static string CurrentDocument => Localizer.Get("msg.references.scopeCurrentDocument", "Current document");
+
+    public static string OpenDocuments => Localizer.Get("msg.references.scopeOpenDocuments", "Open documents");
+
+    public static IReadOnlyList<string> All => [EntireSolution, CurrentProject, CurrentDocument, OpenDocuments];
 }
 
 /// <summary>The References window's columns, in order (the ones a filter applies to have a filter button).</summary>
@@ -772,20 +780,25 @@ public sealed class ReferencesViewModel : ObservableObject
 
     private Func<ReferenceRow, bool> ScopeFilter()
     {
-        switch (_scope)
+        if (_scope == ReferencesScope.CurrentDocument)
         {
-            case ReferencesScope.CurrentDocument:
-                var document = ActiveDocument?.Invoke();
-                return r => document is not null && SolutionService.PathComparer.Equals(r.Path, document);
-            case ReferencesScope.CurrentProject:
-                var project = ActiveProject?.Invoke();
-                return r => project is not null && string.Equals(r.Project, project, StringComparison.Ordinal);
-            case ReferencesScope.OpenDocuments:
-                var open = new HashSet<string>(OpenDocuments?.Invoke() ?? [], SolutionService.PathComparer);
-                return r => open.Contains(r.Path);
-            default:
-                return _ => true;
+            var document = ActiveDocument?.Invoke();
+            return r => document is not null && SolutionService.PathComparer.Equals(r.Path, document);
         }
+
+        if (_scope == ReferencesScope.CurrentProject)
+        {
+            var project = ActiveProject?.Invoke();
+            return r => project is not null && string.Equals(r.Project, project, StringComparison.Ordinal);
+        }
+
+        if (_scope == ReferencesScope.OpenDocuments)
+        {
+            var open = new HashSet<string>(OpenDocuments?.Invoke() ?? [], SolutionService.PathComparer);
+            return r => open.Contains(r.Path);
+        }
+
+        return _ => true;
     }
 
     private bool PassesSearch(ReferenceRow row)

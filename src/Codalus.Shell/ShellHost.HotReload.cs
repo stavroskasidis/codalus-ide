@@ -73,7 +73,7 @@ public sealed partial class ShellHost
 
         if (HotReloadProgram is not { } program)
         {
-            ShowMessage("Start with Hot Reload first (Debug → Start with Hot Reload).");
+            ShowMessage(Localizer.Get("msg.hotReload.startWithHotReloadFirst", "Start with Hot Reload first (Debug → Start with Hot Reload)."));
             return;
         }
 
@@ -151,21 +151,23 @@ public sealed partial class ShellHost
         var debugged = ReferenceEquals(program, Volatile.Read(ref _watchedProgram));
         var text = session.State switch
         {
-            HotReloadState.Applying when debugged => "Hot Reload: sent to the browser",
-            HotReloadState.Watching when debugged && (session.LastApplied is not null || session.UpdatesRefused) => "Hot Reload: sent to the browser",
-            HotReloadState.NotApplied => "Hot Reload: not applied (see the output)",
-            HotReloadState.Starting => "Hot Reload: starting…",
-            HotReloadState.Applying => "Hot Reload: applying…",
-            HotReloadState.Errors => "Hot Reload: compile errors",
-            HotReloadState.Restarting => "Hot Reload: restarting…",
-            HotReloadState.Exited => "Hot Reload: the app exited",
-            _ when session.LastApplied is { } applied => $"Hot Reload: applied in {applied.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture)} ms",
-            _ => "Hot Reload: watching",
+            HotReloadState.Applying when debugged => Localizer.Get("msg.hotReload.sentToTheBrowser", "Hot Reload: sent to the browser"),
+            HotReloadState.Watching when debugged && (session.LastApplied is not null || session.UpdatesRefused) => Localizer.Get("msg.hotReload.sentToTheBrowser", "Hot Reload: sent to the browser"),
+            HotReloadState.NotApplied => Localizer.Get("msg.hotReload.notApplied", "Hot Reload: not applied (see the output)"),
+            HotReloadState.Starting => Localizer.Get("msg.hotReload.starting", "Hot Reload: starting…"),
+            HotReloadState.Applying => Localizer.Get("msg.hotReload.applying", "Hot Reload: applying…"),
+            HotReloadState.Errors => Localizer.Get("msg.hotReload.compileErrors", "Hot Reload: compile errors"),
+            HotReloadState.Restarting => Localizer.Get("msg.hotReload.restarting", "Hot Reload: restarting…"),
+            HotReloadState.Exited => Localizer.Get("msg.hotReload.theAppExited", "Hot Reload: the app exited"),
+            _ when session.LastApplied is { } applied => Localizer.Format("msg.hotReload.appliedIn", "Hot Reload: applied in {0} ms", applied.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture)),
+            _ => Localizer.Get("msg.hotReload.watching", "Hot Reload: watching"),
         };
         Workbench.StatusBar.Set(new StatusBarItem(HotReloadStatusItem, "$(flame) " + text, StatusBarAlignment.Left, 46, ContributionSource.Shell.Id)
         {
             Command = "workbench.view.output",
-            Tooltip = (session.Message ?? "Saving a file applies the change to the running app.") + " Click to show the output.",
+            Tooltip = session.Message is { } message
+                ? Localizer.Format("msg.hotReload.messageClickToShowTheOutput", "{0} Click to show the output.", message)
+                : Localizer.Get("msg.hotReload.savingAFileAppliesTheChange", "Saving a file applies the change to the running app. Click to show the output."),
             AccessibleName = text,
         });
     }

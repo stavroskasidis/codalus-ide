@@ -1,4 +1,5 @@
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Setup;
 
@@ -145,15 +146,15 @@ public static class InstallPlans
             "git-lfs" => platform switch
             {
                 PlatformKind.Windows when hasWinget => Winget("git-lfs", "GitHub.GitLFS", "Git LFS"),
-                PlatformKind.Linux when Package(linuxDistribution, "git-lfs") is { } command => new("git-lfs", InstallKind.Terminal, "Git LFS from the distribution's packages", command),
-                _ => new("git-lfs", InstallKind.OpenPage, "Git LFS's download page", LfsDownloadPage),
+                PlatformKind.Linux when Package(linuxDistribution, "git-lfs") is { } command => new("git-lfs", InstallKind.Terminal, Localizer.Get("msg.installPlans.gitLfsFromPackages", "Git LFS from the distribution's packages"), command),
+                _ => new("git-lfs", InstallKind.OpenPage, Localizer.Get("msg.installPlans.gitLfsDownloadPage", "Git LFS's download page"), LfsDownloadPage),
             },
-            "docker" => new("docker", InstallKind.OpenPage, "Docker's installation guide", DockerPage),
+            "docker" => new("docker", InstallKind.OpenPage, Localizer.Get("msg.installPlans.dockerGuide", "Docker's installation guide"), DockerPage),
             "podman" => platform == PlatformKind.Windows && hasWinget
                 ? Winget("podman", "RedHat.Podman", "Podman")
-                : new("podman", InstallKind.OpenPage, "Podman's installation guide", PodmanPage),
+                : new("podman", InstallKind.OpenPage, Localizer.Get("msg.installPlans.podmanGuide", "Podman's installation guide"), PodmanPage),
             "wsl" => platform == PlatformKind.Windows
-                ? new("wsl", InstallKind.Terminal, "WSL, with Ubuntu (Windows asks for administrator rights)", "wsl --install")
+                ? new("wsl", InstallKind.Terminal, Localizer.Get("msg.installPlans.wslWithUbuntu", "WSL, with Ubuntu (Windows asks for administrator rights)"), "wsl --install")
                 : null,
             _ => null,
         };
@@ -188,27 +189,28 @@ public static class InstallPlans
         var channel = DotnetChannel(tool);
         // The version wanted in the channel (M49): the runtime the hosts need, a pinned SDK, else the one the IDE runs on.
         var wanted = tool.Id == "dotnet-runtime" && tool.WantedVersion is { } runtime ? runtime : pinned ?? EnvironmentCheck.DefaultHostsRuntime();
-        var withRuntime = tool.Id == "dotnet-runtime" ? ", with the runtime Codalus IDE needs," : string.Empty;
+        var withRuntime = tool.Id == "dotnet-runtime"; // the summaries say the runtime Codalus IDE needs comes with it
         var what = pinned is null ? $".NET SDK {channel}" : $".NET SDK {pinned}";
         var shellRoot = facts.ShellRoot;
-        var page = new InstallPlan(tool.Id, InstallKind.OpenPage, "The .NET download page", DotnetDownloadPage) { Option = "page", Title = "The .NET download page" };
+        var downloadPage = Localizer.Get("msg.installPlans.dotnetDownloadPage", "The .NET download page");
+        var page = new InstallPlan(tool.Id, InstallKind.OpenPage, downloadPage, DotnetDownloadPage) { Option = "page", Title = downloadPage };
 
         // The terminal's dotnet won't see what goes to `target`: say so.
         string? NotSeen(string target) => shellRoot is not null && !SameFolder(target, shellRoot, facts.Platform)
-            ? $"Your terminal's dotnet runs from {shellRoot}, so it won't see this SDK; only Codalus IDE will use it."
+            ? Localizer.Format("msg.installPlans.terminalWontSeeSdk", "Your terminal's dotnet runs from {0}, so it won't see this SDK; only Codalus IDE will use it.", shellRoot)
             : null;
 
         if (facts.Platform == PlatformKind.Windows)
         {
             if (!facts.HasWinget)
             {
-                return [page with { Summary = "The .NET download page (winget isn't available)", Recommended = true }];
+                return [page with { Summary = Localizer.Get("msg.installPlans.dotnetDownloadPageNoWinget", "The .NET download page (winget isn't available)"), Recommended = true }];
             }
 
-            var winget = Winget(tool.Id, WingetSdk(channel, wanted), pinned is null ? what : $".NET SDK {channel} (the newest patch; global.json asks for {pinned})", facts.EmulatedX64 ? ["--architecture", "x64"] : []) with
+            var winget = Winget(tool.Id, WingetSdk(channel, wanted), pinned is null ? what : Localizer.Format("msg.installPlans.sdkNewestPatch", ".NET SDK {0} (the newest patch; global.json asks for {1})", channel, pinned), facts.EmulatedX64 ? ["--architecture", "x64"] : []) with
             {
                 Option = "winget",
-                Title = $".NET SDK {channel} with winget",
+                Title = Localizer.Format("msg.installPlans.withWinget", "{0} with winget", $".NET SDK {channel}"),
                 Note = NotSeen(facts.WindowsRoot),
                 Recommended = true,
             };
@@ -220,13 +222,15 @@ public static class InstallPlans
         var folder = shellRoot is not null && shellRoot.StartsWith(home + "/", StringComparison.Ordinal) ? shellRoot : home + "/.dotnet"; // a Unix path, whatever machine computes the plan
         var version = pinned is null ? $"--channel {channel}" : $"--version {pinned}";
         var script = $"curl -sSL {DotnetInstallScript} | bash -s -- {version} --install-dir \"{folder}\"";
-        var dotnetInstall = new InstallPlan(tool.Id, InstallKind.Run, $"{what}{withRuntime} into {folder}", script, "bash", ["-c", script])
+        var dotnetInstall = new InstallPlan(tool.Id, InstallKind.Run, withRuntime
+                ? Localizer.Format("msg.installPlans.withRuntimeInto", "{0}, with the runtime Codalus IDE needs, into {1}", what, folder)
+                : Localizer.Format("msg.installPlans.into", "{0} into {1}", what, folder), script, "bash", ["-c", script])
         {
             AddsToPath = folder,
             Option = "dotnet-install",
-            Title = $"{what} into {folder} with dotnet-install",
+            Title = Localizer.Format("msg.installPlans.intoWithDotnetInstall", "{0} into {1} with dotnet-install", what, folder),
             Note = shellRoot is null
-                ? $"{folder} isn't on your terminal's PATH: Codalus IDE will use this SDK, but typing dotnet in a terminal won't find it."
+                ? Localizer.Format("msg.installPlans.notOnTerminalPath", "{0} isn't on your terminal's PATH: Codalus IDE will use this SDK, but typing dotnet in a terminal won't find it.", folder)
                 : NotSeen(folder),
         };
 
@@ -238,11 +242,13 @@ public static class InstallPlans
                 ? $"https://builds.dotnet.microsoft.com/dotnet/Sdk/{pinned}/dotnet-sdk-{pinned}-osx-{architecture}.pkg"
                 : $"https://aka.ms/dotnet/{channel}/{(Prerelease(channel, wanted) ? "preview/" : string.Empty)}dotnet-sdk-osx-{architecture}.pkg";
             var command = $"pkg=\"$(mktemp -d)/dotnet-sdk.pkg\" && curl -fSL -o \"$pkg\" {url} && sudo installer -pkg \"$pkg\" -target /";
-            var package = new InstallPlan(tool.Id, InstallKind.Terminal, $"{what}{withRuntime} into {root}, with Microsoft's installer package (sudo asks for your password)", command)
+            var package = new InstallPlan(tool.Id, InstallKind.Terminal, withRuntime
+                ? Localizer.Format("msg.installPlans.withRuntimeIntoWithPackage", "{0}, with the runtime Codalus IDE needs, into {1}, with Microsoft's installer package (sudo asks for your password)", what, root)
+                : Localizer.Format("msg.installPlans.intoWithPackage", "{0} into {1}, with Microsoft's installer package (sudo asks for your password)", what, root), command)
             {
                 AddsToPath = root,
                 Option = "pkg",
-                Title = $"{what} into {root} with Microsoft's installer package",
+                Title = Localizer.Format("msg.installPlans.intoWithPackageTitle", "{0} into {1} with Microsoft's installer package", what, root),
                 Note = NotSeen(root),
             };
             return shellRoot is not null && folder == shellRoot
@@ -267,15 +273,17 @@ public static class InstallPlans
                 : $"{channel}.0";
             if (PackageRuntime(candidate) is { } packageRuntime && EnvironmentCheck.CompareVersions(packageRuntime, needed) < 0)
             {
-                tooOld = $"Your distribution's {sdk} is {candidate}, which doesn't have the .NET {needed} runtime that's needed, so it isn't offered.";
+                tooOld = Localizer.Format("msg.installPlans.distributionPackageTooOld", "Your distribution's {0} is {1}, which doesn't have the .NET {2} runtime that's needed, so it isn't offered.", sdk, candidate, needed);
             }
             else
             {
-                options.Add(new InstallPlan(tool.Id, InstallKind.Terminal, $"{sdk} {candidate}{withRuntime} from the distribution's packages (sudo asks for your password)", install)
+                options.Add(new InstallPlan(tool.Id, InstallKind.Terminal, withRuntime
+                    ? Localizer.Format("msg.installPlans.withRuntimeFromPackages", "{0} {1}, with the runtime Codalus IDE needs, from the distribution's packages (sudo asks for your password)", sdk, candidate)
+                    : Localizer.Format("msg.installPlans.fromPackages", "{0} {1} from the distribution's packages (sudo asks for your password)", sdk, candidate), install)
                 {
                     AddsToPath = packageRoot,
                     Option = "package",
-                    Title = $"{sdk} {candidate} from the distribution's packages",
+                    Title = Localizer.Format("msg.installPlans.fromPackagesTitle", "{0} {1} from the distribution's packages", sdk, candidate),
                     Note = shellRoot is not null && packageRoot is null ? NotSeen("/usr/lib/dotnet") : null,
                     Recommended = shellRoot is null || packageRoot is not null,
                 });
@@ -285,11 +293,13 @@ public static class InstallPlans
         if (facts.IsSdkSnap)
         {
             var command = $"sudo snap refresh dotnet-sdk --channel={channel}/stable";
-            options.Insert(0, new InstallPlan(tool.Id, InstallKind.Terminal, $".NET SDK {channel}{withRuntime} from the dotnet-sdk snap (sudo asks for your password)", command)
+            options.Insert(0, new InstallPlan(tool.Id, InstallKind.Terminal, withRuntime
+                ? Localizer.Format("msg.installPlans.withRuntimeFromSnap", ".NET SDK {0}, with the runtime Codalus IDE needs, from the dotnet-sdk snap (sudo asks for your password)", channel)
+                : Localizer.Format("msg.installPlans.fromSnap", ".NET SDK {0} from the dotnet-sdk snap (sudo asks for your password)", channel), command)
             {
                 Option = "snap",
-                Title = $".NET SDK {channel} from the dotnet-sdk snap",
-                Note = "The snap holds one SDK: this replaces the one it has.",
+                Title = Localizer.Format("msg.installPlans.fromSnapTitle", ".NET SDK {0} from the dotnet-sdk snap", channel),
+                Note = Localizer.Get("msg.installPlans.snapHoldsOneSdk", "The snap holds one SDK: this replaces the one it has."),
                 Recommended = pinned is null,
             });
         }
@@ -401,16 +411,16 @@ public static class InstallPlans
     private static InstallPlan Git(PlatformKind platform, bool hasWinget, string? linuxDistribution) => platform switch
     {
         PlatformKind.Windows when hasWinget => Winget("git", "Git.Git", "Git for Windows"),
-        PlatformKind.Windows => new("git", InstallKind.OpenPage, "Git's download page (winget isn't available)", GitDownloadPage),
-        PlatformKind.MacOS => new("git", InstallKind.Run, "Git with Apple's Command Line Tools (macOS shows its installer)", "xcode-select --install", "xcode-select", ["--install"]),
-        _ when Package(linuxDistribution, "git") is { } command => new("git", InstallKind.Terminal, "Git from the distribution's packages (sudo asks for your password)", command),
-        _ => new("git", InstallKind.OpenPage, "Git's download page", GitDownloadPage),
+        PlatformKind.Windows => new("git", InstallKind.OpenPage, Localizer.Get("msg.installPlans.gitDownloadPageNoWinget", "Git's download page (winget isn't available)"), GitDownloadPage),
+        PlatformKind.MacOS => new("git", InstallKind.Run, Localizer.Get("msg.installPlans.gitWithCommandLineTools", "Git with Apple's Command Line Tools (macOS shows its installer)"), "xcode-select --install", "xcode-select", ["--install"]),
+        _ when Package(linuxDistribution, "git") is { } command => new("git", InstallKind.Terminal, Localizer.Get("msg.installPlans.gitFromPackages", "Git from the distribution's packages (sudo asks for your password)"), command),
+        _ => new("git", InstallKind.OpenPage, Localizer.Get("msg.installPlans.gitDownloadPage", "Git's download page"), GitDownloadPage),
     };
 
     private static InstallPlan Winget(string tool, string id, string what, string[]? extra = null)
     {
         string[] arguments = ["install", "--id", id, "--exact", .. extra ?? [], "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"];
-        return new(tool, InstallKind.Run, $"{what} with winget", "winget " + string.Join(' ', arguments), "winget", arguments);
+        return new(tool, InstallKind.Run, Localizer.Format("msg.installPlans.withWinget", "{0} with winget", what), "winget " + string.Join(' ', arguments), "winget", arguments);
     }
 
     /// <summary>The distribution's install command for a package, from <c>/etc/os-release</c>'s ID and ID_LIKE.</summary>

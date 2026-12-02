@@ -54,6 +54,11 @@ public sealed partial class ShellHost
 
     public OutputChannel DebugLog => Workbench.Output.GetOrCreate("codalus.debug", "Debug");
 
+    /// <summary>The Debug Console's views of each program of a session of several (#648), over <see cref="DebugLog"/>.</summary>
+    public DebugConsoleChannels DebugConsoleChannels => _debugConsoleChannels ??= new DebugConsoleChannels(DebugLog);
+
+    private DebugConsoleChannels? _debugConsoleChannels;
+
     /// <summary>The folder of the debug sessions' logs: <c>debugger</c> under the logs folder.</summary>
     public string DebugSessionsFolder => Path.Combine(Paths.Logs, "debugger");
 
@@ -87,7 +92,7 @@ public sealed partial class ShellHost
         Autos = new VariablesViewModel(Debugger, autos: true, LineText);
         Watch = new WatchViewModel(Debugger);
         CallStack = new CallStackViewModel(Debugger, (path, line) => OpenFileAsync(path, preview: false, new Position(Math.Max(0, line - 1), 0)));
-        DebugConsole = new DebugConsoleViewModel(Debugger, DebugLog, EditorFont);
+        DebugConsole = new DebugConsoleViewModel(Debugger, DebugConsoleChannels, EditorFont);
         BreakpointList = new BreakpointsViewModel(Debugger, (path, line) => OpenFileAsync(path, preview: false, new Position(Math.Max(0, line - 1), 0)));
         VariableActions.AddWatch = expression => AddWatchAsync(expression);
         VariableActions.QuickWatch = expression => ShowQuickWatchAsync(expression);
@@ -111,7 +116,7 @@ public sealed partial class ShellHost
         Debugger.Stopped += (_, stop) => Ui.Post(() => _ = OnDebugStoppedAsync(stop));
         Debugger.Output += (_, output) => OnDebugOutput(output);
         Debugger.Ended += (_, code) => Ui.Post(() => StatusBar.ShowMessage(
-            code is { } c ? $"The program exited with code {c.ToString(CultureInfo.InvariantCulture)}." : "Debugging stopped.", TimeSpan.FromSeconds(6)));
+            code is { } c ? Localizer.Format("msg.debug.theProgramExitedWithCode", "The program exited with code {0}.", c.ToString(CultureInfo.InvariantCulture)) : Localizer.Get("msg.debug.debuggingStopped", "Debugging stopped."), TimeSpan.FromSeconds(6)));
         Debugger.Breakpoints.Changed += (_, _) => Ui.Post(() => Workbench.Context.Set("hasBreakpoints", Debugger.Breakpoints.All.Count + Debugger.Breakpoints.Functions.Count > 0));
         Watch.Changed += (_, _) => SaveEditorSession();
         Debugger.ProcessesChanged += (_, _) => Ui.Post(() =>
@@ -136,20 +141,17 @@ public sealed partial class ShellHost
         return null;
     }
 
-    /// <summary>The debugged program's stdout since its last line break: the debugger sends output in any chunks.</summary>
-    private readonly System.Text.StringBuilder _stdoutLine = new();
+    /// <summary>
+    /// Each debugged program's stdout since its last line break (by <see cref="DebugOutput.Program"/>, "" in a session
+    /// of one): the debugger sends output in any chunks, and two programs' halves of lines mustn't make one.
+    /// </summary>
+    private readonly Dictionary<string, System.Text.StringBuilder> _stdoutLine = new(StringComparer.Ordinal);
 
     private void OnDebugOutput(DebugOutput output)
     {
-        // The program's standard error shows in the error color (M34h).
-        if (output.Category == "stderr")
-        {
-            DebugLog.AppendError(output.Text);
-        }
-        else
-        {
-            DebugLog.Append(output.Text);
-        }
+        // The program's standard error shows in the error color (M34h); a session of several programs gives each its
+        // view and prefixes its lines (#648).
+        DebugConsoleChannels.Write(output);
 
         if (output.Category != "stdout")
         {
@@ -160,13 +162,19 @@ public sealed partial class ShellHost
         List<string> lines = [];
         lock (_stdoutLine)
         {
-            _stdoutLine.Append(output.Text);
-            var text = _stdoutLine.ToString();
+            var key = output.Program ?? string.Empty;
+            if (!_stdoutLine.TryGetValue(key, out var line))
+            {
+                _stdoutLine[key] = line = new System.Text.StringBuilder();
+            }
+
+            line.Append(output.Text);
+            var text = line.ToString();
             var end = text.LastIndexOf('\n');
             if (end >= 0)
             {
                 lines.AddRange(text[..end].Split('\n'));
-                _stdoutLine.Remove(0, end + 1);
+                line.Remove(0, end + 1);
             }
         }
 
@@ -281,8 +289,8 @@ public sealed partial class ShellHost
         if (project is null)
         {
             Workbench.Notifications.Warning(Solutions.IsOpen
-                ? "There is no startup project: the solution has no executable project. Set one with 'Set as Startup Project'."
-                : "Open a solution to debug it.");
+                ? Localizer.Get("msg.debug.thereIsNoStartupProject", "There is no startup project: the solution has no executable project. Set one with 'Set as Startup Project'.")
+                : Localizer.Get("msg.debug.openASolutionToDebugIt", "Open a solution to debug it."));
             return;
         }
 
@@ -444,7 +452,7 @@ public sealed partial class ShellHost
                 Tag = p.Id,
                 Detail = p.Runtime is { } runtime ? runtime + (p.Title is null ? string.Empty : " · " + p.Title) : p.Title,
             }).ToList();
-            if (await Palette.ShowAsync(items, "Attach to a process (.NET processes are listed first)").ConfigureAwait(true) is not { Tag: int picked })
+            if (await Palette.ShowAsync(items, Localizer.Get("msg.debug.attachToAProcess", "Attach to a process (.NET processes are listed first)")).ConfigureAwait(true) is not { Tag: int picked })
             {
                 return;
             }
@@ -545,46 +553,49 @@ public sealed partial class ShellHost
         var breakpoint = Debugger.Breakpoints.At(editor.Model.Path, line) ?? new BreakpointSpec(editor.Model.Path, line);
         static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
+        var next = Localizer.Get("msg.debug.next", "Next");
+        var cancel = Localizer.Get("msg.debug.cancel", "Cancel");
         var condition = await Dialogs.ShowAsync(new DialogRequest(
-            $"Breakpoint at line {line.ToString(CultureInfo.InvariantCulture)}: condition",
-            "Break only when this C# expression is true (leave empty for always):",
-            ["Next", "Cancel"]) { Input = breakpoint.Condition ?? string.Empty }).ConfigureAwait(true);
-        if (condition.Button != "Next")
+            Localizer.Format("msg.debug.breakpointAtLineCondition", "Breakpoint at line {0}: condition", line.ToString(CultureInfo.InvariantCulture)),
+            Localizer.Get("msg.debug.breakOnlyWhenThisExpressionIsTrue", "Break only when this C# expression is true (leave empty for always):"),
+            [next, cancel]) { Input = breakpoint.Condition ?? string.Empty }).ConfigureAwait(true);
+        if (condition.Button != next)
         {
             return;
         }
 
         var hits = await Dialogs.ShowAsync(new DialogRequest(
-            "Hit count",
-            "Break on the n-th hit (\"n\"), from the n-th hit on (\">= n\") or on every n-th hit (\"% n\"). Leave empty for every hit:",
-            ["Next", "Cancel"])
+            Localizer.Get("msg.debug.hitCount", "Hit count"),
+            Localizer.Get("msg.debug.breakOnTheNthHit", "Break on the n-th hit (\"n\"), from the n-th hit on (\">= n\") or on every n-th hit (\"% n\"). Leave empty for every hit:"),
+            [next, cancel])
         {
             Input = breakpoint.HitCondition ?? string.Empty,
-            Validate = text => Clean(text) is not { } t || System.Text.RegularExpressions.Regex.IsMatch(t, @"^(==|>=|%)?\s*\d+$") ? null : "Use n, >= n or % n.",
+            Validate = text => Clean(text) is not { } t || System.Text.RegularExpressions.Regex.IsMatch(t, @"^(==|>=|%)?\s*\d+$") ? null : Localizer.Get("msg.debug.useNOrN", "Use n, >= n or % n."),
         }).ConfigureAwait(true);
-        if (hits.Button != "Next")
+        if (hits.Button != next)
         {
             return;
         }
 
         var filter = await Dialogs.ShowAsync(new DialogRequest(
-            "Filter",
-            "Break only on these threads or processes, e.g. ThreadName = \"Worker\" || ThreadId = 12 (ThreadId, ThreadName, ProcessId, ProcessName with =, != , &, ||, !). Leave empty for all:",
-            ["Next", "Cancel"])
+            Localizer.Get("msg.debug.filter", "Filter"),
+            Localizer.Get("msg.debug.breakOnlyOnTheseThreads", "Break only on these threads or processes, e.g. ThreadName = \"Worker\" || ThreadId = 12 (ThreadId, ThreadName, ProcessId, ProcessName with =, != , &, ||, !). Leave empty for all:"),
+            [next, cancel])
         {
             Input = breakpoint.Filter ?? string.Empty,
             Validate = text => Clean(text) is not { } t || BreakpointFilter.TryParse(t, out _, out var error) ? null : error,
         }).ConfigureAwait(true);
-        if (filter.Button != "Next")
+        if (filter.Button != next)
         {
             return;
         }
 
+        var ok = Localizer.Get("msg.debug.ok", "OK");
         var log = await Dialogs.ShowAsync(new DialogRequest(
-            "Log message",
-            "Make it a logpoint: write this message (with {expressions}, $FUNCTION and $TID) and continue, instead of breaking. Leave empty to break:",
-            ["OK", "Cancel"]) { Input = breakpoint.LogMessage ?? string.Empty }).ConfigureAwait(true);
-        if (log.Button != "OK")
+            Localizer.Get("msg.debug.logMessage", "Log message"),
+            Localizer.Get("msg.debug.makeItALogpoint", "Make it a logpoint: write this message (with {expressions}, $FUNCTION and $TID) and continue, instead of breaking. Leave empty to break:"),
+            [ok, cancel]) { Input = breakpoint.LogMessage ?? string.Empty }).ConfigureAwait(true);
+        if (log.Button != ok)
         {
             return;
         }
@@ -599,8 +610,9 @@ public sealed partial class ShellHost
             return;
         }
 
-        var choice = await Dialogs.ShowAsync(new DialogRequest("Delete all breakpoints?", $"{Debugger.Breakpoints.All.Count.ToString(CultureInfo.InvariantCulture)} breakpoint(s) will be deleted.", ["Delete", "Cancel"])).ConfigureAwait(true);
-        if (choice.Button == "Delete")
+        var delete = Localizer.Get("msg.debug.delete", "Delete");
+        var choice = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.debug.deleteAllBreakpoints", "Delete all breakpoints?"), Localizer.Format("msg.debug.breakpointsWillBeDeleted", "{0} breakpoint(s) will be deleted.", Debugger.Breakpoints.All.Count.ToString(CultureInfo.InvariantCulture)), [delete, Localizer.Get("msg.debug.cancel", "Cancel")])).ConfigureAwait(true);
+        if (choice.Button == delete)
         {
             Debugger.Breakpoints.Clear();
         }
@@ -661,14 +673,14 @@ public sealed partial class ShellHost
 
         var text = state switch
         {
-            DebugState.Starting => "$(debug) Starting…",
-            DebugState.Stopped => "$(debug) Paused",
-            _ => Debugger.IsAttached ? "$(debug) Debugging (attached)" : "$(debug) Debugging",
+            DebugState.Starting => Localizer.Get("msg.debug.statusStarting", "$(debug) Starting…"),
+            DebugState.Stopped => Localizer.Get("msg.debug.statusPaused", "$(debug) Paused"),
+            _ => Debugger.IsAttached ? Localizer.Get("msg.debug.statusDebuggingAttached", "$(debug) Debugging (attached)") : Localizer.Get("msg.debug.statusDebugging", "$(debug) Debugging"),
         };
         Workbench.StatusBar.Set(new StatusBarItem(DebugStatusItem, text, StatusBarAlignment.Left, 47, ContributionSource.Shell.Id)
         {
             Command = state == DebugState.Stopped ? "debug.continue" : "debug.stop",
-            Tooltip = state == DebugState.Stopped ? "Click to continue (F5)" : "Click to stop debugging (Shift+F5)",
+            Tooltip = state == DebugState.Stopped ? Localizer.Get("msg.debug.clickToContinue", "Click to continue (F5)") : Localizer.Get("msg.debug.clickToStopDebugging", "Click to stop debugging (Shift+F5)"),
         });
     }
 

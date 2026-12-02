@@ -71,12 +71,14 @@ public sealed partial class ShellHost
             else if (mode == "ask")
             {
                 var names = string.Join(", ", missing.Select(p => Path.GetRelativePath(solution.Directory, p.Path)));
-                var choice = await Workbench.Notifications.Show(NotificationSeverity.Info, $"npm packages aren't installed for {names}.", ["Restore", "Not Now", "Never"]).Result.ConfigureAwait(true);
-                if (choice == "Restore")
+                var restore = Localizer.Get("msg.npm.restore", "Restore");
+                var never = Localizer.Get("msg.npm.never", "Never");
+                var choice = await Workbench.Notifications.Show(NotificationSeverity.Info, Localizer.Format("msg.npm.packagesArentInstalledFor", "npm packages aren't installed for {0}.", names), [restore, Localizer.Get("msg.npm.notNow", "Not Now"), never]).Result.ConfigureAwait(true);
+                if (choice == restore)
                 {
                     await RestoreNpmAsync(null).ConfigureAwait(true);
                 }
-                else if (choice == "Never")
+                else if (choice == never)
                 {
                     await Workbench.Settings.SetAsync(Npm.RestoreOnOpenSetting, "never", SettingScope.User, CancellationToken.None).ConfigureAwait(true);
                 }
@@ -169,7 +171,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        if (await Palette.ShowAsync(items, "Run an npm script").ConfigureAwait(true) is { Tag: (string path, string name) })
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.npm.runAnNpmScript", "Run an npm script")).ConfigureAwait(true) is { Tag: (string path, string name) })
         {
             await RunNpmScriptAsync(path, name).ConfigureAwait(true);
         }
@@ -226,7 +228,7 @@ public sealed partial class ShellHost
             }
         }
 
-        StatusBar.ShowMessage(succeeded ? "npm packages restored." : "npm packages couldn't be restored: see Output → npm.", TimeSpan.FromSeconds(6));
+        StatusBar.ShowMessage(succeeded ? Localizer.Get("msg.npm.packagesRestored", "npm packages restored.") : Localizer.Get("msg.npm.packagesCouldntBeRestored", "npm packages couldn't be restored: see Output → npm."), TimeSpan.FromSeconds(6));
         await TaskRunner.RefreshAsync().ConfigureAwait(true);
         return succeeded;
     }

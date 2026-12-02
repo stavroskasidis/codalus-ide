@@ -66,7 +66,7 @@ public sealed class CodeEditorView : UserControl, IPaneView
             Child = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Children = { new TextBlock { Text = "Project context:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) }, _context },
+                Children = { new TextBlock { Text = Localizer.Get("msg.editor.projectContextLabel", "Project context:"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) }, _context },
             },
             IsVisible = false,
         };
@@ -87,10 +87,10 @@ public sealed class CodeEditorView : UserControl, IPaneView
         };
         _largeFileBar.Bind(Border.BorderBrushProperty, this.GetResourceObservable("Shell.Border"));
         _lightbulb.Click += (_, _) => _ = _services.ShowCodeActionsAsync();
-        AutomationProperties.SetName(_lightbulb, "Show quick actions (Ctrl+.)");
-        ToolTip.SetTip(_lightbulb, "Quick actions (Ctrl+.)");
+        AutomationProperties.SetName(_lightbulb, Localizer.Get("msg.editor.showQuickActions", "Show quick actions (Ctrl+.)"));
+        ToolTip.SetTip(_lightbulb, Localizer.Get("msg.editor.quickActions", "Quick actions (Ctrl+.)"));
         _context.SelectionChanged += OnContextSelected;
-        AutomationProperties.SetName(_context, "Project context");
+        AutomationProperties.SetName(_context, Localizer.Get("msg.editor.projectContext", "Project context"));
 
         // The editors fill the dock panel; popups sit beside it in a plain panel. (They used to be the dock panel's
         // last children: the last one took the fill, and the editors were docked left at their content's width, so the
@@ -374,7 +374,7 @@ public sealed class CodeEditorView : UserControl, IPaneView
         controller.ZoomChanged += (_, _) =>
         {
             editor.FontSize = _font.Size * controller.Zoom;
-            _services.ShowMessage($"Zoom {controller.Zoom:P0}");
+            _services.ShowMessage(Localizer.Format("msg.editor.zoom", "Zoom {0:P0}", controller.Zoom));
         };
         var minimap = new Minimap(editor, controller.Colorizer) { IsVisible = Options.Minimap };
         minimap.Bind(Minimap.ForegroundProperty, this.GetResourceObservable("Shell.Editor.Foreground"));

@@ -22,26 +22,36 @@
 # 43714153100, and develop's 43624505680; docs/ci-flakes.md): the classes of eng/ci-shell-third.txt run in shell-3, seven
 # of them from here (GitTreesRowsTests, HotReloadConsoleTests, NavigationDepthTests, PolishTests,
 # WinFormsPropertiesShellTests, WinUIShellTests, WindowsDesktopShellTests).
+# Rebalanced by eng/ci-shell-balance.py (2026-12-02) from the classes' average times in four runs that tested every OS
+# (46534280418, 46646682886, 46671022696, 46767031988): shell-1, every class not listed and so every new one, had grown
+# to 29.1 minutes on Linux against 12.0 and 13.7, and was the step every Linux-only pull request waited on. Now 21.6,
+# 16.8 and 16.5 on Linux, 22.4, 21.7 and 20.3 on Windows, 28.9, 20.1 and 20.1 on macOS: macOS's 30-minute steps for
+# shell-2 and shell-3 (about 20 each, with room for a slow runner) keep the rest in shell-1. Rebalance with that script
+# when shell-1 gets clearly longer again.
+AcpShellTests
 AspireShellTests
 CaretEditsTests
 CompoundDebugTests
 CoverageTests
 CrashReporterTests
 CustomizeTests
-DebugSessionsTests
+DebugCodalusTests
+DebugHotReloadTests
 EditingDepthTests
 EditorTests
 EntityFrameworkShellTests
 EnvironmentShellTests
 EslintPrettierTests
+EverydayBenchTests
 FSharpInteractiveTests
 FSharpShellTests
 FSharpTestingTests
 FirstRunSetupTests
-GitChangesMenuTests
 GitDepthShellTests
-GitRepositoryShellTests
 GitShellTests
+GitTreesRowsTests
+HeapRootPathsTests
+HiddenDebuggerWindowsTests
 HostingShellTests
 InstallationTests
 IntelliSensePopupTests
@@ -50,11 +60,10 @@ LiveAgentTests
 LiveTreeShellTests
 MarkdownRendererTests
 Net11Tests
-NetFrameworkShellTests
+NewInstanceWebShellTests
 NpmShellTests
 PackageManagerTests
 ProfileTests
-ProfilerToolsShellTests
 ProjectManagementTests
 PublishShellTests
 RazorColorTests
@@ -62,6 +71,7 @@ RazorHtmlTests
 RemoteShellTests
 RenderingTests
 ShellHeadlessTests
+SolutionTests
 StartWindowTests
 TerminalTests
 TestExplorerTests

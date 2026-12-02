@@ -481,15 +481,41 @@ public sealed partial class ShellHost
     public Task CheckoutCommonBranchAsync(string name) => GitActionAsync(async () =>
     {
         GitBranches.IsOpen = false;
-        var targets = GitBranches.CommonBranchIn(name).Where(e => !(e.Branch.IsCurrent && e.Git.Status?.Branch is not null)).Select(e => e.Git).ToList();
+        var entries = GitBranches.CommonBranchIn(name).Where(e => !(e.Branch.IsCurrent && e.Git.Status?.Branch is not null)).ToList();
+        var targets = entries.Select(e => e.Git).ToList();
         if (targets.Count == 0)
         {
             StatusBar.ShowMessage(Localizer.Format("msg.allRepositories.everyRepositoryIsOn", "Every repository is on {0} already.", name), TimeSpan.FromSeconds(4));
             return;
         }
 
-        var failures = await GitService.ForEachAsync(targets, git => git.SwitchAsync(new GitBranch(name, IsRemote: false, IsCurrent: false, null, string.Empty))).ConfigureAwait(true);
+        // One question for every repository with uncommitted changes (bring merges where the branch changes a file of them).
+        var branch = new GitBranch(name, IsRemote: false, IsCurrent: false, null, string.Empty);
+        var previews = new Dictionary<GitService, GitSwitchPreview>();
+        foreach (var (git, each) in entries.Where(e => e.Git.Status is { Files.Count: > 0, Operation: null }))
+        {
+            // Its own ref: a repository may have the branch only on its remote, which the switch then tracks.
+            previews[git] = await git.PreviewSwitchAsync(each.FullRef).ConfigureAwait(true);
+        }
+
+        var choice = GitSwitchChanges.Bring;
+        if (previews.Count > 0)
+        {
+            if (await ChooseSwitchChangesAsync(name, [.. previews.Values]).ConfigureAwait(true) is not { } chosen)
+            {
+                return;
+            }
+
+            choice = chosen;
+        }
+
+        var failures = await GitService.ForEachAsync(targets, git => SwitchWithAsync(git, branch, name, choice, previews.GetValueOrDefault(git, GitSwitchPreview.None))).ConfigureAwait(true);
         ReportRepositoryFailures(failures, targets.Count, Localizer.Format("msg.allRepositories.checkedOutIn", "Checked out {0} in {1}.", name, Repositories(targets.Count - failures.Count)));
+        if (choice == GitSwitchChanges.Bring && previews.Any(p => p.Value.Conflicts.Count > 0 && p.Key.Status?.Conflicts.Any() == true))
+        {
+            Workbench.Notifications.Warning(Localizer.Format("msg.gitSwitch.checkedOutWithConflictsInRepositories", "Checked out {0}. Some files have conflicts between your changes and the branch: resolve them in the Git Changes window.", name));
+            Layout.ShowToolWindow(GitChangesViewModel.ToolWindowId);
+        }
     });
 
     /// <summary>

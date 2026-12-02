@@ -553,7 +553,17 @@ public sealed record ContinuedEvent(int ThreadId, bool? AllThreadsContinued = nu
 
 public sealed record ExitedEvent(int ExitCode);
 
-public sealed record OutputEvent(string Output, string? Category = null, Source? Source = null, int? Line = null);
+/// <summary>
+/// DAP's <c>output</c> event. <see cref="Program"/> is Codalus's own, never on the wire: the name of the program of a
+/// session of several that wrote it (<see cref="CompoundDebugAdapter.NamesPrograms"/>), which the Debug Console's
+/// program picker and its <c>[Program]</c> prefixes go by.
+/// </summary>
+public sealed record OutputEvent(
+    string Output,
+    string? Category = null,
+    Source? Source = null,
+    int? Line = null,
+    [property: JsonPropertyName("codalusProgram")] string? Program = null);
 
 public sealed record ThreadEvent(string Reason, int ThreadId);
 
