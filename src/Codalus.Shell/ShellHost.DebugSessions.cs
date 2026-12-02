@@ -27,8 +27,11 @@ public sealed partial class ShellHost
     /// </summary>
     public const string DebugConsoleSetting = "debug.console";
 
-    /// <summary>A console window on Windows, as a classic IDE; the Debug Console elsewhere.</summary>
-    public static string DefaultDebugConsole => OperatingSystem.IsWindows() ? "externalConsole" : "internalConsole";
+    /// <summary>
+    /// A console window on Windows, as a classic IDE; the integrated terminal elsewhere (#648), so each program of a
+    /// session of several has a console of its own, with input, as each has a window on Windows.
+    /// </summary>
+    public static string DefaultDebugConsole => OperatingSystem.IsWindows() ? "externalConsole" : "integratedTerminal";
 
     private CrashDumpWatcher? _crashWatcher;
     private (RemoteTarget Target, RemoteProcess Process)? _lastRemote;

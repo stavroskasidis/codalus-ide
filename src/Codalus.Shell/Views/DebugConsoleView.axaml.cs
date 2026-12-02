@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -9,12 +10,14 @@ namespace Codalus.Shell.Views;
 
 /// <summary>
 /// The Debug Console: the debug output channel (appends batched per dispatcher pass and colored, like the Output window,
-/// M34h) and an input line; Enter evaluates, Up and Down walk the history.
+/// M34h) and an input line; Enter evaluates, Up and Down walk the history. With two programs or more in the session, a
+/// picker shows one program's output instead of all of them (#648).
 /// </summary>
 public sealed partial class DebugConsoleView : UserControl, IPaneView
 {
     private readonly OutputPresenter _presenter;
     private readonly Controls.FollowTail _tail;
+    private DebugConsoleViewModel? _viewModel;
 
     public DebugConsoleView()
     {
@@ -56,13 +59,32 @@ public sealed partial class DebugConsoleView : UserControl, IPaneView
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        Show((DataContext as DebugConsoleViewModel)?.Channel);
+        _viewModel = DataContext as DebugConsoleViewModel;
+        if (_viewModel is not null)
+        {
+            _viewModel.PropertyChanged += OnViewModelChanged;
+        }
+
+        Show(_viewModel?.Shown);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        if (_viewModel is not null)
+        {
+            _viewModel.PropertyChanged -= OnViewModelChanged;
+        }
+
         _presenter.Pause(); // shown again unchanged, the console isn't read again (M56)
+    }
+
+    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DebugConsoleViewModel.Shown))
+        {
+            Show(_viewModel?.Shown);
+        }
     }
 
     private void Show(OutputChannel? channel)

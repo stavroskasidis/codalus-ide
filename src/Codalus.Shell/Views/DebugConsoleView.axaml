@@ -6,6 +6,20 @@
              x:Class="Codalus.Shell.Views.DebugConsoleView"
              x:DataType="vm:DebugConsoleViewModel">
   <DockPanel>
+    <ComboBox x:Name="ProgramPicker"
+              DockPanel.Dock="Top"
+              Margin="6,4,6,0"
+              MinWidth="220"
+              IsVisible="{Binding ShowsPrograms}"
+              ItemsSource="{Binding Programs}"
+              SelectedItem="{Binding Selected}"
+              AutomationProperties.Name="{l:T debugConsole.program}">
+      <ComboBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:DebugConsoleProgram">
+          <TextBlock VerticalAlignment="Center" Text="{Binding Name}" />
+        </DataTemplate>
+      </ComboBox.ItemTemplate>
+    </ComboBox>
     <TextBox x:Name="Input"
              DockPanel.Dock="Bottom"
              Margin="6,4"

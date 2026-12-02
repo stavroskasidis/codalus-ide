@@ -54,6 +54,11 @@ public sealed partial class ShellHost
 
     public OutputChannel DebugLog => Workbench.Output.GetOrCreate("codalus.debug", "Debug");
 
+    /// <summary>The Debug Console's views of each program of a session of several (#648), over <see cref="DebugLog"/>.</summary>
+    public DebugConsoleChannels DebugConsoleChannels => _debugConsoleChannels ??= new DebugConsoleChannels(DebugLog);
+
+    private DebugConsoleChannels? _debugConsoleChannels;
+
     /// <summary>The folder of the debug sessions' logs: <c>debugger</c> under the logs folder.</summary>
     public string DebugSessionsFolder => Path.Combine(Paths.Logs, "debugger");
 
@@ -87,7 +92,7 @@ public sealed partial class ShellHost
         Autos = new VariablesViewModel(Debugger, autos: true, LineText);
         Watch = new WatchViewModel(Debugger);
         CallStack = new CallStackViewModel(Debugger, (path, line) => OpenFileAsync(path, preview: false, new Position(Math.Max(0, line - 1), 0)));
-        DebugConsole = new DebugConsoleViewModel(Debugger, DebugLog, EditorFont);
+        DebugConsole = new DebugConsoleViewModel(Debugger, DebugConsoleChannels, EditorFont);
         BreakpointList = new BreakpointsViewModel(Debugger, (path, line) => OpenFileAsync(path, preview: false, new Position(Math.Max(0, line - 1), 0)));
         VariableActions.AddWatch = expression => AddWatchAsync(expression);
         VariableActions.QuickWatch = expression => ShowQuickWatchAsync(expression);
@@ -136,20 +141,17 @@ public sealed partial class ShellHost
         return null;
     }
 
-    /// <summary>The debugged program's stdout since its last line break: the debugger sends output in any chunks.</summary>
-    private readonly System.Text.StringBuilder _stdoutLine = new();
+    /// <summary>
+    /// Each debugged program's stdout since its last line break (by <see cref="DebugOutput.Program"/>, "" in a session
+    /// of one): the debugger sends output in any chunks, and two programs' halves of lines mustn't make one.
+    /// </summary>
+    private readonly Dictionary<string, System.Text.StringBuilder> _stdoutLine = new(StringComparer.Ordinal);
 
     private void OnDebugOutput(DebugOutput output)
     {
-        // The program's standard error shows in the error color (M34h).
-        if (output.Category == "stderr")
-        {
-            DebugLog.AppendError(output.Text);
-        }
-        else
-        {
-            DebugLog.Append(output.Text);
-        }
+        // The program's standard error shows in the error color (M34h); a session of several programs gives each its
+        // view and prefixes its lines (#648).
+        DebugConsoleChannels.Write(output);
 
         if (output.Category != "stdout")
         {
@@ -160,13 +162,19 @@ public sealed partial class ShellHost
         List<string> lines = [];
         lock (_stdoutLine)
         {
-            _stdoutLine.Append(output.Text);
-            var text = _stdoutLine.ToString();
+            var key = output.Program ?? string.Empty;
+            if (!_stdoutLine.TryGetValue(key, out var line))
+            {
+                _stdoutLine[key] = line = new System.Text.StringBuilder();
+            }
+
+            line.Append(output.Text);
+            var text = line.ToString();
             var end = text.LastIndexOf('\n');
             if (end >= 0)
             {
                 lines.AddRange(text[..end].Split('\n'));
-                _stdoutLine.Remove(0, end + 1);
+                line.Remove(0, end + 1);
             }
         }
 

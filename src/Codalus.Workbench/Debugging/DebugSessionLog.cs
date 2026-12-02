@@ -81,7 +81,7 @@ public sealed class DebugSessionLog : IDisposable
         {
             if (output.IsDiagnostic)
             {
-                Write(output.Text);
+                Write(output.Labeled);
             }
         };
         debugger.StartFailed += (_, why) => Write("[session] the start failed: " + why);
