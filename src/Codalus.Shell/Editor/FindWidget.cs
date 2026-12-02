@@ -562,12 +562,7 @@ public sealed class FindWidget : Border, IBackgroundRenderer
         return button;
     }
 
-    private static MenuItem Item(string header, string gesture, Action action)
-    {
-        var item = new MenuItem { Header = header, InputGesture = KeyGesture.Parse(gesture) };
-        item.Click += (_, _) => action();
-        return item;
-    }
+    private static MenuItem Item(string header, string gesture, Action action) => MenuEntry.Create(header, null, keys: gesture, click: action);
 
     /// <summary>A box's recent entries, listed by its chevron when clicked (newest first); picking one puts it in the box.</summary>
     private static void HistoryMenu(Button button, System.Collections.ObjectModel.ObservableCollection<string> history, Action<string> pick, string empty)
@@ -578,14 +573,14 @@ public sealed class FindWidget : Border, IBackgroundRenderer
             flyout.Items.Clear();
             foreach (var entry in history)
             {
-                var item = new MenuItem { Header = entry.Length > 80 ? entry[..80] + "…" : entry };
-                item.Click += (_, _) => pick(entry);
-                flyout.Items.Add(item);
+                flyout.Items.Add(MenuEntry.Create(entry.Length > 80 ? entry[..80] + "…" : entry, null, click: () => pick(entry)));
             }
 
             if (history.Count == 0)
             {
-                flyout.Items.Add(new MenuItem { Header = empty, IsEnabled = false });
+                var none = MenuEntry.Create(empty, null);
+                none.IsEnabled = false;
+                flyout.Items.Add(none);
             }
         };
         button.Flyout = flyout;
