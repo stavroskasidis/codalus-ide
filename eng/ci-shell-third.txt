@@ -8,16 +8,19 @@
 # shards: shell-1, shell-2 and shell-3 are then 1247, 1248 and 1246 s on Windows (about 21 minutes each, 27 on a runner
 # as slow as the one that timed out), 996, 758 and 691 on Linux, and 1417, 1149 and 1164 on macOS, which runs them one
 # after another in one job (60, 30 and 30 minutes' limits).
+# Rebalanced by eng/ci-shell-balance.py (2026-12-02), with eng/ci-shell-second-half.txt: see there.
 BlazorWasmTests
 BlazorWebAppHotReloadDebugTests
+ComposeShellTests
+ContainerShellTests
 EditorLargeTextTests
 EverydayResponsivenessTests
-GitTreesRowsTests
 HotReloadConsoleTests
+IdeToolsPackagesShellTests
 IdeToolsShellTests
 NavigationDepthTests
+NetFrameworkShellTests
 PolishTests
-SweepFindingsTests
 WinFormsPropertiesShellTests
 WinUIShellTests
 WindowsDesktopShellTests

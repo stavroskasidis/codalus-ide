@@ -470,9 +470,18 @@ jobs:
           downloads: true
       - name: Native AOT publish must stay warning-free in our code
         shell: bash
+        env:
+          SCOPE: ${{ needs.gate.outputs.scope }}
         run: |
           rid=$(dotnet --info | awk '/RID:/ {print $2; exit}')
-          dotnet publish src/Codalus.Shell -c Release -r "$rid" -o artifacts/shell
+          # A Linux-only pull request publishes the remote server and the Codalus debugger's bundle for this runner's
+          # platform alone, the one the smoke test uses (remote.session, debug.remote's stand-in), not linux-arm64's or
+          # Android's: each bundle is a trimmed self-contained publish of about a minute, one after another, about 3 of
+          # the step's 13 minutes (2026-12-01). Every bundle's code is under eng/ci-platform-paths.txt, so a pull request
+          # that changes one tests every OS and publishes them all, as do develop's and master's runs and the packages.
+          extra=()
+          [[ "$SCOPE" == linux ]] && extra=(-p:CodalusServerRids="$rid" -p:CodalusAndroidDebuggerRids=)
+          dotnet publish src/Codalus.Shell -c Release -r "$rid" -o artifacts/shell ${extra[@]+"${extra[@]}"}
       - name: Stack traces for a smoke test failure (dotnet-stack)
         # The smoke test prints the C# host's stacks when a step fails: a host that stopped answering says where it is;
         # and its own when its UI thread stops answering (SmokeTest.Hangs.cs). Windows' too: its runner went silent in
