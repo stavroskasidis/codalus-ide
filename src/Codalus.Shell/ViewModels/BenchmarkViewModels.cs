@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows.Input;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Diagnostics;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -63,7 +64,7 @@ public sealed class BenchmarksViewModel : ObservableObject
     private BenchmarkResultRowViewModel? _selectedResult;
     private string _job = "Short";
     private bool _inProcess;
-    private string? _status = "Benchmarks are found in projects that reference BenchmarkDotNet.";
+    private string? _status = Localizer.Get("msg.benchmarkViewModels.benchmarksAreFound", "Benchmarks are found in projects that reference BenchmarkDotNet.");
 
     public BenchmarksViewModel(BenchmarkService service, Func<BenchmarkRequest, Task<BenchmarkRun?>> run, Func<string, int, Task> openSource)
     {
@@ -163,11 +164,13 @@ public sealed class BenchmarksViewModel : ObservableObject
     /// <summary>Runs benchmarks with the window's job; the results replace the last run's.</summary>
     public async Task<BenchmarkRun?> RunAsync(string project, IReadOnlyList<string> filters)
     {
-        Status = $"Running {string.Join(", ", filters)} ({_job} job{(_inProcess ? ", in process" : string.Empty)})… BenchmarkDotNet's output is in the Output window.";
+        Status = _inProcess
+            ? Localizer.Format("msg.benchmarkViewModels.runningInProcess", "Running {0} ({1} job, in process)… BenchmarkDotNet's output is in the Output window.", string.Join(", ", filters), _job)
+            : Localizer.Format("msg.benchmarkViewModels.running", "Running {0} ({1} job)… BenchmarkDotNet's output is in the Output window.", string.Join(", ", filters), _job);
         var run = await _run(new BenchmarkRequest(project, filters, _job, _inProcess)).ConfigureAwait(true);
         if (run is null)
         {
-            Status = "The benchmarks didn't run.";
+            Status = Localizer.Get("msg.benchmarkViewModels.benchmarksDidntRun", "The benchmarks didn't run.");
             return null;
         }
 
@@ -185,8 +188,8 @@ public sealed class BenchmarksViewModel : ObservableObject
         }
 
         Status = run.Results.Count == 0
-            ? $"No results: BenchmarkDotNet exited with {run.ExitCode.ToString(CultureInfo.InvariantCulture)} (see the Output window)."
-            : string.Create(CultureInfo.CurrentCulture, $"{run.Results.Count} benchmarks at {run.At.LocalDateTime:T} ({run.Job} job); ratios against each class's first. Select one for its history.");
+            ? Localizer.Format("msg.benchmarkViewModels.noResults", "No results: BenchmarkDotNet exited with {0} (see the Output window).", run.ExitCode.ToString(CultureInfo.InvariantCulture))
+            : Localizer.Format("msg.benchmarkViewModels.results", "{0} benchmarks at {1:T} ({2} job); ratios against each class's first. Select one for its history.", run.Results.Count, run.At.LocalDateTime, run.Job);
         // The run is in the history now. Its first row can equal the selected one of the run before (a record: a Dry
         // job's one iteration measured to the same tick, as Windows' 100 ns clock can), so setting it changes nothing
         // and wouldn't reload the history: reload it then.

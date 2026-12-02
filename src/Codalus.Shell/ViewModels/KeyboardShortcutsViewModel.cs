@@ -5,6 +5,7 @@ using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench;
 using Codalus.Workbench.Keybindings;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -119,7 +120,7 @@ public sealed class KeyboardShortcutsViewModel : ObservableObject
 
     public bool IsRecording => _recordingFor is not null;
 
-    public string RecordingTitle => _recordingFor is { } row ? $"Press the keys for “{row.Title}”, then Enter. Escape cancels." : string.Empty;
+    public string RecordingTitle => _recordingFor is { } row ? Localizer.Format("msg.keyboardShortcutsViewModel.pressTheKeys", "Press the keys for “{0}”, then Enter. Escape cancels.", row.Title) : string.Empty;
 
     public string RecordedLabel => _recorded.Count == 0 ? "…" : new KeySequence([.. _recorded]).ToLabel(_workbench.Platform);
 
@@ -138,7 +139,7 @@ public sealed class KeyboardShortcutsViewModel : ObservableObject
                 .Select(r => _workbench.Commands.Find(r.Command)?.DisplayTitle ?? r.Command)
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
-            return others.Count == 0 ? null : $"Also bound to: {string.Join(", ", others)}";
+            return others.Count == 0 ? null : Localizer.Format("msg.keyboardShortcutsViewModel.alsoBoundTo", "Also bound to: {0}", string.Join(", ", others));
         }
     }
 
@@ -185,7 +186,7 @@ public sealed class KeyboardShortcutsViewModel : ObservableObject
 
         var keys = new KeySequence([.. _recorded]);
         CancelRecording();
-        await SaveAsync(_workbench.Keybindings.RebindForUser(row.CommandId, keys), $"“{row.Title}” is now {keys.ToLabel(_workbench.Platform)}.").ConfigureAwait(true);
+        await SaveAsync(_workbench.Keybindings.RebindForUser(row.CommandId, keys), Localizer.Format("msg.keyboardShortcutsViewModel.isNow", "“{0}” is now {1}.", row.Title, keys.ToLabel(_workbench.Platform))).ConfigureAwait(true);
     }
 
     private void RaiseRecording()
@@ -203,7 +204,7 @@ public sealed class KeyboardShortcutsViewModel : ObservableObject
     {
         if (row is not null)
         {
-            await SaveAsync(_workbench.Keybindings.RebindForUser(row.CommandId, null), $"Removed the key binding of “{row.Title}”.").ConfigureAwait(true);
+            await SaveAsync(_workbench.Keybindings.RebindForUser(row.CommandId, null), Localizer.Format("msg.keyboardShortcutsViewModel.removedTheKeyBinding", "Removed the key binding of “{0}”.", row.Title)).ConfigureAwait(true);
         }
     }
 
@@ -211,7 +212,7 @@ public sealed class KeyboardShortcutsViewModel : ObservableObject
     {
         if (row is not null)
         {
-            await SaveAsync(_workbench.Keybindings.ResetForUser(row.CommandId), $"Reset “{row.Title}” to its default key binding.").ConfigureAwait(true);
+            await SaveAsync(_workbench.Keybindings.ResetForUser(row.CommandId), Localizer.Format("msg.keyboardShortcutsViewModel.resetToDefault", "Reset “{0}” to its default key binding.", row.Title)).ConfigureAwait(true);
         }
     }
 
@@ -224,7 +225,7 @@ public sealed class KeyboardShortcutsViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Status = $"Could not write keybindings.json: {ex.Message}";
+            Status = Localizer.Format("msg.keyboardShortcutsViewModel.couldNotWriteKeybindingsJson", "Could not write keybindings.json: {0}", ex.Message);
         }
     }
 

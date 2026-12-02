@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Containers;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -17,9 +18,11 @@ public sealed record ContainerRow(ContainerSummary Container, bool IsOurs)
     public bool IsRunning => Container.IsRunning;
 
     /// <summary>The state in a word, the dot's tooltip.</summary>
-    public string StateText => Container.IsRunning ? "Running" : Container.State is { Length: > 0 } state ? char.ToUpperInvariant(state[0]) + state[1..] : "Stopped";
+    public string StateText => Container.IsRunning ? Localizer.Get("msg.containers.stateRunning", "Running") : Container.State is { Length: > 0 } state ? char.ToUpperInvariant(state[0]) + state[1..] : Localizer.Get("msg.containers.stateStopped", "Stopped");
 
-    public string AccessibleName => $"{Container.Name}, {(Container.IsRunning ? "running" : Container.State)}, {Container.Image}";
+    public string AccessibleName => Container.IsRunning
+        ? Localizer.Format("msg.containers.containerRowRunningAccessibleName", "{0}, running, {1}", Container.Name, Container.Image)
+        : $"{Container.Name}, {Container.State}, {Container.Image}";
 }
 
 /// <summary>An image in the Containers window.</summary>
@@ -57,7 +60,7 @@ public sealed class ContainersViewModel(
 
     private ContainerRow? _selected;
     private ImageRow? _selectedImage;
-    private string? _status = "Refresh to list the containers.";
+    private string? _status = Localizer.Get("msg.containers.refreshToListTheContainers", "Refresh to list the containers.");
     private string _logs = string.Empty;
     private string _filesPath = "/";
     private int _tab;
@@ -193,7 +196,7 @@ public sealed class ContainersViewModel(
                 Images.Clear();
                 CountsChanged();
                 ServerLabel = null;
-                Status = $"{current.Name} doesn't answer: {error} Start Docker or Podman (or 'podman machine start'), or choose the engine in the '{ContainerEngine.ToolSetting}' setting.";
+                Status = Localizer.Format("msg.containers.engineDoesntAnswer", "{0} doesn't answer: {1} Start Docker or Podman (or 'podman machine start'), or choose the engine in the '{2}' setting.", current.Name, error, ContainerEngine.ToolSetting);
                 return;
             }
 
@@ -220,7 +223,7 @@ public sealed class ContainersViewModel(
 
             CountsChanged();
             ServerLabel = $"{current.Name} · {char.ToUpperInvariant(os[0])}{os[1..]}";
-            Status = containers.Count == 0 ? $"No containers ({current.Name}, {os}). Run a project with a Dockerfile (Ctrl+F5) or docker compose up, then refresh." : null;
+            Status = containers.Count == 0 ? Localizer.Format("msg.containers.noContainersRunAProject", "No containers ({0}, {1}). Run a project with a Dockerfile (Ctrl+F5) or docker compose up, then refresh.", current.Name, os) : null;
             var again = Containers.FirstOrDefault(c => c.Container.Name == selected);
             if (again is not null)
             {
@@ -352,7 +355,7 @@ public sealed class ContainersViewModel(
 
     // ------------------------------------------------------------------ actions
 
-    private async Task ActAsync(Func<ContainerEngine, string, Task> action, string verb)
+    private async Task ActAsync(Func<ContainerEngine, string, Task> action, Func<string, string, string> failed)
     {
         if (_selected is not { } row)
         {
@@ -367,7 +370,7 @@ public sealed class ContainersViewModel(
         }
         catch (InvalidOperationException ex)
         {
-            Status = $"Could not {verb} {row.Container.Name}: {ex.Message}";
+            Status = failed(row.Container.Name, ex.Message);
         }
         finally
         {
@@ -377,13 +380,13 @@ public sealed class ContainersViewModel(
         await RefreshAsync().ConfigureAwait(true);
     }
 
-    public Task StartAsync() => ActAsync((e, c) => e.StartAsync(c, CancellationToken.None), "start");
+    public Task StartAsync() => ActAsync((e, c) => e.StartAsync(c, CancellationToken.None), (name, error) => Localizer.Format("msg.containers.couldNotStartContainer", "Could not start {0}: {1}", name, error));
 
-    public Task StopAsync() => ActAsync((e, c) => e.StopAsync(c, CancellationToken.None), "stop");
+    public Task StopAsync() => ActAsync((e, c) => e.StopAsync(c, CancellationToken.None), (name, error) => Localizer.Format("msg.containers.couldNotStopContainer", "Could not stop {0}: {1}", name, error));
 
-    public Task RestartAsync() => ActAsync((e, c) => e.RestartAsync(c, CancellationToken.None), "restart");
+    public Task RestartAsync() => ActAsync((e, c) => e.RestartAsync(c, CancellationToken.None), (name, error) => Localizer.Format("msg.containers.couldNotRestartContainer", "Could not restart {0}: {1}", name, error));
 
-    public Task RemoveAsync() => ActAsync((e, c) => e.RemoveAsync(c, CancellationToken.None), "remove");
+    public Task RemoveAsync() => ActAsync((e, c) => e.RemoveAsync(c, CancellationToken.None), (name, error) => Localizer.Format("msg.containers.couldNotRemoveContainer", "Could not remove {0}: {1}", name, error));
 
     public async Task RemoveImageAsync()
     {
@@ -399,7 +402,7 @@ public sealed class ContainersViewModel(
         }
         catch (InvalidOperationException ex)
         {
-            Status = $"Could not remove the image {image.Name}: {ex.Message}";
+            Status = Localizer.Format("msg.containers.couldNotRemoveTheImage", "Could not remove the image {0}: {1}", image.Name, ex.Message);
         }
 
         await RefreshAsync().ConfigureAwait(true);
@@ -414,7 +417,7 @@ public sealed class ContainersViewModel(
         }
         else
         {
-            Status = "The container publishes no port.";
+            Status = Localizer.Get("msg.containers.theContainerPublishesNoPort", "The container publishes no port.");
         }
     }
 

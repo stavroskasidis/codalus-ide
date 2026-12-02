@@ -323,11 +323,11 @@ public sealed partial class ShellHost
             StatusBar.ShowMessage(Localizer.Format("msg.profiling.attachedToComposeService", "Profiling the compose service {0}, attached while it runs: its start-up isn't in the profile.", target), TimeSpan.FromSeconds(8));
         }
 
-        Workbench.StatusBar.Set(new StatusBarItem(ProfilerStatusItem, $"$(record) Profiling {target}", StatusBarAlignment.Left, 40, ContributionSource.Shell.Id)
+        Workbench.StatusBar.Set(new StatusBarItem(ProfilerStatusItem, Localizer.Format("msg.profiling.statusProfiling", "$(record) Profiling {0}", target), StatusBarAlignment.Left, 40, ContributionSource.Shell.Id)
         {
             Command = "profiler.stop",
-            Tooltip = "Collecting a profile: click to stop and see the report.",
-            AccessibleName = $"Profiling {target}: stop collection",
+            Tooltip = Localizer.Get("msg.profiling.statusTooltip", "Collecting a profile: click to stop and see the report."),
+            AccessibleName = Localizer.Format("msg.profiling.statusAccessibleName", "Profiling {0}: stop collection", target),
         });
 
         // The process ending stops the collection by itself; not once the IDE is closing, which abandons it (and stops

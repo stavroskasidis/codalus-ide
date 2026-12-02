@@ -4,6 +4,7 @@ using Codalus.Remote.Protocol;
 using Codalus.Rpc;
 using Codalus.Workbench.Debugging.Remote;
 using Codalus.Workbench.FileSystem;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Remote;
 
@@ -181,7 +182,7 @@ public sealed class RemoteSession : IAsyncDisposable
         if (spec.Target is { } target)
         {
             var bundle = new RemoteServerBundle(options.CacheFolder, options.ClientVersion, options.Hosts, RemoteServerBundle.LocateServer, options.ServerHome);
-            progress?.Report($"Checking the Codalus server on {spec.Display}…");
+            progress?.Report(Localizer.Format("msg.remoteSession.checkingTheServer", "Checking the Codalus server on {0}…", spec.Display));
             installed = await bundle.EnsureAsync(target, progress, cancellationToken).ConfigureAwait(false);
             var (program, arguments) = target.Shell(RemoteServerBundle.StartScript(installed.Folder, mode, installed.Runtime));
             transport = new RemoteTransport(program, arguments, spec.Display);
@@ -197,7 +198,7 @@ public sealed class RemoteSession : IAsyncDisposable
             transport = new RemoteTransport(launch.FileName, launch.Arguments, spec.Display);
         }
 
-        progress?.Report($"Connecting to {spec.Display}…");
+        progress?.Report(Localizer.Format("msg.remoteSession.connectingTo", "Connecting to {0}…", spec.Display));
         var connection = await RemoteConnection.StartAsync(transport, options.ClientVersion, cancellationToken, options.Latency).ConfigureAwait(false);
         connection.ReconnectFor = options.ReconnectFor;
         try

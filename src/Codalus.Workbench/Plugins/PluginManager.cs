@@ -293,8 +293,10 @@ public sealed class PluginManager : IAsyncDisposable
 
         if (problems.Count > 0)
         {
-            var message = problems.Count == 1 ? $"A plugin was not loaded. {problems[0]}" : $"{problems.Count} plugins were not loaded. See Output → Plugins.";
-            _ = ShowAndHandleAsync(_workbench.Notifications.Warning(message, "Show Log"));
+            var message = problems.Count == 1
+                ? Localizer.Format("msg.pluginManager.aPluginWasNotLoaded", "A plugin was not loaded. {0}", problems[0])
+                : Localizer.Format("msg.pluginManager.pluginsWereNotLoaded", "{0} plugins were not loaded. See Output → Plugins.", problems.Count);
+            _ = ShowAndHandleAsync(_workbench.Notifications.Warning(message, ShowLog));
         }
 
         PluginsChanged?.Invoke(this, EventArgs.Empty);
@@ -312,9 +314,12 @@ public sealed class PluginManager : IAsyncDisposable
             ? ids.EnumerateArray().Where(id => id.ValueKind == System.Text.Json.JsonValueKind.String).Select(id => id.GetString()!).ToHashSet(StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The notifications' button that opens the plugin log, compared with the chosen one.</summary>
+    private static string ShowLog => Localizer.Get("msg.pluginManager.showLog", "Show Log");
+
     private async Task ShowAndHandleAsync(Notification notification)
     {
-        if (await notification.Result.ConfigureAwait(false) == "Show Log")
+        if (await notification.Result.ConfigureAwait(false) == ShowLog)
         {
             _workbench.Output.Show(PluginLog);
         }
@@ -672,7 +677,7 @@ public sealed class PluginManager : IAsyncDisposable
             var host = GetHost(plugin.HostGroup);
             if (host is null)
             {
-                return Fail(plugin, "The plugin host (codalus-pluginhost) was not found.");
+                return Fail(plugin, Localizer.Get("msg.pluginManager.pluginHostNotFound", "The plugin host (codalus-pluginhost) was not found."));
             }
 
             await host.EnsureStartedAsync(cancellationToken).ConfigureAwait(false);
@@ -694,12 +699,12 @@ public sealed class PluginManager : IAsyncDisposable
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                return Fail(plugin, $"Activation did not finish within {s_activationTimeout.TotalSeconds:0} seconds.");
+                return Fail(plugin, Localizer.Format("msg.pluginManager.activationDidNotFinish", "Activation did not finish within {0:0} seconds.", s_activationTimeout.TotalSeconds));
             }
 
             if (!result.Activated)
             {
-                return Fail(plugin, result.Error ?? "Activation failed.");
+                return Fail(plugin, result.Error ?? Localizer.Get("msg.pluginManager.activationFailed", "Activation failed."));
             }
 
             plugin.State = PluginState.Active;
@@ -758,7 +763,7 @@ public sealed class PluginManager : IAsyncDisposable
             return;
         }
 
-        _ = ShowAndHandleAsync(_workbench.Notifications.Error(Localizer.Format("msg.pluginManager.pluginHostCouldntStart", "Plugin host '{0}' couldn't start: {1}", group, error.Message), "Show Log"));
+        _ = ShowAndHandleAsync(_workbench.Notifications.Error(Localizer.Format("msg.pluginManager.pluginHostCouldntStart", "Plugin host '{0}' couldn't start: {1}", group, error.Message), ShowLog));
     }
 
     /// <summary>
@@ -795,7 +800,7 @@ public sealed class PluginManager : IAsyncDisposable
         plugin.Error = error;
         plugin.State = PluginState.Failed;
         PluginLog.AppendLine($"[{plugin.Id}] failed: {error}");
-        _ = ShowAndHandleAsync(_workbench.Notifications.Error(Localizer.Format("msg.pluginManager.pluginFailed", "Plugin '{0}' failed: {1}", plugin.DisplayName, error), "Show Log"));
+        _ = ShowAndHandleAsync(_workbench.Notifications.Error(Localizer.Format("msg.pluginManager.pluginFailed", "Plugin '{0}' failed: {1}", plugin.DisplayName, error), ShowLog));
         PluginsChanged?.Invoke(this, EventArgs.Empty);
         return false;
     }
@@ -1360,7 +1365,7 @@ public sealed class PluginManager : IAsyncDisposable
             {
                 if (_manager.Find(result.Id) is { } plugin)
                 {
-                    _manager.Fail(plugin, "Could not be loaded: " + result.Error);
+                    _manager.Fail(plugin, Localizer.Format("msg.pluginManager.couldNotBeLoaded", "Could not be loaded: {0}", result.Error));
                 }
             }
 
@@ -1419,12 +1424,12 @@ public sealed class PluginManager : IAsyncDisposable
             {
                 foreach (var plugin in Members.Where(p => p.IsUsable))
                 {
-                    plugin.Error = "Its plugin host crashed repeatedly and was stopped for this session.";
+                    plugin.Error = Localizer.Get("msg.pluginManager.itsPluginHostCrashedRepeatedly", "Its plugin host crashed repeatedly and was stopped for this session.");
                     plugin.State = PluginState.Failed;
                 }
 
                 _ = _manager.ShowAndHandleAsync(_manager._workbench.Notifications.Error(
-                    Localizer.Format("msg.pluginManager.pluginHostCrashedRepeatedlyAndWas", "Plugin host '{0}' crashed repeatedly and was stopped for this session{1}.", _group, exit), "Show Log"));
+                    Localizer.Format("msg.pluginManager.pluginHostCrashedRepeatedlyAndWas", "Plugin host '{0}' crashed repeatedly and was stopped for this session{1}.", _group, exit), ShowLog));
             }
 
             _manager.PluginsChanged?.Invoke(_manager, EventArgs.Empty);

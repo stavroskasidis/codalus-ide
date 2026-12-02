@@ -2,6 +2,7 @@ using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Editor;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Output;
 using Codalus.Workbench.Previewer;
 using Codalus.Workbench.Projects;
@@ -51,16 +52,16 @@ public sealed partial class ShellHost
             XamlPreview.ShowFrame(frame);
             SchedulePreviewHighlight();
         });
-        Previewer.SessionEnded += (_, _) => Ui.Post(() => XamlPreview.Status = "The previewer exited. Refresh to start it again (the XAML Previewer output has its log).");
+        Previewer.SessionEnded += (_, _) => Ui.Post(() => XamlPreview.Status = Localizer.Get("msg.xaml.thePreviewerExited", "The previewer exited. Refresh to start it again (the XAML Previewer output has its log)."));
         Previewer.StageChanged += (_, stage) => Ui.Post(() =>
         {
-            var name = _previewed?.Name ?? "the file";
+            var name = _previewed?.Name ?? Localizer.Get("msg.xaml.theFile", "the file");
             XamlPreview.Status = stage switch
             {
-                PreviewStage.Building => $"Building for the preview of {name}…",
-                PreviewStage.Starting => "Starting the previewer…",
-                PreviewStage.Rendering => $"Rendering {name}…",
-                PreviewStage.Ready => $"{name}: click an element to select it in the XAML.",
+                PreviewStage.Building => Localizer.Format("msg.xaml.buildingForThePreviewOf", "Building for the preview of {0}…", name),
+                PreviewStage.Starting => Localizer.Get("msg.xaml.startingThePreviewer", "Starting the previewer…"),
+                PreviewStage.Rendering => Localizer.Format("msg.xaml.rendering", "Rendering {0}…", name),
+                PreviewStage.Ready => Localizer.Format("msg.xaml.clickAnElementToSelectIt", "{0}: click an element to select it in the XAML.", name),
                 _ => XamlPreview.Status,
             };
         });
@@ -174,7 +175,7 @@ public sealed partial class ShellHost
             _previewTarget = null;
             _previewTree = null;
             model.ContentChanged += OnPreviewedChanged;
-            XamlPreview.Clear($"Preparing the preview of {model.Name}…");
+            XamlPreview.Clear(Localizer.Format("msg.xaml.preparingThePreviewOf", "Preparing the preview of {0}…", model.Name));
             XamlPreview.FileName = model.Name;
         }
 
@@ -245,7 +246,11 @@ public sealed partial class ShellHost
             }
 
             XamlPreview.Error = result.Error is { } error
-                ? (result.Line is { } line ? $"Line {line}{(result.Column is { } column ? $", column {column}" : string.Empty)}: " : string.Empty) + error
+                ? result.Line is { } line
+                    ? result.Column is { } column
+                        ? Localizer.Format("msg.xaml.errorAtLineColumn", "Line {0}, column {1}: {2}", line, column, error)
+                        : Localizer.Format("msg.xaml.errorAtLine", "Line {0}: {1}", line, error)
+                    : error
                 : null;
         }
         catch (PreviewerException ex)
@@ -258,7 +263,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is Rpc.JsonRpcRemoteException or Rpc.JsonRpcConnectionLostException or InvalidOperationException or IOException)
         {
-            XamlPreview.Status = "The preview failed: " + ex.Message;
+            XamlPreview.Status = Localizer.Format("msg.xaml.thePreviewFailed", "The preview failed: {0}", ex.Message);
             PreviewerLog.AppendLine(ex.ToString());
         }
     }

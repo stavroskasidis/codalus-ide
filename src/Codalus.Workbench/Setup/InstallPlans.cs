@@ -1,4 +1,5 @@
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Setup;
 
@@ -195,7 +196,7 @@ public static class InstallPlans
 
         // The terminal's dotnet won't see what goes to `target`: say so.
         string? NotSeen(string target) => shellRoot is not null && !SameFolder(target, shellRoot, facts.Platform)
-            ? $"Your terminal's dotnet runs from {shellRoot}, so it won't see this SDK; only Codalus IDE will use it."
+            ? Localizer.Format("msg.installPlans.terminalWontSeeSdk", "Your terminal's dotnet runs from {0}, so it won't see this SDK; only Codalus IDE will use it.", shellRoot)
             : null;
 
         if (facts.Platform == PlatformKind.Windows)
@@ -226,7 +227,7 @@ public static class InstallPlans
             Option = "dotnet-install",
             Title = $"{what} into {folder} with dotnet-install",
             Note = shellRoot is null
-                ? $"{folder} isn't on your terminal's PATH: Codalus IDE will use this SDK, but typing dotnet in a terminal won't find it."
+                ? Localizer.Format("msg.installPlans.notOnTerminalPath", "{0} isn't on your terminal's PATH: Codalus IDE will use this SDK, but typing dotnet in a terminal won't find it.", folder)
                 : NotSeen(folder),
         };
 
@@ -267,7 +268,7 @@ public static class InstallPlans
                 : $"{channel}.0";
             if (PackageRuntime(candidate) is { } packageRuntime && EnvironmentCheck.CompareVersions(packageRuntime, needed) < 0)
             {
-                tooOld = $"Your distribution's {sdk} is {candidate}, which doesn't have the .NET {needed} runtime that's needed, so it isn't offered.";
+                tooOld = Localizer.Format("msg.installPlans.distributionPackageTooOld", "Your distribution's {0} is {1}, which doesn't have the .NET {2} runtime that's needed, so it isn't offered.", sdk, candidate, needed);
             }
             else
             {
@@ -289,7 +290,7 @@ public static class InstallPlans
             {
                 Option = "snap",
                 Title = $".NET SDK {channel} from the dotnet-sdk snap",
-                Note = "The snap holds one SDK: this replaces the one it has.",
+                Note = Localizer.Get("msg.installPlans.snapHoldsOneSdk", "The snap holds one SDK: this replaces the one it has."),
                 Recommended = pinned is null,
             });
         }

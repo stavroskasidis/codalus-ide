@@ -35,7 +35,7 @@ public sealed class EndpointsExplorerViewModel : ObservableObject, IDisposable
     private readonly Func<AspNetEndpoint, Task> _generate;
     private CancellationTokenSource? _cts;
     private string _filter = string.Empty;
-    private string? _status = "Open a solution with ASP.NET Core projects.";
+    private string? _status = Localizer.Get("msg.httpResponse.endpointsOpenASolution", "Open a solution with ASP.NET Core projects.");
     private AspNetEndpoint[] _endpoints = [];
 
     public EndpointsExplorerViewModel(Func<CancellationToken, Task<AspNetEndpointsResult?>> load, Func<Location, Task> open, Func<AspNetEndpoint, Task> generate)
@@ -82,7 +82,7 @@ public sealed class EndpointsExplorerViewModel : ObservableObject, IDisposable
         _cts?.Dispose();
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
-        Status = Rows.Count == 0 ? "Finding endpoints…" : Status;
+        Status = Rows.Count == 0 ? Localizer.Get("msg.httpResponse.findingEndpoints", "Finding endpoints…") : Status;
         try
         {
             var result = await _load(token).ConfigureAwait(true);
@@ -98,7 +98,7 @@ public sealed class EndpointsExplorerViewModel : ObservableObject, IDisposable
         {
             if (!token.IsCancellationRequested)
             {
-                Status = "The endpoints could not be found: " + ex.Message;
+                Status = Localizer.Format("msg.httpResponse.theEndpointsCouldNotBeFound", "The endpoints could not be found: {0}", ex.Message);
             }
         }
     }
@@ -119,7 +119,7 @@ public sealed class EndpointsExplorerViewModel : ObservableObject, IDisposable
             }
         }
 
-        Status = _endpoints.Length == 0 ? "No ASP.NET Core endpoints in the solution." : Rows.Count == 0 ? "No endpoint matches the search." : null;
+        Status = _endpoints.Length == 0 ? Localizer.Get("msg.httpResponse.noAspNetCoreEndpoints", "No ASP.NET Core endpoints in the solution.") : Rows.Count == 0 ? Localizer.Get("msg.httpResponse.noEndpointMatchesTheSearch", "No endpoint matches the search.") : null;
     }
 
     public Task OpenAsync(EndpointRow row) => row.Endpoint is { } endpoint ? _open(endpoint.Location) : Task.CompletedTask;
@@ -148,7 +148,7 @@ public enum HttpStatusKind
 /// <summary>A history row of the HTTP Response window: the method and status as chips, the path, when and how long.</summary>
 public sealed record HttpHistoryRow(HttpExchange Exchange)
 {
-    public string Status => Exchange.Response is { } response ? response.StatusCode.ToString(CultureInfo.InvariantCulture) : "Error";
+    public string Status => Exchange.Response is { } response ? response.StatusCode.ToString(CultureInfo.InvariantCulture) : Localizer.Get("msg.httpResponse.error", "Error");
 
     public bool IsSuccess => Exchange.Response?.IsSuccess == true;
 
@@ -310,10 +310,10 @@ public sealed class HttpResponseViewModel : ObservableObject
     public bool HasNoExchange => _selected is null;
 
     public string Summary => _selected?.Exchange is not { } exchange
-        ? "Send a request from a .http file (the ▶ next to a request, or Ctrl+Alt+R)."
+        ? Localizer.Get("msg.httpResponse.sendARequestHint", "Send a request from a .http file (the ▶ next to a request, or Ctrl+Alt+R).")
         : exchange.Response is { } response
             ? $"{response.Version} {response.StatusCode.ToString(CultureInfo.InvariantCulture)} {response.ReasonPhrase} · {exchange.Elapsed.TotalMilliseconds:0} ms · {FormatSize(response.Size)}"
-            : "Error · " + exchange.Error;
+            : Localizer.Format("msg.httpResponse.errorSummary", "Error · {0}", exchange.Error);
 
     public bool IsError => _selected is { Exchange.Response: null } or { Exchange.Response.IsSuccess: false };
 
@@ -500,7 +500,7 @@ public sealed class HttpResponseViewModel : ObservableObject
 
     internal static string StatusTextOf(HttpExchange exchange) => exchange.Response is { } response
         ? $"{response.StatusCode.ToString(CultureInfo.InvariantCulture)} {response.ReasonPhrase}".TrimEnd()
-        : "Error";
+        : Localizer.Get("msg.httpResponse.error", "Error");
 
     internal static HttpStatusKind StatusKindOf(HttpExchange exchange) => exchange.Response?.StatusCode switch
     {
