@@ -1648,6 +1648,26 @@
     <Setter Property="BoxShadow" Value="0 6 18 0 #40000000" />
   </Style>
 
+  <!--
+    The editor's find box (Editor/FindWidget.cs), laid out as the classic IDE's: its boxes hold their count, Clear and
+    the history's chevron as small buttons; the dots of its grip are muted.
+  -->
+  <Style Selector="Border.findBox TextBox.findField">
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="6,2,2,2" />
+  </Style>
+  <Style Selector="Border.findBox Button.findInner">
+    <Setter Property="MinWidth" Value="18" />
+    <Setter Property="MinHeight" Value="18" />
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector="Border.findBox ComboBox.findScope">
+    <Setter Property="MinHeight" Value="24" />
+  </Style>
+  <Style Selector="Border.findBox Path.findGrip">
+    <Setter Property="Fill" Value="{DynamicResource Shell.MutedForeground}" />
+  </Style>
+
   <Style Selector="controls|Icon.info">
     <Setter Property="Foreground" Value="{DynamicResource Shell.Info}" />
   </Style>

@@ -278,7 +278,7 @@ public sealed partial class ShellHost
         }
         catch (RegexMatchTimeoutException)
         {
-            return IdeToolResult.Error("The regular expression took too long on a line; make it simpler.");
+            return IdeToolResult.Error("The regular expression took too long on a file; make it simpler.");
         }
 
         var skipped = excluded == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $" ({excluded} file(s) excluded from AI weren't searched.)");

@@ -417,6 +417,7 @@ internal static partial class BuiltIns
 
     private static void OpenSearch(CodeEditorController controller, bool replace)
     {
+        // As in the classic IDE: a word or a line's text selected is what to find; lines selected are where to look.
         var selection = controller.Editor.TextArea.Selection;
         if (!selection.IsEmpty && !selection.IsMultiline)
         {
@@ -425,6 +426,15 @@ internal static partial class BuiltIns
 
         controller.Search.IsReplaceMode = replace;
         controller.Search.Open();
+        if (!selection.IsEmpty && selection.IsMultiline)
+        {
+            controller.Search.UseSelectionAsScope();
+        }
+        else if (controller.Search.Scope == ViewModels.FindScopes.Selection)
+        {
+            controller.Search.Scope = ViewModels.FindScopes.CurrentDocument; // no lines selected now
+        }
+
         controller.Search.Reactivate();
     }
 

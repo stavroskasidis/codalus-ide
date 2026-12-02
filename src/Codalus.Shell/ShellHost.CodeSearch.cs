@@ -452,30 +452,24 @@ public sealed partial class ShellHost : ICodeSearchHost
                     continue; // binary
                 }
 
-                var number = 0;
-                foreach (var line in text.Split('\n'))
+                FindText.Of(text).Rows(file, regex, row =>
                 {
-                    number++;
-                    if (FindResultsPage.MatchLine(file, number, line.TrimEnd('\r'), regex) is not { } row)
-                    {
-                        continue;
-                    }
-
                     var result = new CodeSearchResult(CodeSearchKind.Text, query.Text)
                     {
                         Path = file,
                         Project = projects.GetValueOrDefault(file),
-                        Line = number - 1,
+                        Line = row.Line - 1,
                         Column = row.Column,
                         Length = row.Length,
                         LineText = row.Text,
                         Highlights = row.Highlights ?? [],
                     };
                     results.Add(result with { Score = CodeSearchRanker.Score(result, 0, context) });
-                    if (results.Count >= limit)
-                    {
-                        return results;
-                    }
+                    return results.Count < limit;
+                });
+                if (results.Count >= limit)
+                {
+                    return results;
                 }
             }
 

@@ -16,6 +16,9 @@ public static class FindScopes
     public const string CurrentDocument = "Current document";
     public const string OpenDocuments = "All open documents";
 
+    /// <summary>The find box's: the text that was selected when it was chosen (Find in Files searches the current document).</summary>
+    public const string Selection = "Selection";
+
     private const string CurrentDirectoryPrefix = "Current directory (";
 
     /// <summary>A solution's scopes, and those without one.</summary>
@@ -43,7 +46,10 @@ public static class FindScopes
     }
 
     /// <summary>A scope (not a folder that was browsed to).</summary>
-    public static bool IsScope(string lookIn) => lookIn == EntireWorkspace || All.Contains(lookIn, StringComparer.Ordinal) || IsCurrentDirectory(lookIn, out _);
+    public static bool IsScope(string lookIn) => lookIn is EntireWorkspace or Selection || All.Contains(lookIn, StringComparer.Ordinal) || IsCurrentDirectory(lookIn, out _);
+
+    /// <summary>A scope of more files than the active document's (the find box steps through them).</summary>
+    public static bool IsWide(string lookIn) => lookIn is not (CurrentDocument or Selection);
 
     /// <summary>
     /// What <paramref name="lookIn"/> becomes among <paramref name="scopes"/>: itself when offered or a folder; the
@@ -54,6 +60,11 @@ public static class FindScopes
         if (!IsScope(lookIn) || scopes.Contains(lookIn, StringComparer.Ordinal) || scopes.Count == 0)
         {
             return lookIn;
+        }
+
+        if (lookIn == Selection && scopes.Contains(CurrentDocument, StringComparer.Ordinal))
+        {
+            return CurrentDocument; // the window has no selection's scope
         }
 
         return IsCurrentDirectory(lookIn, out _) && scopes.FirstOrDefault(s => IsCurrentDirectory(s, out _)) is { } current ? current : scopes[0];
@@ -67,25 +78,36 @@ public sealed record FindInFilesOptions(
     bool WholeWord = false,
     bool UseRegex = false,
     string LookIn = FindScopes.EntireSolution,
-    string FileTypes = FindInFilesOptions.DefaultFileTypes)
+    string FileTypes = FindInFilesOptions.DefaultFileTypes,
+    bool PreserveCase = false)
 {
     /// <summary>Every file but those under <c>bin</c>, <c>obj</c> and dot folders (<c>.git</c>, <c>.vs</c>…).</summary>
     public const string DefaultFileTypes = @"!*\bin\*;!*\obj\*;!*\.*\*";
 
-    /// <summary>The pattern a line is matched with; throws <see cref="ArgumentException"/> for a bad regular expression.</summary>
+    /// <summary>
+    /// The pattern a file's text is matched with (<see cref="FindText"/>): <c>^</c> and <c>$</c> are each line's start
+    /// and end, and a regular expression may span lines. Throws <see cref="ArgumentException"/> for a bad one.
+    /// </summary>
     public Regex CreateRegex()
     {
-        var pattern = UseRegex ? Query : Regex.Escape(Query);
+        var pattern = UseRegex ? FindText.Pattern(Query) : Regex.Escape(Query);
         if (WholeWord)
         {
             pattern = $@"\b(?:{pattern})\b";
         }
 
-        return new Regex(pattern, (MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase) | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        return new Regex(pattern, (MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase) | RegexOptions.Multiline | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     }
 
-    /// <summary>The text a match becomes: with a regular expression, <c>$1</c> and <c>${name}</c> are its groups.</summary>
-    public string Replacement(Match match, string replaceWith) => UseRegex ? match.Result(replaceWith) : replaceWith;
+    /// <summary>
+    /// The text a match becomes: with a regular expression, <c>$1</c> and <c>${name}</c> are its groups; with
+    /// <see cref="PreserveCase"/>, in the match's case.
+    /// </summary>
+    public string Replacement(Match match, string replaceWith)
+    {
+        var replacement = UseRegex ? match.Result(replaceWith) : replaceWith;
+        return PreserveCase ? CasePreserving.Apply(match.Value, replacement) : replacement;
+    }
 
     /// <summary>How the Find Results' title describes the search: <c>Find all "x", Match case, Entire solution, "*.cs"</c>.</summary>
     public string Describe(string verb)
@@ -196,21 +218,15 @@ public sealed class FileTypeFilter
 /// </summary>
 public sealed class FindReplaceViewModel : ObservableObject
 {
-    private const int MaxHistory = 20;
-
     private readonly Func<Task<string?>> _pickFolder;
     private readonly Func<FindInFilesOptions, string, Task> _replaceAll;
     private readonly Func<FindInFilesOptions, FindResultRow, string, Task<FindResultRow?>> _replaceOne;
     private bool _isOpen;
     private bool _isReplace;
-    private string _query = string.Empty;
-    private string _replaceWith = string.Empty;
-    private bool _matchCase;
-    private bool _wholeWord;
-    private bool _useRegex;
-    private string _lookIn = FindScopes.EntireSolution;
-    private string _fileTypes = FindInFilesOptions.DefaultFileTypes;
     private bool _appendResults;
+
+    /// <summary>Look in until a scope is chosen here or in a find box (theirs is the current document): the solution, or its equivalent.</summary>
+    private string _defaultLookIn = FindScopes.EntireSolution;
     private string _error = string.Empty;
 
     /// <param name="results">The Find Results window the searches fill.</param>
@@ -220,12 +236,16 @@ public sealed class FindReplaceViewModel : ObservableObject
     /// Replaces a result's match with the text: the row after it (the line's next match, or the line marked replaced),
     /// or null when the file no longer matches there.
     /// </param>
+    /// <param name="state">What the window shares with the editors' find boxes (its own when null).</param>
     public FindReplaceViewModel(
         FindResultsViewModel results,
         Func<Task<string?>> pickFolder,
         Func<FindInFilesOptions, string, Task> replaceAll,
-        Func<FindInFilesOptions, FindResultRow, string, Task<FindResultRow?>> replaceOne)
+        Func<FindInFilesOptions, FindResultRow, string, Task<FindResultRow?>> replaceOne,
+        FindOptionsState? state = null)
     {
+        State = state ?? new FindOptionsState { LookIn = FindScopes.EntireSolution };
+        State.PropertyChanged += OnStateChanged;
         Results = results;
         _pickFolder = pickFolder;
         _replaceAll = replaceAll;
@@ -243,11 +263,14 @@ public sealed class FindReplaceViewModel : ObservableObject
 
     public FindResultsViewModel Results { get; }
 
+    /// <summary>The search, its options and its history, shared with the editors' find boxes.</summary>
+    public FindOptionsState State { get; }
+
     /// <summary>Searches made, newest first (the Find what box's drop-down).</summary>
-    public ObservableCollection<string> QueryHistory { get; } = [];
+    public ObservableCollection<string> QueryHistory => State.QueryHistory;
 
     /// <summary>Replacements made, newest first.</summary>
-    public ObservableCollection<string> ReplaceHistory { get; } = [];
+    public ObservableCollection<string> ReplaceHistory => State.ReplaceHistory;
 
     /// <summary>The Look in drop-down: the scopes, then folders that were browsed to.</summary>
     public ObservableCollection<string> LookInOptions { get; } = [.. FindScopes.All];
@@ -308,58 +331,74 @@ public sealed class FindReplaceViewModel : ObservableObject
 
     public string Query
     {
-        get => _query;
-        set
-        {
-            if (SetField(ref _query, value ?? string.Empty))
-            {
-                Error = string.Empty;
-            }
-        }
+        get => State.Query;
+        set => State.Query = value;
     }
 
     public string ReplaceWith
     {
-        get => _replaceWith;
-        set => SetField(ref _replaceWith, value ?? string.Empty);
+        get => State.ReplaceWith;
+        set => State.ReplaceWith = value;
     }
 
     public bool MatchCase
     {
-        get => _matchCase;
-        set => SetField(ref _matchCase, value);
+        get => State.MatchCase;
+        set => State.MatchCase = value;
     }
 
     public bool WholeWord
     {
-        get => _wholeWord;
-        set => SetField(ref _wholeWord, value);
+        get => State.WholeWord;
+        set => State.WholeWord = value;
     }
 
     public bool UseRegex
     {
-        get => _useRegex;
-        set
-        {
-            if (SetField(ref _useRegex, value))
-            {
-                Error = string.Empty;
-            }
-        }
+        get => State.UseRegex;
+        set => State.UseRegex = value;
+    }
+
+    /// <summary>A replacement takes the case of the text it replaces.</summary>
+    public bool PreserveCase
+    {
+        get => State.PreserveCase;
+        set => State.PreserveCase = value;
     }
 
     /// <summary>One of <see cref="FindScopes"/>, or a folder's path.</summary>
     public string LookIn
     {
-        get => _lookIn;
-        set => SetField(ref _lookIn, string.IsNullOrWhiteSpace(value) ? FindScopes.EntireSolution : value);
+        get => State.IsLookInChosen ? State.LookIn : _defaultLookIn;
+        set
+        {
+            var lookIn = string.IsNullOrWhiteSpace(value) ? FindScopes.EntireSolution : value;
+            if (lookIn != LookIn)
+            {
+                State.LookIn = lookIn;
+            }
+        }
     }
 
     /// <summary>The <see cref="FileTypeFilter"/> patterns; empty: every file.</summary>
     public string FileTypes
     {
-        get => _fileTypes;
-        set => SetField(ref _fileTypes, value ?? string.Empty);
+        get => State.FileTypes;
+        set => State.FileTypes = value;
+    }
+
+    /// <summary>The shared state changed (here, or in a find box): the window's bindings follow.</summary>
+    private void OnStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(Query) or nameof(UseRegex))
+        {
+            Error = string.Empty;
+        }
+
+        if (e.PropertyName is not nameof(FindOptionsState.BoxWidth))
+        {
+            OnPropertyChanged(e.PropertyName);
+        }
     }
 
     /// <summary>Find All adds its results under the earlier ones instead of replacing them.</summary>
@@ -387,7 +426,7 @@ public sealed class FindReplaceViewModel : ObservableObject
     /// <summary>Raised when the Find what box should get focus.</summary>
     public event EventHandler? FocusRequested;
 
-    public FindInFilesOptions Options => new(_query, _matchCase, _wholeWord, _useRegex, _lookIn, _fileTypes);
+    public FindInFilesOptions Options => State.Options with { LookIn = LookIn == FindScopes.Selection ? FindScopes.CurrentDocument : LookIn };
 
     /// <summary>Shows the window on a tab; <paramref name="query"/> (the editor's selection) fills Find what.</summary>
     public void Open(string? query, bool replace)
@@ -408,7 +447,7 @@ public sealed class FindReplaceViewModel : ObservableObject
     public void RefreshScopes()
     {
         var scopes = Scopes();
-        var lookIn = FindScopes.Equivalent(_lookIn, scopes);
+        var lookIn = FindScopes.Equivalent(LookIn, scopes);
         List<string> options = [.. scopes, .. LookInOptions.Where(o => !FindScopes.IsScope(o))];
         if (!options.SequenceEqual(LookInOptions, StringComparer.Ordinal))
         {
@@ -419,7 +458,18 @@ public sealed class FindReplaceViewModel : ObservableObject
             }
         }
 
-        LookIn = lookIn;
+        if (!State.IsLookInChosen)
+        {
+            if (_defaultLookIn != lookIn)
+            {
+                _defaultLookIn = lookIn;
+                OnPropertyChanged(nameof(LookIn));
+            }
+        }
+        else
+        {
+            LookIn = lookIn;
+        }
     }
 
     private void Show(bool replace)
@@ -472,7 +522,7 @@ public sealed class FindReplaceViewModel : ObservableObject
             return;
         }
 
-        Remember(QueryHistory, _query);
+        Remember(QueryHistory, Query);
         IsOpen = false;
         await Results.SearchAsync(Options, _appendResults).ConfigureAwait(true);
     }
@@ -503,14 +553,14 @@ public sealed class FindReplaceViewModel : ObservableObject
             return;
         }
 
-        Remember(ReplaceHistory, _replaceWith);
+        Remember(ReplaceHistory, ReplaceWith);
         if (Results.SelectedRow is not { IsHeader: false } row)
         {
             await Results.GoToAsync(1).ConfigureAwait(true);
             return;
         }
 
-        var rest = await _replaceOne(Options, row, _replaceWith).ConfigureAwait(true);
+        var rest = await _replaceOne(Options, row, ReplaceWith).ConfigureAwait(true);
         if (rest is { IsReplaced: false })
         {
             await Results.ReplaceRowAsync(row, rest, open: true).ConfigureAwait(true); // the line's next match
@@ -533,10 +583,10 @@ public sealed class FindReplaceViewModel : ObservableObject
             return;
         }
 
-        Remember(QueryHistory, _query);
-        Remember(ReplaceHistory, _replaceWith);
+        Remember(QueryHistory, Query);
+        Remember(ReplaceHistory, ReplaceWith);
         IsOpen = false;
-        await _replaceAll(Options, _replaceWith).ConfigureAwait(true);
+        await _replaceAll(Options, ReplaceWith).ConfigureAwait(true);
     }
 
     public async Task BrowseAsync()
@@ -561,7 +611,7 @@ public sealed class FindReplaceViewModel : ObservableObject
 
         if (Results.LastSearch != Options)
         {
-            Remember(QueryHistory, _query);
+            Remember(QueryHistory, Query);
             await Results.SearchAsync(Options, append: false).ConfigureAwait(true);
         }
 
@@ -570,7 +620,7 @@ public sealed class FindReplaceViewModel : ObservableObject
 
     private bool Validate()
     {
-        if (_query.Length == 0)
+        if (Query.Length == 0)
         {
             Error = Localizer.Get("msg.findReplace.typeTheTextToFind", "Type the text to find.");
             return false;
@@ -590,28 +640,5 @@ public sealed class FindReplaceViewModel : ObservableObject
         return true;
     }
 
-    private static void Remember(ObservableCollection<string> history, string value)
-    {
-        if (value.Length == 0)
-        {
-            return;
-        }
-
-        var index = history.IndexOf(value);
-        if (index == 0)
-        {
-            return;
-        }
-
-        if (index > 0)
-        {
-            history.RemoveAt(index);
-        }
-
-        history.Insert(0, value);
-        while (history.Count > MaxHistory)
-        {
-            history.RemoveAt(history.Count - 1);
-        }
-    }
+    private static void Remember(ObservableCollection<string> history, string value) => FindOptionsState.Remember(history, value);
 }

@@ -183,7 +183,7 @@ public sealed partial class CodeEditorController : IDisposable
         view.LineTransformers.Add(_longLines);
         _folding = FoldingManager.Install(editor.TextArea);
         _insights.IsFoldedAway = offset => _folding.GetFoldingsContaining(offset).Any(f => f.IsFolded && f.StartOffset < offset && offset < f.EndOffset);
-        _search = new FindWidget(editor);
+        _search = new FindWidget(editor, services, () => Model.Path);
         _multiCaret = new MultiCaretController(editor.TextArea);
         _inline = new InlineSuggestions(editor, () => Model, () => services.AiCompletions, () => _completion is not null, InlineSuggestionBrush, services.ShowMessage);
         _nextEdit = new NextEditSuggestions(editor, () => Model, () => services.AiNextEdit, () => _completion is not null || _inline.IsVisible, () => ResourceBrush("Shell.Info"));
