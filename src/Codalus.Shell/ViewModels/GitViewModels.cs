@@ -17,14 +17,16 @@ public sealed class GitFileRow(GitFileStatus status, bool staged, GitLfsStatus? 
     private readonly GitLfsLock? _lock = lfs?.LockOf(status.Path);
 
     /// <summary>Git LFS (M13b): "LFS", "LFS pointer" (not downloaded), and who holds a lock.</summary>
-    public string? Badge => _lock is { } held ? "locked: " + held.Owner : _lfsFile is { IsPointer: true } ? "LFS pointer" : _lfsFile is not null ? "LFS" : null;
+    public string? Badge => _lock is { } held ? Localizer.Format("msg.gitChanges.lfsLockedBadge", "locked: {0}", held.Owner) : _lfsFile is { IsPointer: true } ? Localizer.Get("msg.gitChanges.lfsPointerBadge", "LFS pointer") : _lfsFile is not null ? "LFS" : null;
 
     public bool HasBadge => Badge is not null;
 
     public string? BadgeTooltip => _lock is { } held
-        ? $"Locked in Git LFS by {held.Owner}{(held.LockedAt is { } at ? " since " + at.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture) : string.Empty)}"
-        : _lfsFile is { IsPointer: true } ? "Tracked by Git LFS; only its pointer is here (git-lfs isn't installed, or the content wasn't downloaded)."
-        : _lfsFile is not null ? "Tracked by Git LFS." : null;
+        ? held.LockedAt is { } at
+            ? Localizer.Format("msg.gitChanges.lfsLockedBySince", "Locked in Git LFS by {0} since {1}", held.Owner, at.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture))
+            : Localizer.Format("msg.gitChanges.lfsLockedBy", "Locked in Git LFS by {0}", held.Owner)
+        : _lfsFile is { IsPointer: true } ? Localizer.Get("msg.gitChanges.lfsPointerTip", "Tracked by Git LFS; only its pointer is here (git-lfs isn't installed, or the content wasn't downloaded).")
+        : _lfsFile is not null ? Localizer.Get("msg.gitChanges.lfsTrackedTip", "Tracked by Git LFS.") : null;
 
     public string Name => System.IO.Path.GetFileName(Status.Path);
 
@@ -48,15 +50,15 @@ public sealed class GitFileRow(GitFileStatus status, bool staged, GitLfsStatus? 
     /// <summary>One letter: M(odified), A(dded), D(eleted), R(enamed), U(ntracked or conflicted).</summary>
     public string Letter => Status.IsConflict ? "!" : Status.IsUntracked ? "U" : (Staged ? Status.Index : Status.WorkTree).ToString();
 
-    public string Description => Status.IsConflict ? "conflict" : Status.IsUntracked ? "untracked" : (Staged ? Status.Index : Status.WorkTree) switch
+    public string Description => Status.IsConflict ? Localizer.Get("msg.gitChanges.statusConflict", "conflict") : Status.IsUntracked ? Localizer.Get("msg.gitChanges.statusUntracked", "untracked") : (Staged ? Status.Index : Status.WorkTree) switch
     {
-        'M' => "modified",
-        'A' => "added",
-        'D' => "deleted",
-        'R' => "renamed",
-        'C' => "copied",
-        'T' => "type changed",
-        _ => "changed",
+        'M' => Localizer.Get("msg.gitChanges.statusModified", "modified"),
+        'A' => Localizer.Get("msg.gitChanges.statusAdded", "added"),
+        'D' => Localizer.Get("msg.gitChanges.statusDeleted", "deleted"),
+        'R' => Localizer.Get("msg.gitChanges.statusRenamed", "renamed"),
+        'C' => Localizer.Get("msg.gitChanges.statusCopied", "copied"),
+        'T' => Localizer.Get("msg.gitChanges.statusTypeChanged", "type changed"),
+        _ => Localizer.Get("msg.gitChanges.statusChanged", "changed"),
     };
 
     public bool CanStage => !Staged;
@@ -71,7 +73,13 @@ public sealed class GitFileRow(GitFileStatus status, bool staged, GitLfsStatus? 
     /// <summary>A file a commit changed or a comparison found (M57): its status letter is <see cref="GitFileStatus.Index"/>'s, and it isn't "staged".</summary>
     public bool Committed { get; init; }
 
-    public string AccessibleName => $"{Name} in {Folder}, {Description}{(Staged && !Committed ? ", staged" : string.Empty)}{(Badge is { } badge ? ", " + badge : string.Empty)}";
+    public string AccessibleName => (Staged && !Committed, Badge) switch
+    {
+        (false, null) => Localizer.Format("msg.gitChanges.rowAccessibleName", "{0} in {1}, {2}", Name, Folder, Description),
+        (true, null) => Localizer.Format("msg.gitChanges.rowAccessibleNameStaged", "{0} in {1}, {2}, staged", Name, Folder, Description),
+        (false, { } badge) => Localizer.Format("msg.gitChanges.rowAccessibleNameBadge", "{0} in {1}, {2}, {3}", Name, Folder, Description, badge),
+        (true, { } badge) => Localizer.Format("msg.gitChanges.rowAccessibleNameStagedBadge", "{0} in {1}, {2}, staged, {3}", Name, Folder, Description, badge),
+    };
 
     /// <summary>The same file shown the same way: its status, section, repository and LFS badge (a refresh keeps such a row).</summary>
     internal bool IsSameAs(GitFileRow other) =>
@@ -1336,14 +1344,24 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
 
     public bool CanSkip => _operation is "rebase" or "cherry-pick" or "revert";
 
-    public string OperationText => (_isAllRepositories && _operationRepository is { } repository ? repository.Name + ": " : string.Empty) + _operation switch
+    public string OperationText
     {
-        "merge" => "A merge is in progress.",
-        "rebase" => "A rebase is in progress.",
-        "cherry-pick" => "A cherry-pick is in progress.",
-        "revert" => "A revert is in progress.",
-        _ => string.Empty,
-    } + (HasConflicts ? " Resolve the conflicts, then Continue." : " Continue when ready.");
+        get
+        {
+            var operation = _operation switch
+            {
+                "merge" => Localizer.Get("msg.gitChanges.mergeInProgress", "A merge is in progress."),
+                "rebase" => Localizer.Get("msg.gitChanges.rebaseInProgress", "A rebase is in progress."),
+                "cherry-pick" => Localizer.Get("msg.gitChanges.cherryPickInProgress", "A cherry-pick is in progress."),
+                "revert" => Localizer.Get("msg.gitChanges.revertInProgress", "A revert is in progress."),
+                _ => string.Empty,
+            };
+            var text = HasConflicts
+                ? Localizer.Format("msg.gitChanges.operationResolveConflicts", "{0} Resolve the conflicts, then Continue.", operation)
+                : Localizer.Format("msg.gitChanges.operationContinueWhenReady", "{0} Continue when ready.", operation);
+            return _isAllRepositories && _operationRepository is { } repository ? Localizer.Format("msg.gitChanges.operationInRepository", "{0}: {1}", repository.Name, text) : text;
+        }
+    }
 
     public bool HasStaged => Staged.Count > 0;
 
@@ -1453,7 +1471,7 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
 
     public bool HasNoStashes => Stashes.Count == 0;
 
-    public string StashesHeader => Stashes.Count > 0 ? $"Stashes ({Stashes.Count})" : "Stashes";
+    public string StashesHeader => Stashes.Count > 0 ? Localizer.Format("msg.gitChanges.stashesHeaderCount", "Stashes ({0})", Stashes.Count) : Localizer.Get("msg.gitChanges.stashesHeader", "Stashes");
 
     /// <summary>Reads the stashes again (after every status change: stashing changes the working tree).</summary>
     public async Task LoadStashesAsync()
@@ -1855,7 +1873,7 @@ public sealed partial class GitChangesViewModel : ObservableObject, ITreeRowsOwn
     {
         if (string.IsNullOrWhiteSpace(Message))
         {
-            throw new GitException("Enter a commit message.", -1);
+            throw new GitException(Localizer.Get("msg.gitChanges.enterCommitMessage", "Enter a commit message."), -1);
         }
 
         if (_isAllRepositories)

@@ -5,6 +5,7 @@ using Codalus.Data.Protocol;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Data;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -43,7 +44,7 @@ public sealed class DbNodeViewModel : ObservableObject
         Loader = loader;
         if (loader is not null)
         {
-            Children.Add(Placeholder("Loading…"));
+            Children.Add(Placeholder(Localizer.Get("msg.data.loading", "Loading…")));
         }
     }
 
@@ -124,7 +125,7 @@ public sealed class DbNodeViewModel : ObservableObject
         catch (Exception ex) when (ex is InvalidOperationException or Rpc.JsonRpcRemoteException or Rpc.JsonRpcConnectionLostException or OperationCanceledException or DataPasswordRequiredException)
         {
             Children.Clear();
-            Children.Add(Placeholder(ex is OperationCanceledException ? "Canceled." : ex.Message));
+            Children.Add(Placeholder(ex is OperationCanceledException ? Localizer.Get("msg.data.canceled", "Canceled.") : ex.Message));
             _loaded = false;
         }
     }
@@ -136,7 +137,7 @@ public sealed class DbNodeViewModel : ObservableObject
         Children.Clear();
         if (Loader is not null)
         {
-            Children.Add(Placeholder("Loading…"));
+            Children.Add(Placeholder(Localizer.Get("msg.data.loading", "Loading…")));
         }
 
         if (_isExpanded)
@@ -446,7 +447,7 @@ public sealed class TableDataViewModel : ObservableObject
     {
         if (HasPendingChanges)
         {
-            Message = "Commit or revert the changes before moving to another page.";
+            Message = Localizer.Get("msg.data.commitOrRevertBeforeMoving", "Commit or revert the changes before moving to another page.");
             return;
         }
 
@@ -503,9 +504,13 @@ public sealed class TableDataViewModel : ObservableObject
     {
         var first = (_page * PageSize) + 1;
         var last = (_page * PageSize) + rows;
-        Status = rows == 0
-            ? $"No rows{(_total is { } t ? $" of {t.ToString("N0", CultureInfo.CurrentCulture)}" : string.Empty)} · {milliseconds:0} ms"
-            : $"Rows {first.ToString("N0", CultureInfo.CurrentCulture)}–{last.ToString("N0", CultureInfo.CurrentCulture)}{(_total is { } total ? " of " + total.ToString("N0", CultureInfo.CurrentCulture) : string.Empty)} · {milliseconds:0} ms";
+        Status = (rows == 0, _total) switch
+        {
+            (true, { } t) => Localizer.Format("msg.data.noRowsOfTotal", "No rows of {0:N0} · {1:0} ms", t, milliseconds),
+            (true, null) => Localizer.Format("msg.data.noRows", "No rows · {0:0} ms", milliseconds),
+            (false, { } total) => Localizer.Format("msg.data.rowsOfTotal", "Rows {0:N0}–{1:N0} of {2:N0} · {3:0} ms", first, last, total, milliseconds),
+            (false, null) => Localizer.Format("msg.data.rows", "Rows {0:N0}–{1:N0} · {2:0} ms", first, last, milliseconds),
+        };
     }
 
     public void AddRow()
@@ -606,7 +611,7 @@ public sealed class TableDataViewModel : ObservableObject
 
             IsBusy = false;
             await LoadAsync().ConfigureAwait(true);
-            Message = result.Affected == 1 ? "Saved 1 row." : $"Saved {result.Affected} rows.";
+            Message = result.Affected == 1 ? Localizer.Get("msg.data.savedOneRow", "Saved 1 row.") : Localizer.Format("msg.data.savedRows", "Saved {0} rows.", result.Affected);
             return true;
         }
         catch (Exception ex) when (ex is Rpc.JsonRpcRemoteException or InvalidOperationException or Rpc.JsonRpcConnectionLostException)
@@ -649,7 +654,9 @@ public sealed class ResultSetViewModel(int index, ResultSetInfo set)
 {
     public DataGridModel Grid { get; } = Build(set);
 
-    public string Header { get; } = $"Result {index} ({set.Rows.Length.ToString("N0", CultureInfo.CurrentCulture)}{(set.Truncated ? "+" : string.Empty)})";
+    public string Header { get; } = set.Truncated
+        ? Localizer.Format("msg.data.resultSetHeaderTruncated", "Result {0} ({1}+)", index, set.Rows.Length.ToString("N0", CultureInfo.CurrentCulture))
+        : Localizer.Format("msg.data.resultSetHeader", "Result {0} ({1})", index, set.Rows.Length.ToString("N0", CultureInfo.CurrentCulture));
 
     public bool Truncated { get; } = set.Truncated;
 
@@ -676,8 +683,8 @@ public sealed class PlanNodeViewModel(PlanNode node)
     public string Numbers { get; } = string.Join(" · ", new[]
     {
         node.CostPercent is { } p ? $"{p.ToString("0.#", CultureInfo.CurrentCulture)}%" : null,
-        node.EstimatedRows is { } e ? $"est. {e.ToString("N0", CultureInfo.CurrentCulture)} rows" : null,
-        node.ActualRows is { } a ? $"actual {a.ToString("N0", CultureInfo.CurrentCulture)}" : null,
+        node.EstimatedRows is { } e ? Localizer.Format("msg.data.planEstimatedRows", "est. {0} rows", e.ToString("N0", CultureInfo.CurrentCulture)) : null,
+        node.ActualRows is { } a ? Localizer.Format("msg.data.planActualRows", "actual {0}", a.ToString("N0", CultureInfo.CurrentCulture)) : null,
     }.Where(s => s is not null));
 
     public bool IsExpensive { get; } = node.CostPercent is >= 25;
@@ -695,7 +702,7 @@ public sealed class QueryHistoryRow(QueryHistoryEntry entry)
 
     public string Text { get; } = entry.Text.ReplaceLineEndings(" ").Trim() is { Length: > 140 } long_ ? long_[..140] + "…" : entry.Text.ReplaceLineEndings(" ").Trim();
 
-    public string Detail { get; } = $"{entry.At.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)} · {entry.Connection} · {(entry.Succeeded ? $"{entry.ElapsedMilliseconds:0} ms" : "failed")}";
+    public string Detail { get; } = $"{entry.At.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)} · {entry.Connection} · {(entry.Succeeded ? $"{entry.ElapsedMilliseconds:0} ms" : Localizer.Get("msg.data.historyFailed", "failed"))}";
 
     public string AccessibleName => Text + ", " + Detail;
 }
@@ -819,7 +826,13 @@ public sealed class QueryResultsViewModel : ObservableObject
             Results.Add(new ResultSetViewModel(index++, set));
         }
 
-        Messages = string.Join(Environment.NewLine, result.Messages.Select(m => (m.Kind == "error" ? "Error: " : m.Kind == "warning" ? "Warning: " : string.Empty) + m.Text + (m.Line is { } line ? $" (line {line})" : string.Empty)));
+        Messages = string.Join(Environment.NewLine, result.Messages.Select(m =>
+        {
+            var text = m.Line is { } line ? Localizer.Format("msg.data.messageAtLine", "{0} (line {1})", m.Text, line) : m.Text;
+            return m.Kind == "error" ? Localizer.Format("msg.data.errorMessage", "Error: {0}", text)
+                : m.Kind == "warning" ? Localizer.Format("msg.data.warningMessage", "Warning: {0}", text)
+                : text;
+        }));
         Plan.Clear();
         foreach (var node in result.Plan?.Roots ?? [])
         {
@@ -830,7 +843,9 @@ public sealed class QueryResultsViewModel : ObservableObject
         HasPlan = result.Plan is not null;
         var rows = result.ResultSets.Sum(r => r.Rows.Length);
         var errors = result.Messages.Count(m => m.Kind == "error");
-        Status = $"{(errors > 0 ? $"{errors} error(s) · " : string.Empty)}{result.ResultSets.Length} result set(s), {rows.ToString("N0", CultureInfo.CurrentCulture)} row(s) · {result.ElapsedMilliseconds:0} ms";
+        Status = errors > 0
+            ? Localizer.Format("msg.data.queryStatusWithErrors", "{0} error(s) · {1} result set(s), {2:N0} row(s) · {3:0} ms", errors, result.ResultSets.Length, rows, result.ElapsedMilliseconds)
+            : Localizer.Format("msg.data.queryStatus", "{0} result set(s), {1:N0} row(s) · {2:0} ms", result.ResultSets.Length, rows, result.ElapsedMilliseconds);
         SelectedTab = result.Plan is not null ? 2 : errors > 0 || result.ResultSets.Length == 0 ? 1 : 0;
         ResultsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -841,7 +856,7 @@ public sealed class QueryResultsViewModel : ObservableObject
         Plan.Clear();
         HasPlan = false;
         Messages = message;
-        Status = "Failed";
+        Status = Localizer.Get("msg.data.failed", "Failed");
         SelectedTab = 1;
         ResultsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1061,10 +1076,10 @@ public sealed class ConnectionFormViewModel : ObservableObject
         : $"{_database.Trim() switch { { Length: > 0 } d => d + " on ", _ => string.Empty }}{_host.Trim()}";
 
     public string? Validate() =>
-        _useConnectionString ? (_connectionString.Trim().Length == 0 ? "Enter a connection string." : null)
-        : IsSqlite ? (_file.Trim().Length == 0 ? "Choose the database file." : null)
-        : _host.Trim().Length == 0 ? "Enter the server."
-        : UsesPassword && _user.Trim().Length == 0 ? "Enter the user name."
+        _useConnectionString ? (_connectionString.Trim().Length == 0 ? Localizer.Get("msg.data.enterAConnectionString", "Enter a connection string.") : null)
+        : IsSqlite ? (_file.Trim().Length == 0 ? Localizer.Get("msg.data.chooseTheDatabaseFile", "Choose the database file.") : null)
+        : _host.Trim().Length == 0 ? Localizer.Get("msg.data.enterTheServer", "Enter the server.")
+        : UsesPassword && _user.Trim().Length == 0 ? Localizer.Get("msg.data.enterTheUserName", "Enter the user name.")
         : null;
 
     public async Task TestAsync()
@@ -1112,7 +1127,7 @@ public sealed class ConnectionFormDocument : ShellDocument
     {
         ViewModel = viewModel;
         Id = "data.connection:" + viewModel.Id;
-        Title = viewModel.IsNew ? "Add Connection" : "Edit Connection";
+        Title = viewModel.IsNew ? Localizer.Get("msg.data.addConnectionTitle", "Add Connection") : Localizer.Get("msg.data.editConnectionTitle", "Edit Connection");
     }
 
     public override string Kind => "dataConnection";

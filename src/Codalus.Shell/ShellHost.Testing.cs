@@ -147,9 +147,9 @@ public sealed partial class ShellHost
         Workbench.Context.Set("testsRunning", Tests.IsRunning);
         if (Tests.IsRunning)
         {
-            Workbench.StatusBar.Set(new StatusBarItem(TestStatusItem, "Running tests…", StatusBarAlignment.Left, 40, "shell")
+            Workbench.StatusBar.Set(new StatusBarItem(TestStatusItem, Localizer.Get("msg.testing.runningTests", "Running tests…"), StatusBarAlignment.Left, 40, "shell")
             {
-                Tooltip = "Cancel the test run",
+                Tooltip = Localizer.Get("msg.testing.cancelTheTestRun", "Cancel the test run"),
                 Command = "testing.cancel",
             });
         }
@@ -160,10 +160,10 @@ public sealed partial class ShellHost
         var passed = run.Count(TestOutcome.Passed);
         var failed = run.Count(TestOutcome.Failed) + run.Count(TestOutcome.Errored);
         var skipped = run.Count(TestOutcome.Skipped);
-        var text = string.Format(CultureInfo.CurrentCulture, "Tests: {0} passed, {1} failed, {2} skipped", passed, failed, skipped);
+        var text = Localizer.Format("msg.testing.testsPassedFailedSkipped", "Tests: {0} passed, {1} failed, {2} skipped", passed, failed, skipped);
         Workbench.StatusBar.Set(new StatusBarItem(TestStatusItem, failed > 0 ? $"✗ {text}" : $"✓ {text}", StatusBarAlignment.Left, 40, "shell")
         {
-            Tooltip = run.Name + " finished. Click to open the Test Explorer.",
+            Tooltip = Localizer.Format("msg.testing.runFinishedClickToOpen", "{0} finished. Click to open the Test Explorer.", run.Name),
             Command = BuiltIns.ViewCommandPrefix + TestExplorerViewModel.ToolWindowId,
         });
         // The run's output is in the channel already (RunOutput); then the files the run produced (coverage reports, logs):
@@ -335,24 +335,24 @@ public sealed partial class ShellHost
     {
         var key = test.Key;
         var menu = new ContextMenu();
-        MenuItem Item(string header, string icon, Action action)
+        MenuItem Item(string header, string icon, Action action, bool whileRunning = false)
         {
             var item = Controls.MenuEntry.Create(header, icon, click: action);
-            item.IsEnabled = !Tests.IsRunning || header.StartsWith("Show", StringComparison.Ordinal);
+            item.IsEnabled = !Tests.IsRunning || whileRunning;
             return item;
         }
 
-        menu.Items.Add(Item("Run", "play", () => _ = RunTestsAsync(TestRunKind.Run, [key])));
-        menu.Items.Add(Item("Debug", "debug", () => _ = RunTestsAsync(TestRunKind.Debug, [key])));
-        menu.Items.Add(Item("Run with Coverage", "coverage", () => _ = RunTestsAsync(TestRunKind.Coverage, [key])));
+        menu.Items.Add(Item(Localizer.Get("msg.testing.run", "Run"), "play", () => _ = RunTestsAsync(TestRunKind.Run, [key])));
+        menu.Items.Add(Item(Localizer.Get("msg.testing.debug", "Debug"), "debug", () => _ = RunTestsAsync(TestRunKind.Debug, [key])));
+        menu.Items.Add(Item(Localizer.Get("msg.testing.runWithCoverage", "Run with Coverage"), "coverage", () => _ = RunTestsAsync(TestRunKind.Coverage, [key])));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Show in Test Explorer", "beaker", () =>
+        menu.Items.Add(Item(Localizer.Get("msg.testing.showInTestExplorer", "Show in Test Explorer"), "beaker", () =>
         {
             if (Tests.Find(key) is { } node)
             {
                 ShowInTestExplorer(node);
             }
-        }));
+        }, whileRunning: true));
         menu.Open(anchor);
     }
 
@@ -504,7 +504,7 @@ public sealed partial class ShellHost
         }
 
         var name = $"TestResults-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.trx";
-        if (await Window.SaveFileAsync("Export Test Results", name, "Test results", ["*.trx"]).ConfigureAwait(true) is not { } file)
+        if (await Window.SaveFileAsync(Localizer.Get("msg.testing.exportTestResults", "Export Test Results"), name, Localizer.Get("msg.testing.testResults", "Test results"), ["*.trx"]).ConfigureAwait(true) is not { } file)
         {
             return;
         }
@@ -536,7 +536,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        if (await Window.SaveFileAsync("Export Coverage", "coverage.cobertura.xml", "Cobertura coverage", ["*.xml"]).ConfigureAwait(true) is not { } file)
+        if (await Window.SaveFileAsync(Localizer.Get("coverageResults.exportCoverage", "Export Coverage"), "coverage.cobertura.xml", Localizer.Get("msg.testing.coberturaCoverage", "Cobertura coverage"), ["*.xml"]).ConfigureAwait(true) is not { } file)
         {
             return;
         }

@@ -81,7 +81,7 @@
                 <TextBlock VerticalAlignment="Center" Grid.Column="2" Text="{Binding Description}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
                 <TextBlock VerticalAlignment="Center" Grid.Column="3" Text="{Binding Project}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Project}" />
                 <TextBlock VerticalAlignment="Center" Grid.Column="4" Text="{Binding Location}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}" />
-                <TextBlock VerticalAlignment="Center" Grid.Column="5" Text="{Binding Source}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Source}" Classes="muted" />
+                <TextBlock VerticalAlignment="Center" Grid.Column="5" Text="{Binding SourceLabel}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SourceLabel}" Classes="muted" />
               </Grid>
             </DataTemplate>
           </ListBox.DataTemplates>

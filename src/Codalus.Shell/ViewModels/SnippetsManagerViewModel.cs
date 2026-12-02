@@ -16,8 +16,8 @@ public sealed record SnippetRowViewModel(Snippet Snippet)
     /// <summary>Where it comes from: built in, yours, or a plugin's id.</summary>
     public string Source => Snippet.Source switch
     {
-        "builtin" => "Built in",
-        "user" => "Yours",
+        "builtin" => Localizer.Get("msg.snippetsManager.sourceBuiltIn", "Built in"),
+        "user" => Localizer.Get("msg.snippetsManager.sourceYours", "Yours"),
         var plugin => plugin,
     };
 
@@ -147,7 +147,7 @@ public sealed class SnippetsManagerViewModel : ObservableObject, ILoadable
 
         Selected = Snippets.FirstOrDefault(s => s.Name == selected) ?? Snippets.FirstOrDefault();
         ((RelayCommand)OpenUserSnippetsCommand).RaiseCanExecuteChanged();
-        Status = Snippets.Count == 1 ? "1 snippet" : $"{Snippets.Count} snippets";
+        Status = Snippets.Count == 1 ? Localizer.Get("msg.snippetsManager.oneSnippet", "1 snippet") : Localizer.Format("msg.snippetsManager.snippetCount", "{0} snippets", Snippets.Count);
     }
 
     private bool Matches(Snippet snippet) =>
@@ -171,7 +171,7 @@ public sealed class SnippetsManagerViewModel : ObservableObject, ILoadable
         }
 
         _shell.ImportSnippets([snippet with { Source = "user", Language = snippet.Language == "*" ? _language : snippet.Language }]);
-        Status = $"Copied '{snippet.Name}' to your snippets; yours replaces it.";
+        Status = Localizer.Format("msg.snippetsManager.copiedToYourSnippets", "Copied '{0}' to your snippets; yours replaces it.", snippet.Name);
     }
 
     /// <summary>Removes the selected snippet of yours (after asking).</summary>
@@ -188,6 +188,6 @@ public sealed class SnippetsManagerViewModel : ObservableObject, ILoadable
         }
 
         _shell.RemoveUserSnippet(snippet);
-        Status = $"Removed '{snippet.Name}'.";
+        Status = Localizer.Format("msg.snippetsManager.removedSnippet", "Removed '{0}'.", snippet.Name);
     }
 }

@@ -8,6 +8,7 @@ using Codalus.Projects.Protocol;
 using Codalus.Shell.Controls;
 using Codalus.Shell.Editor;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
@@ -25,10 +26,10 @@ public sealed class EfModelView : UserControl, IPaneView
     {
         _vm = vm;
         _debugView = new CodeViewer(vm.Services, vm.Font);
-        AutomationProperties.SetName(_debugView.Editor, "Model debug view (read-only)");
+        AutomationProperties.SetName(_debugView.Editor, Localizer.Get("msg.entityFrameworkViews.debugViewName", "Model debug view (read-only)"));
         var refresh = new Button { Classes = { "toolbar" }, Command = vm.RefreshCommand, Content = new Icon { Kind = "refresh" } };
-        ToolTip.SetTip(refresh, "Build and read the model again");
-        AutomationProperties.SetName(refresh, "Refresh the model");
+        ToolTip.SetTip(refresh, Localizer.Get("msg.entityFrameworkViews.refreshTip", "Build and read the model again"));
+        AutomationProperties.SetName(refresh, Localizer.Get("msg.entityFrameworkViews.refreshName", "Refresh the model"));
         var header = new DockPanel { Margin = new Thickness(4, 3) };
         DockPanel.SetDock(refresh, Avalonia.Controls.Dock.Left);
         header.Children.Add(refresh);
@@ -38,8 +39,8 @@ public sealed class EfModelView : UserControl, IPaneView
         {
             Items =
             {
-                new TabItem { Header = "Diagram", Content = new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = _diagram } },
-                new TabItem { Header = "Debug View", Content = _debugView },
+                new TabItem { Header = Localizer.Get("msg.entityFrameworkViews.diagram", "Diagram"), Content = new ScrollViewer { HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = _diagram } },
+                new TabItem { Header = Localizer.Get("msg.entityFrameworkViews.debugView", "Debug View"), Content = _debugView },
             },
         };
         var root = new DockPanel();
@@ -100,7 +101,7 @@ public sealed class EfDiagram : Control
 
     public EfDiagram()
     {
-        AutomationProperties.SetName(this, "Entity diagram");
+        AutomationProperties.SetName(this, Localizer.Get("msg.entityFrameworkViews.entityDiagram", "Entity diagram"));
     }
 
     public EfModelResult? Model
@@ -221,7 +222,7 @@ public sealed class EfDiagram : Control
                 var one = fk.IsRequired ? "1" : "0..1";
                 var length = Math.Max(1, Math.Sqrt(Math.Pow(to.X - from.X, 2) + Math.Pow(to.Y - from.Y, 2)));
                 var along = new Vector((to.X - from.X) / length, (to.Y - from.Y) / length);
-                labels.Add((fk.IsOwnership ? "owned" : many, from + (along * 12)));
+                labels.Add((fk.IsOwnership ? Localizer.Get("msg.entityFrameworkViews.owned", "owned") : many, from + (along * 12)));
                 labels.Add((one, to - (along * 14)));
                 if (!fk.IsOwnership && fk.DeleteBehavior is { } behavior && behavior != "ClientSetNull" && length > 60)
                 {
@@ -240,8 +241,8 @@ public sealed class EfDiagram : Control
             context.DrawRectangle(panel, new Pen(entity.IsOwned ? muted : border, 1, entity.IsOwned ? new DashStyle([4, 3], 0) : null), box, 3, 3);
             var head = new Rect(box.X, box.Y, box.Width, HeaderHeight);
             context.DrawRectangle(entity.IsOwned ? muted : header, null, head, 3, 3);
-            Text(context, Short(entity.Name) + (entity.IsOwned ? " (owned)" : entity.IsKeyless ? " (keyless)" : string.Empty), new Point(box.X + 8, box.Y + 4), headerText, bold, 12.5, box.Width - 16);
-            var table = entity.View is { } view ? "view " + view : entity.Table is { } t ? (entity.Schema is { } s ? s + "." + t : t) : entity.Owner is { } owner ? "in " + Short(owner) : string.Empty;
+            Text(context, entity.IsOwned ? Localizer.Format("msg.entityFrameworkViews.ownedEntity", "{0} (owned)", Short(entity.Name)) : entity.IsKeyless ? Localizer.Format("msg.entityFrameworkViews.keylessEntity", "{0} (keyless)", Short(entity.Name)) : Short(entity.Name), new Point(box.X + 8, box.Y + 4), headerText, bold, 12.5, box.Width - 16);
+            var table = entity.View is { } view ? Localizer.Format("msg.entityFrameworkViews.view", "view {0}", view) : entity.Table is { } t ? (entity.Schema is { } s ? s + "." + t : t) : entity.Owner is { } owner ? Localizer.Format("msg.entityFrameworkViews.inOwner", "in {0}", Short(owner)) : string.Empty;
             Text(context, table, new Point(box.X + 8, box.Y + 21), headerText, typeface, 10.5, box.Width - 16);
 
             var y = box.Y + HeaderHeight + 4;
@@ -261,7 +262,7 @@ public sealed class EfDiagram : Control
 
             if (entity.Properties.Length > MaxRows)
             {
-                Text(context, $"… {entity.Properties.Length - MaxRows} more", new Point(box.X + 28, y), muted, typeface, 10.5);
+                Text(context, Localizer.Format("msg.entityFrameworkViews.more", "… {0} more", entity.Properties.Length - MaxRows), new Point(box.X + 28, y), muted, typeface, 10.5);
             }
         }
 

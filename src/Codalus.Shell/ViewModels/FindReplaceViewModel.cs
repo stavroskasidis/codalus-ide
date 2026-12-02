@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -114,17 +115,17 @@ public sealed record FindInFilesOptions(
         var parts = new List<string> { $"{verb} \"{Query}\"" };
         if (MatchCase)
         {
-            parts.Add("Match case");
+            parts.Add(Localizer.Get("msg.findReplace.describeMatchCase", "Match case"));
         }
 
         if (WholeWord)
         {
-            parts.Add("Whole word");
+            parts.Add(Localizer.Get("msg.findReplace.describeWholeWord", "Whole word"));
         }
 
         if (UseRegex)
         {
-            parts.Add("Regular expressions");
+            parts.Add(Localizer.Get("msg.findReplace.describeRegularExpressions", "Regular expressions"));
         }
 
         parts.Add(LookIn);
@@ -621,7 +622,7 @@ public sealed class FindReplaceViewModel : ObservableObject
     {
         if (Query.Length == 0)
         {
-            Error = "Type the text to find.";
+            Error = Localizer.Get("msg.findReplace.typeTheTextToFind", "Type the text to find.");
             return false;
         }
 
@@ -631,7 +632,7 @@ public sealed class FindReplaceViewModel : ObservableObject
         }
         catch (ArgumentException ex)
         {
-            Error = "Invalid regular expression: " + ex.Message;
+            Error = Localizer.Format("msg.findReplace.invalidRegularExpression", "Invalid regular expression: {0}", ex.Message);
             return false;
         }
 

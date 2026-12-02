@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using Codalus.Plugins.Protocol;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Ai;
 
@@ -341,7 +342,7 @@ public sealed class AiChat(AiService ai)
             turn.FinishReason = reply.FinishReason;
             if (reply.FinishReason == "refused" && reply.Text.Length == 0)
             {
-                turn.Error = "The provider declined to answer.";
+                turn.Error = Localizer.Get("msg.aiChat.providerDeclined", "The provider declined to answer.");
             }
 
             lock (_gate)
@@ -442,7 +443,7 @@ public sealed class AiChat(AiService ai)
                     TurnChanged?.Invoke(this, turn);
                     var result = await tools.RunAsync(call, cancellationToken).ConfigureAwait(false);
                     Ai.LogToolCall(call.Name, target, result.Summary ?? (result.IsError ? "error" : "done"));
-                    turn.UpdateLastStep(step => step with { Outcome = result.Summary ?? (result.IsError ? "failed" : "done"), IsError = result.IsError, Diffs = result.Diff is { } diff ? [diff] : step.Diffs });
+                    turn.UpdateLastStep(step => step with { Outcome = result.Summary ?? (result.IsError ? Localizer.Get("msg.aiChat.stepFailed", "failed") : Localizer.Get("msg.aiChat.stepDone", "done")), IsError = result.IsError, Diffs = result.Diff is { } diff ? [diff] : step.Diffs });
                     TurnChanged?.Invoke(this, turn);
                     exchange.Add(new ChatMessageDto("tool", result.Text, null, call.Id, result.IsError));
                 }
@@ -510,7 +511,7 @@ public sealed class AiChat(AiService ai)
             };
             if (stop == "refusal" && turn.Answer.Length == 0)
             {
-                turn.Error = "The agent declined to answer.";
+                turn.Error = Localizer.Get("msg.aiChat.agentDeclined", "The agent declined to answer.");
             }
         }
         catch (Acp.AcpException ex)

@@ -118,7 +118,7 @@ public sealed partial class ShellHost
 
     /// <summary>Opens the Performance Profiler (Alt+F2).</summary>
     public PerformanceProfilerViewModel OpenProfiler() =>
-        OpenManagement("profiler", () => new PerformanceProfilerViewModel(new ProfilerHost(this)), _ => "Performance Profiler");
+        OpenManagement("profiler", () => new PerformanceProfilerViewModel(new ProfilerHost(this)), _ => Localizer.Get("msg.profiling.performanceProfilerTitle", "Performance Profiler"));
 
     /// <summary>The Performance Profiler's view of the shell.</summary>
     private sealed class ProfilerHost(ShellHost shell) : IProfilerHost
@@ -194,7 +194,7 @@ public sealed partial class ShellHost
         else if (request.Launch)
         {
             project = launchProject ?? Runs.StartupProject;
-            if (project is null || !RequireTrustedSolution("Profiling the startup project"))
+            if (project is null || !RequireTrustedSolution(Localizer.Get("msg.profiling.profilingTheStartupProjectFeature", "Profiling the startup project")))
             {
                 if (project is null)
                 {
@@ -323,11 +323,11 @@ public sealed partial class ShellHost
             StatusBar.ShowMessage(Localizer.Format("msg.profiling.attachedToComposeService", "Profiling the compose service {0}, attached while it runs: its start-up isn't in the profile.", target), TimeSpan.FromSeconds(8));
         }
 
-        Workbench.StatusBar.Set(new StatusBarItem(ProfilerStatusItem, $"$(record) Profiling {target}", StatusBarAlignment.Left, 40, ContributionSource.Shell.Id)
+        Workbench.StatusBar.Set(new StatusBarItem(ProfilerStatusItem, Localizer.Format("msg.profiling.statusProfiling", "$(record) Profiling {0}", target), StatusBarAlignment.Left, 40, ContributionSource.Shell.Id)
         {
             Command = "profiler.stop",
-            Tooltip = "Collecting a profile: click to stop and see the report.",
-            AccessibleName = $"Profiling {target}: stop collection",
+            Tooltip = Localizer.Get("msg.profiling.statusTooltip", "Collecting a profile: click to stop and see the report."),
+            AccessibleName = Localizer.Format("msg.profiling.statusAccessibleName", "Profiling {0}: stop collection", target),
         });
 
         // The process ending stops the collection by itself; not once the IDE is closing, which abandons it (and stops
@@ -533,7 +533,7 @@ public sealed partial class ShellHost
                 OpenDump = path => OpenDumpAsync(path),
                 SummarizeWithAi = SummarizeProfileWithAiAsync,
             },
-            vm => "Report: " + vm.Session.ProcessName);
+            vm => Localizer.Format("msg.profiling.reportTitle", "Report: {0}", vm.Session.ProcessName));
     }
 
     /// <summary>Reports and comparisons close their traces in the host when their documents close.</summary>
@@ -587,7 +587,7 @@ public sealed partial class ShellHost
         return OpenManagement(
             "profilerCompare:" + baseline.Folder + "|" + session.Folder,
             () => new ProfilingComparisonViewModel(Profiling, baseline, session),
-            vm => "Compare: " + vm.Session.ProcessName);
+            vm => Localizer.Format("msg.profiling.compareTitle", "Compare: {0}", vm.Session.ProcessName));
     }
 
     /// <summary>

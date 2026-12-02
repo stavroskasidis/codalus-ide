@@ -18,6 +18,7 @@ using Codalus.Shell.Editor.IntelliSense;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Debugging;
 using Codalus.Workbench.Git;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Editor;
 
@@ -1325,7 +1326,7 @@ public sealed partial class CodeEditorController : IDisposable
 
         if (!LanguageFeatures.CommentLines(document, start, end, Configuration, action))
         {
-            _services.ShowMessage("This language has no comments.");
+            _services.ShowMessage(Localizer.Get("msg.codeEditor.noComments", "This language has no comments."));
         }
     }
 
@@ -2508,7 +2509,7 @@ public sealed partial class CodeEditorController : IDisposable
 
         if (_services.Git.RepositoryFor(Model.Path) is null)
         {
-            _services.ShowMessage("This file is not in a git repository.");
+            _services.ShowMessage(Localizer.Get("msg.codeEditor.notInGitRepository", "This file is not in a git repository."));
             return;
         }
 
@@ -2520,7 +2521,7 @@ public sealed partial class CodeEditorController : IDisposable
         }
         catch (GitException ex)
         {
-            _services.ShowMessage("Blame failed: " + ex.Message);
+            _services.ShowMessage(Localizer.Format("msg.codeEditor.blameFailed", "Blame failed: {0}", ex.Message));
         }
     }
 
@@ -3047,7 +3048,7 @@ public sealed partial class CodeEditorController : IDisposable
     {
         if (Client is not { } client)
         {
-            _services.ShowMessage("No language service for this file.");
+            _services.ShowMessage(Localizer.Get("msg.codeEditor.noLanguageService", "No language service for this file."));
             return;
         }
 
@@ -3059,11 +3060,15 @@ public sealed partial class CodeEditorController : IDisposable
                 : await client.DefinitionAsync(Model.Uri, position, CancellationToken.None).ConfigureAwait(true);
             if (locations.Length == 0)
             {
-                _services.ShowMessage(implementation ? "No implementations found." : "Cannot navigate to the symbol under the caret.");
+                _services.ShowMessage(implementation
+                    ? Localizer.Get("msg.codeLens.noImplementations", "No implementations found.")
+                    : Localizer.Get("msg.navigation.cannotNavigateToTheSymbol", "Cannot navigate to the symbol under the caret."));
                 return;
             }
 
-            _services.OpenLocations(locations, implementation ? "Go to Implementation" : "Go to Definition");
+            _services.OpenLocations(locations, implementation
+                ? Localizer.Get("command.editor.action.goToImplementation", "Go to Implementation")
+                : Localizer.Get("command.editor.action.revealDefinition", "Go to Definition"));
         }
         catch (Exception ex) when (IsTransient(ex))
         {

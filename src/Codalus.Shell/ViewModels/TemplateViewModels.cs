@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
 
 namespace Codalus.Shell.ViewModels;
@@ -29,7 +30,7 @@ public sealed class TemplatePackageRowViewModel(TemplatePackage package, string?
 
     public string Id => Package.Id;
 
-    public string Version => Package.Version ?? "(folder)";
+    public string Version => Package.Version ?? Localizer.Get("msg.templates.folderVersion", "(folder)");
 
     public string? Latest { get; } = latest;
 
@@ -39,7 +40,7 @@ public sealed class TemplatePackageRowViewModel(TemplatePackage package, string?
 
     public string TemplatesText => string.Join("\n", Package.Templates);
 
-    public string AccessibleName => $"{Id} {Version}" + (HasUpdate ? $", update to {Latest}" : string.Empty);
+    public string AccessibleName => HasUpdate ? Localizer.Format("msg.templates.rowNameUpdate", "{0} {1}, update to {2}", Id, Version, Latest) : $"{Id} {Version}";
 }
 
 /// <summary>
@@ -141,16 +142,16 @@ public sealed class TemplateManagerViewModel : ObservableObject, ILoadable
         }
 
         Selected = Packages.FirstOrDefault(p => p.Id == selected) ?? Packages.FirstOrDefault();
-        Status = Packages.Count == 1 ? "1 template package installed." : $"{Packages.Count} template packages installed.";
+        Status = Packages.Count == 1 ? Localizer.Get("msg.templates.onePackageInstalled", "1 template package installed.") : Localizer.Format("msg.templates.packagesInstalled", "{0} template packages installed.", Packages.Count);
     }).ConfigureAwait(true);
 
-    public Task InstallAsync() => ChangeAsync(() => _templates.InstallAsync(_package, CancellationToken.None), $"Installed {_package.Trim()}.", clearPackage: true);
+    public Task InstallAsync() => ChangeAsync(() => _templates.InstallAsync(_package, CancellationToken.None), Localizer.Format("msg.templates.installed", "Installed {0}.", _package.Trim()), clearPackage: true);
 
     public async Task UninstallAsync()
     {
-        if (_selected is { } package && await _dialogs.ConfirmAsync("Uninstall Template Package", $"Uninstall {package.Id} and its templates?", "Uninstall", danger: true).ConfigureAwait(true))
+        if (_selected is { } package && await _dialogs.ConfirmAsync(Localizer.Get("msg.templates.uninstallTitle", "Uninstall Template Package"), Localizer.Format("msg.templates.uninstallQuestion", "Uninstall {0} and its templates?", package.Id), Localizer.Get("msg.templates.uninstall", "Uninstall"), danger: true).ConfigureAwait(true))
         {
-            await ChangeAsync(() => _templates.UninstallAsync(package.Id, CancellationToken.None), $"Uninstalled {package.Id}.").ConfigureAwait(true);
+            await ChangeAsync(() => _templates.UninstallAsync(package.Id, CancellationToken.None), Localizer.Format("msg.templates.uninstalled", "Uninstalled {0}.", package.Id)).ConfigureAwait(true);
         }
     }
 
@@ -158,10 +159,10 @@ public sealed class TemplateManagerViewModel : ObservableObject, ILoadable
     {
         await RunAsync(async () => _updates = await _templates.CheckUpdatesAsync(CancellationToken.None).ConfigureAwait(true)).ConfigureAwait(true);
         await LoadAsync().ConfigureAwait(true);
-        Status = _updates.Count == 0 ? "Every template package is up to date." : $"{_updates.Count} update(s) available.";
+        Status = _updates.Count == 0 ? Localizer.Get("msg.templates.allUpToDate", "Every template package is up to date.") : Localizer.Format("msg.templates.updatesAvailable", "{0} update(s) available.", _updates.Count);
     }
 
-    public Task UpdateAllAsync() => ChangeAsync(() => _templates.UpdateAllAsync(CancellationToken.None), "Updated the template packages.", afterwards: () => _updates = []);
+    public Task UpdateAllAsync() => ChangeAsync(() => _templates.UpdateAllAsync(CancellationToken.None), Localizer.Get("msg.templates.updated", "Updated the template packages."), afterwards: () => _updates = []);
 
     private async Task ChangeAsync(Func<Task<(bool Succeeded, string Output)>> change, string success, bool clearPackage = false, Action? afterwards = null)
     {
@@ -182,7 +183,7 @@ public sealed class TemplateManagerViewModel : ObservableObject, ILoadable
         }
 
         await LoadAsync().ConfigureAwait(true);
-        Status = succeeded ? success : "dotnet new failed: see its output below.";
+        Status = succeeded ? success : Localizer.Get("msg.templates.dotnetNewFailed", "dotnet new failed: see its output below.");
     }
 
     private async Task RunAsync(Func<Task> action)
@@ -252,7 +253,7 @@ public sealed class ExportTemplateViewModel : ObservableObject
     /// <summary>The item to export (the Solution Explorer's selected file), if any.</summary>
     public string? Item { get; }
 
-    public string ItemDisplay => Item is null ? "(select a file in the Solution Explorer first)" : Path.GetFileName(Item);
+    public string ItemDisplay => Item is null ? Localizer.Get("msg.exportTemplate.selectAFileFirst", "(select a file in the Solution Explorer first)") : Path.GetFileName(Item);
 
     public ICommand ExportCommand { get; }
 
@@ -330,10 +331,10 @@ public sealed class ExportTemplateViewModel : ObservableObject
     public string Destination => Path.Combine(_templatesFolder, _shortName.Trim());
 
     public string? Error =>
-        IsItem && Item is null ? "Select a file in the Solution Explorer to export it as an item template."
-        : IsProject && _project is null ? "The solution has no project to export."
-        : _name.Trim().Length == 0 ? "Enter a name."
-        : _shortName.Trim().Length == 0 || !_shortName.Trim().All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.') ? "The short name may have letters, digits, '-', '_' and '.'."
+        IsItem && Item is null ? Localizer.Get("msg.exportTemplate.selectAFile", "Select a file in the Solution Explorer to export it as an item template.")
+        : IsProject && _project is null ? Localizer.Get("msg.exportTemplate.noProject", "The solution has no project to export.")
+        : _name.Trim().Length == 0 ? Localizer.Get("msg.exportTemplate.enterAName", "Enter a name.")
+        : _shortName.Trim().Length == 0 || !_shortName.Trim().All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.') ? Localizer.Get("msg.exportTemplate.shortNameCharacters", "The short name may have letters, digits, '-', '_' and '.'.")
         : null;
 
     public bool HasError => Error is not null;
@@ -369,7 +370,7 @@ public sealed class ExportTemplateViewModel : ObservableObject
             var (ok, output) = await _templates.ExportAsync(new TemplateExportRequest(_kind, source, IsProject ? [] : [source], _name.Trim(), _shortName.Trim(), _description, _author, language, Destination), CancellationToken.None).ConfigureAwait(true);
             Succeeded = ok;
             Output = output.Trim();
-            Status = ok ? $"Exported and installed: dotnet new {_shortName.Trim()} (or Add New Item) uses it." : "The template was written, but dotnet new couldn't install it: see the output below.";
+            Status = ok ? Localizer.Format("msg.exportTemplate.exportedAndInstalled", "Exported and installed: dotnet new {0} (or Add New Item) uses it.", _shortName.Trim()) : Localizer.Get("msg.exportTemplate.writtenNotInstalled", "The template was written, but dotnet new couldn't install it: see the output below.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {

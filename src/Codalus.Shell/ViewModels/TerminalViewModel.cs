@@ -4,6 +4,7 @@ using Avalonia.Data.Converters;
 using Avalonia.Media;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.Terminal;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Terminal;
 
 namespace Codalus.Shell.ViewModels;
@@ -64,7 +65,9 @@ public sealed class TerminalTabViewModel : ObservableObject
     }
 
     private void UpdateTitle() =>
-        Title = (_secondary is null ? Primary.Title : $"{Primary.Title} | {_secondary.Title}") + (_exited ? $" (exited: {Primary.ExitCode})" : string.Empty);
+        Title = _exited
+            ? Localizer.Format("msg.terminalViewModel.exitedTitle", "{0} (exited: {1})", _secondary is null ? Primary.Title : $"{Primary.Title} | {_secondary.Title}", Primary.ExitCode)
+            : _secondary is null ? Primary.Title : $"{Primary.Title} | {_secondary.Title}";
 
     public IEnumerable<TerminalSession> Sessions => _secondary is null ? [Primary] : [Primary, _secondary];
 }
@@ -236,7 +239,7 @@ public sealed class TerminalViewModel : ObservableObject
         var profile = _service.FindProfile(profileId ?? _defaultProfile());
         if (profile is null)
         {
-            Error = "No shell was found for the terminal.";
+            Error = Localizer.Get("msg.terminalViewModel.noShellFound", "No shell was found for the terminal.");
             return null;
         }
 
@@ -251,7 +254,7 @@ public sealed class TerminalViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
         {
-            Error = $"Could not start {profile.Name}: {ex.Message}";
+            Error = Localizer.Format("msg.terminalViewModel.couldNotStart", "Could not start {0}: {1}", profile.Name, ex.Message);
             return null;
         }
     }

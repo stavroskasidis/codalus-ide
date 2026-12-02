@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Node;
 
@@ -35,12 +36,12 @@ internal static class VerifiedDownload
         var cached = downloadCache is null ? null : Path.Combine(downloadCache, Path.GetFileName(url.AbsolutePath));
         if (cached is not null && File.Exists(cached) && string.Equals(await Sha256Async(cached, cancellationToken).ConfigureAwait(false), sha256, StringComparison.Ordinal))
         {
-            progress?.Report($"{what} from {downloadCache}.");
+            progress?.Report(Localizer.Format("msg.verifiedDownload.fromCache", "{0} from {1}.", what, downloadCache));
             File.Copy(cached, path, overwrite: true);
             return;
         }
 
-        progress?.Report($"Downloading {what} from {url.Host}…");
+        progress?.Report(Localizer.Format("msg.verifiedDownload.downloading", "Downloading {0} from {1}…", what, url.Host));
         var client = http ?? new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         try
         {
@@ -55,7 +56,7 @@ internal static class VerifiedDownload
             }
         }
 
-        progress?.Report("Verifying the download…");
+        progress?.Report(Localizer.Get("msg.verifiedDownload.verifying", "Verifying the download…"));
         var actual = await Sha256Async(path, cancellationToken).ConfigureAwait(false);
         if (!string.Equals(actual, sha256, StringComparison.Ordinal))
         {
@@ -75,7 +76,7 @@ internal static class VerifiedDownload
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                progress?.Report($"{what} wasn't kept in {downloadCache}: {ex.Message}");
+                progress?.Report(Localizer.Format("msg.verifiedDownload.notKeptInCache", "{0} wasn't kept in {1}: {2}", what, downloadCache, ex.Message));
             }
         }
     }
@@ -134,7 +135,7 @@ internal static class VerifiedDownload
                     throw new IOException($"The {what} download failed after {Attempts} attempts, at {Megabytes(file.Length)} MB: {reason}.", ex);
                 }
 
-                progress?.Report($"The {what} download stopped at {Megabytes(file.Length)} MB ({reason}); asking again ({attempt + 1} of {Attempts})…");
+                progress?.Report(Localizer.Format("msg.verifiedDownload.stoppedAskingAgain", "The {0} download stopped at {1} MB ({2}); asking again ({3} of {4})…", what, Megabytes(file.Length), reason, (attempt + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), Attempts.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             }
         }
     }

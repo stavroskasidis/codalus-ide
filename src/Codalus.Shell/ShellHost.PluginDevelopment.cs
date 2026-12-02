@@ -168,7 +168,7 @@ public sealed partial class ShellHost
     private async Task AttachToPluginHostAsync(Process instance, string debugFile)
     {
         using var cancel = new CancellationTokenSource();
-        var task = Workbench.Progress.Begin("Waiting for the plugin in the development instance", "plugins", cancel.Cancel);
+        var task = Workbench.Progress.Begin(Localizer.Get("msg.pluginDevelopment.waitingForThePlugin", "Waiting for the plugin in the development instance"), "plugins", cancel.Cancel);
         try
         {
             var deadline = DateTime.UtcNow.AddMinutes(2);
@@ -177,7 +177,7 @@ public sealed partial class ShellHost
                 if (File.Exists(debugFile) && int.TryParse(await File.ReadAllTextAsync(debugFile, cancel.Token).ConfigureAwait(true), NumberStyles.Integer, CultureInfo.InvariantCulture, out var pid))
                 {
                     task.End();
-                    await Debugger.AttachAsync(pid, CancellationToken.None, name: "Plugin host (development instance)").ConfigureAwait(true);
+                    await Debugger.AttachAsync(pid, CancellationToken.None, name: Localizer.Get("msg.pluginDevelopment.pluginHostSession", "Plugin host (development instance)")).ConfigureAwait(true);
                     return;
                 }
 

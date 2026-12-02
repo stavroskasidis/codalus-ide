@@ -65,7 +65,7 @@ public sealed partial class ShellHost
     /// </summary>
     public async Task ConvertToSdkStyleAsync(string? argument)
     {
-        if (!RequireTrustedSolution("Convert to SDK-style") || RequireProject(argument, "convert it") is not { } project)
+        if (!RequireTrustedSolution(Localizer.Get("msg.netFramework.convertToSdkStyleFeature", "Convert to SDK-style")) || RequireProject(argument, Localizer.Get("msg.netFramework.convertIt", "convert it")) is not { } project)
         {
             return;
         }

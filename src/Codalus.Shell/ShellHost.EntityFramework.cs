@@ -175,7 +175,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        EfExplorer.Busy = $"Adding the migration {name.Trim()}…";
+        EfExplorer.Busy = Localizer.Format("msg.entityFramework.addingTheMigration", "Adding the migration {0}…", name.Trim());
         var files = await EntityFramework.AddMigrationAsync(target, name.Trim(), null, CancellationToken.None).ConfigureAwait(true);
         if (files.FirstOrDefault(f => !f.EndsWith(".Designer.cs", StringComparison.OrdinalIgnoreCase) && !f.EndsWith("ModelSnapshot.cs", StringComparison.OrdinalIgnoreCase)) is { } migration)
         {
@@ -209,7 +209,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        EfExplorer.Busy = $"Removing {last.Name}…";
+        EfExplorer.Busy = Localizer.Format("msg.entityFramework.removingMigration", "Removing {0}…", last.Name);
         await EntityFramework.RemoveMigrationAsync(target, force, CancellationToken.None).ConfigureAwait(true);
         StatusBar.ShowMessage(Localizer.Format("msg.entityFramework.removedTheMigration", "Removed the migration {0}.", last.Name), TimeSpan.FromSeconds(5));
         await EfExplorer.LoadMigrationsAsync().ConfigureAwait(true);
@@ -234,7 +234,7 @@ public sealed partial class ShellHost
             return false;
         }
 
-        EfExplorer.Busy = "Generating the SQL…";
+        EfExplorer.Busy = Localizer.Get("msg.entityFramework.generatingTheSql", "Generating the SQL…");
         var sql = await EntityFramework.UpdateScriptAsync(target, items, migration, CancellationToken.None).ConfigureAwait(true);
         EfExplorer.Busy = null;
         if (sql.Trim().Length == 0)
@@ -272,7 +272,7 @@ public sealed partial class ShellHost
             return false;
         }
 
-        EfExplorer.Busy = revert ? "Reverting migrations…" : "Applying migrations…";
+        EfExplorer.Busy = revert ? Localizer.Get("msg.entityFramework.revertingMigrations", "Reverting migrations…") : Localizer.Get("msg.entityFramework.applyingMigrations", "Applying migrations…");
         await EntityFramework.UpdateDatabaseAsync(target, migration ?? to, CancellationToken.None).ConfigureAwait(true);
         StatusBar.ShowMessage(
             revert
@@ -330,7 +330,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        EfExplorer.Busy = "Generating the script…";
+        EfExplorer.Busy = Localizer.Get("msg.entityFramework.generatingTheScript", "Generating the script…");
         var sql = await EntityFramework.ScriptAsync(target, from, to, options.Checked.Contains("idempotent"), options.Checked.Contains("noTransactions"), CancellationToken.None).ConfigureAwait(true);
         await OpenSqlScriptAsync(target, sql, $"{(from == "0" ? "initial" : items.First(m => m.Id == from).Name)}-{items.First(m => m.Id == to).Name}").ConfigureAwait(true);
     }
@@ -372,7 +372,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        EfExplorer.Busy = "Creating the migrations bundle…";
+        EfExplorer.Busy = Localizer.Get("msg.entityFramework.creatingTheMigrationsBundle", "Creating the migrations bundle…");
         var bundle = await EntityFramework.BundleAsync(target, output, selfContained.Checked.Contains("selfContained"), null, CancellationToken.None).ConfigureAwait(true);
         var openFolder = Localizer.Get("msg.entityFramework.openFolder", "Open Folder");
         var notification = Workbench.Notifications.Info(Localizer.Format("msg.entityFramework.createdTheMigrationsBundleRunIt", "Created the migrations bundle {0}. Run it with --connection to apply the migrations elsewhere.", bundle ?? output), openFolder);
@@ -412,7 +412,7 @@ public sealed partial class ShellHost
 
     private async Task LoadEfModelAsync(EfModelViewModel model, EfTarget target)
     {
-        model.Message = "Building and reading the model…";
+        model.Message = Localizer.Get("msg.entityFramework.buildingAndReadingTheModel", "Building and reading the model…");
         try
         {
             EntityFramework.Invalidate();
@@ -439,7 +439,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        EfExplorer.Busy = "Generating the compiled model…";
+        EfExplorer.Busy = Localizer.Get("msg.entityFramework.generatingTheCompiledModel", "Generating the compiled model…");
         var files = await EntityFramework.OptimizeAsync(target, folder.Trim(), null, CancellationToken.None).ConfigureAwait(true);
         Workbench.Notifications.Info(Localizer.Format("msg.entityFramework.generatedTheCompiledModel", "Generated the compiled model: {0} file(s) in {1}. Use it with options.UseModel({2}Model.Instance).", files.Count, folder.Trim(), (target.Context ?? "Context")[((target.Context ?? "Context").LastIndexOf('.') + 1)..]));
         if (files.FirstOrDefault(f => f.EndsWith("Model.cs", StringComparison.Ordinal) && !f.EndsWith("ModelBuilder.cs", StringComparison.Ordinal)) is { } main)
@@ -475,7 +475,7 @@ public sealed partial class ShellHost
         try
         {
             var files = await EntityFramework.ScaffoldAsync(form.Parameters(), CancellationToken.None).ConfigureAwait(true);
-            form.Result = files.Count == 1 ? "Generated 1 file." : $"Generated {files.Count} files.";
+            form.Result = files.Count == 1 ? Localizer.Get("msg.entityFramework.generatedOneFile", "Generated 1 file.") : Localizer.Format("msg.entityFramework.generatedFiles", "Generated {0} files.", files.Count);
             if ((files.FirstOrDefault(f => f.EndsWith("Context.cs", StringComparison.Ordinal)) ?? (files.Count > 0 ? files[0] : null)) is { } first)
             {
                 await OpenFileAsync(first, preview: false).ConfigureAwait(true);
@@ -503,7 +503,7 @@ public sealed partial class ShellHost
         ToolCommandResult result;
         if (status.ManifestListsTool)
         {
-            EfExplorer.Busy = "Restoring the .NET tools…";
+            EfExplorer.Busy = Localizer.Get("msg.entityFramework.restoringTheNetTools", "Restoring the .NET tools…");
             result = await Packages.RunToolCommandAsync(new ToolCommandParams(ToolActions.Restore), CancellationToken.None).ConfigureAwait(true);
         }
         else
@@ -513,7 +513,7 @@ public sealed partial class ShellHost
                 return;
             }
 
-            EfExplorer.Busy = "Installing dotnet-ef…";
+            EfExplorer.Busy = Localizer.Get("msg.entityFramework.installingDotnetEf", "Installing dotnet-ef…");
             if (status.Manifest is null)
             {
                 await Packages.RunToolCommandAsync(new ToolCommandParams(ToolActions.CreateManifest), CancellationToken.None).ConfigureAwait(true);

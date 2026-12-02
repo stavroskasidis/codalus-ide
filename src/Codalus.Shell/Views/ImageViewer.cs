@@ -9,6 +9,7 @@ using Avalonia.Media.Imaging;
 using Codalus.Shell.Controls;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
@@ -85,11 +86,11 @@ public sealed class ImageViewerView : UserControl, IPaneView
             Margin = new Thickness(6, 4),
             Children =
             {
-                Tool("−", "Zoom out", () => Step(-1)),
+                Tool("−", Localizer.Get("msg.imageViewer.zoomOut", "Zoom out"), () => Step(-1)),
                 _zoomLabel,
-                Tool("+", "Zoom in", () => Step(1)),
-                Tool("1:1", "Actual size", () => SetZoom(1)),
-                Tool("Fit", "Fit to window", () =>
+                Tool("+", Localizer.Get("msg.imageViewer.zoomIn", "Zoom in"), () => Step(1)),
+                Tool("1:1", Localizer.Get("msg.imageViewer.actualSize", "Actual size"), () => SetZoom(1)),
+                Tool(Localizer.Get("msg.imageViewer.fit", "Fit"), Localizer.Get("msg.imageViewer.fitToWindow", "Fit to window"), () =>
                 {
                     _fit = true;
                     Apply();
@@ -133,7 +134,7 @@ public sealed class ImageViewerView : UserControl, IPaneView
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or NotSupportedException)
         {
-            _info.Text = "This image could not be read: " + ex.Message;
+            _info.Text = Localizer.Format("msg.imageViewer.couldNotBeRead", "This image could not be read: {0}", ex.Message);
         }
     }
 

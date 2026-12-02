@@ -321,16 +321,20 @@ public sealed partial class ShellHost : IHostingActions
         var pending = status.Checks.Count(c => c.State == "pending");
         var (icon, text) = status.State switch
         {
-            "success" => ("test-passed", "Checks passed"),
-            "failure" => ("test-failed", $"{failed.ToString(CultureInfo.InvariantCulture)} check{(failed == 1 ? string.Empty : "s")} failed"),
-            _ => ("test-running", $"{pending.ToString(CultureInfo.InvariantCulture)} check{(pending == 1 ? string.Empty : "s")} running"),
+            "success" => ("test-passed", Localizer.Get("msg.hosting.checksPassed", "Checks passed")),
+            "failure" => ("test-failed", failed == 1
+                ? Localizer.Format("msg.hosting.oneCheckFailed", "{0} check failed", failed.ToString(CultureInfo.InvariantCulture))
+                : Localizer.Format("msg.hosting.checksFailed", "{0} checks failed", failed.ToString(CultureInfo.InvariantCulture))),
+            _ => ("test-running", pending == 1
+                ? Localizer.Format("msg.hosting.oneCheckRunning", "{0} check running", pending.ToString(CultureInfo.InvariantCulture))
+                : Localizer.Format("msg.hosting.checksRunning", "{0} checks running", pending.ToString(CultureInfo.InvariantCulture))),
         };
         var tooltip = string.Join('\n', status.Checks.Select(c => $"{c.State,-9} {c.Name}{(c.Description is { Length: > 0 } d ? " — " + d : string.Empty)}"));
         Workbench.StatusBar.Set(new StatusBarItem(CiStatusItem, $"$({icon}) {text}", StatusBarAlignment.Right, 949, ContributionSource.Shell.Id)
         {
             Command = "hosting.showChecks",
             Tooltip = tooltip.Length > 0 ? tooltip : text,
-            AccessibleName = "CI: " + text,
+            AccessibleName = Localizer.Format("msg.hosting.ciAccessible", "CI: {0}", text),
         });
         GitChanges.SetCi(status.State, text, tooltip);
     }
@@ -383,8 +387,8 @@ public sealed partial class ShellHost : IHostingActions
     private void UpdateAccounts()
     {
         Accounts.StoreText = Secrets.IsPersistent
-            ? $"Tokens are kept in {Secrets.StoreName}, never in a file."
-            : "Tokens are kept in memory only, so a sign-in lasts until Codalus IDE closes.";
+            ? Localizer.Format("msg.hosting.tokensKeptInStore", "Tokens are kept in {0}, never in a file.", Secrets.StoreName)
+            : Localizer.Get("msg.hosting.tokensKeptInMemory", "Tokens are kept in memory only, so a sign-in lasts until Codalus IDE closes.");
         Accounts.IsEnabled = Hosting.IsEnabled;
         var providers = Hosting.Providers;
         foreach (var stale in Accounts.Providers.Where(r => providers.All(p => p.Id != r.Id)).ToList())
@@ -416,9 +420,9 @@ public sealed partial class ShellHost : IHostingActions
 
     private string? ServerHint(string providerId) => providerId switch
     {
-        "github" => $"Server: {Workbench.Settings.GetString("github.serverUrl", "https://github.com")} (the setting github.serverUrl). A token needs the repo, read:org and workflow scopes.",
-        "gitlab" => $"Server: {Workbench.Settings.GetString("gitlab.serverUrl", "https://gitlab.com")} (the setting gitlab.serverUrl). A token needs the api scope.",
-        "azure-devops" => $"Server: {Workbench.Settings.GetString("azureDevOps.serverUrl", "https://dev.azure.com")} (the setting azureDevOps.serverUrl). A token needs Code, Build and Work Items access.",
+        "github" => Localizer.Format("msg.hosting.githubServerHint", "Server: {0} (the setting github.serverUrl). A token needs the repo, read:org and workflow scopes.", Workbench.Settings.GetString("github.serverUrl", "https://github.com")),
+        "gitlab" => Localizer.Format("msg.hosting.gitlabServerHint", "Server: {0} (the setting gitlab.serverUrl). A token needs the api scope.", Workbench.Settings.GetString("gitlab.serverUrl", "https://gitlab.com")),
+        "azure-devops" => Localizer.Format("msg.hosting.azureDevOpsServerHint", "Server: {0} (the setting azureDevOps.serverUrl). A token needs Code, Build and Work Items access.", Workbench.Settings.GetString("azureDevOps.serverUrl", "https://dev.azure.com")),
         _ => null,
     };
 
@@ -461,7 +465,7 @@ public sealed partial class ShellHost : IHostingActions
 
         if (token is not null && token.Trim().Length == 0)
         {
-            row.Error = "Paste a personal access token first.";
+            row.Error = Localizer.Get("msg.hosting.pasteATokenFirst", "Paste a personal access token first.");
             return;
         }
 
@@ -746,7 +750,7 @@ public sealed partial class ShellHost : IHostingActions
     {
         if (_match is not { } match)
         {
-            form.Error = "Sign in to the repository's host first.";
+            form.Error = Localizer.Get("msg.hosting.signInToTheHostFirst", "Sign in to the repository's host first.");
             return;
         }
 
@@ -767,7 +771,7 @@ public sealed partial class ShellHost : IHostingActions
             }
 
             var created = await Hosting.CreatePullRequestAsync(match, form.Title.Trim(), form.Description, form.SourceBranch, form.Target!, form.IsDraft, CancellationToken.None).ConfigureAwait(true);
-            form.Created = $"Created {created.Reference}: {created.Title}";
+            form.Created = Localizer.Format("msg.hosting.created", "Created {0}: {1}", created.Reference, created.Title);
             var openInBrowser = Localizer.Get("msg.hosting.openInBrowser", "Open in Browser");
             var notification = Workbench.Notifications.Info(Localizer.Format("msg.hosting.createdPullRequest", "Created pull request {0}: {1}", created.Reference, created.Title), openInBrowser);
             _ = notification.Result.ContinueWith(t =>
@@ -826,12 +830,12 @@ public sealed partial class ShellHost : IHostingActions
             var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             if (thread.Thread.Url is { } url)
             {
-                var open = new Button { Content = "Open in Browser", Classes = { "link" } };
+                var open = new Button { Content = Localizer.Get("msg.hosting.openInBrowser", "Open in Browser"), Classes = { "link" } };
                 open.Click += (_, _) => OpenUrl(url);
                 links.Children.Add(open);
             }
 
-            var show = new Button { Content = "Show in Pull Requests", Classes = { "link" } };
+            var show = new Button { Content = Localizer.Get("msg.hosting.showInPullRequests", "Show in Pull Requests"), Classes = { "link" } };
             show.Click += (_, _) => Layout.ShowToolWindow(PullRequestsViewModel.ToolWindowId, focus: true);
             links.Children.Add(show);
             panel.Children.Add(links);

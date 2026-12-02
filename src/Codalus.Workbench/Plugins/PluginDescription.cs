@@ -150,7 +150,7 @@ public sealed partial class PluginDescription
         }
         catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException)
         {
-            return new PluginDescription(null, directory, isBuiltIn) { State = PluginState.Invalid, Error = $"Cannot read {PluginManifest.FileName}: {ex.Message}" };
+            return new PluginDescription(null, directory, isBuiltIn) { State = PluginState.Invalid, Error = Localization.Localizer.Format("msg.pluginDescription.cannotReadManifest", "Cannot read {0}: {1}", PluginManifest.FileName, ex.Message) };
         }
 
         var plugin = new PluginDescription(manifest, directory, isBuiltIn);
@@ -239,7 +239,7 @@ public sealed partial class PluginDescription
         if (!range!.Satisfies(SemanticVersion.Parse(PluginMethods.ApiVersion)))
         {
             State = PluginState.Incompatible;
-            Error = $"Requires plugin API {range} but this version of Codalus IDE provides {PluginMethods.ApiVersion}.";
+            Error = Localization.Localizer.Format("msg.pluginDescription.requiresPluginApi", "Requires plugin API {0} but this version of Codalus IDE provides {1}.", range, PluginMethods.ApiVersion);
             return;
         }
 

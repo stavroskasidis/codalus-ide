@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
 using Codalus.Workbench.Setup;
 
@@ -221,16 +222,16 @@ public static partial class DotnetSdkPlanner
         var date = info.EndOfLife?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         if (preview || info.IsPreview)
         {
-            return ($"Preview{kind}", false);
+            return (Localizer.Format("msg.dotnetSdkPlanner.preview", "Preview{0}", kind), false);
         }
 
         if (info.IsOutOfSupport(facts.Today))
         {
-            return (date is null ? "Out of support" : $"Out of support since {date}", true);
+            return (date is null ? Localizer.Get("msg.dotnetSdkPlanner.outOfSupport", "Out of support") : Localizer.Format("msg.dotnetSdkPlanner.outOfSupportSince", "Out of support since {0}", date), true);
         }
 
         // Short enough for a table's column: the channel is in the version beside it.
-        return (date is null ? $"Supported{kind}" : $"Until {date}{kind}", false);
+        return (date is null ? Localizer.Format("msg.dotnetSdkPlanner.supported", "Supported{0}", kind) : Localizer.Format("msg.dotnetSdkPlanner.until", "Until {0}{1}", date, kind), false);
     }
 
     /// <summary>
@@ -310,11 +311,11 @@ public static partial class DotnetSdkPlanner
         {
             // No .NET yet: the system's own way first, as Check Environment recommends it (M37), then dotnet-install below.
             case null when platform == PlatformKind.Linux && DistributionPackage(framework, ChannelOf(version)) is { } firstPackage && InstallPlans.Package(facts.Install.LinuxDistribution, firstPackage) is { } firstCommand:
-                options.Add(new InstallPlan("dotnet", InstallKind.Terminal, $"{firstPackage} from the distribution's packages (sudo asks for your password)", firstCommand)
+                options.Add(new InstallPlan("dotnet", InstallKind.Terminal, Localizer.Format("msg.dotnetSdkPlanner.fromDistributionSudo", "{0} from the distribution's packages (sudo asks for your password)", firstPackage), firstCommand)
                 {
                     Option = "package",
-                    Title = $"{firstPackage} from the distribution's packages",
-                    Note = $"The distribution's newest {firstPackage}, which may not be {version}.",
+                    Title = Localizer.Format("msg.dotnetSdkPlanner.fromDistribution", "{0} from the distribution's packages", firstPackage),
+                    Note = Localizer.Format("msg.dotnetSdkPlanner.distributionsNewest", "The distribution's newest {0}, which may not be {1}.", firstPackage, version),
                 });
                 break;
             case null when platform == PlatformKind.MacOS && (framework == AvailableDotnet.Sdk || framework == DotnetFrameworks.NetCore):
@@ -325,7 +326,7 @@ public static partial class DotnetSdkPlanner
                 options.Add(Winget(facts, framework, version, what, target?.Root ?? facts.Install.WindowsRoot));
                 break;
             case DotnetRootOwner.WindowsInstaller:
-                options.Add(new InstallPlan("dotnet", InstallKind.OpenPage, $"{what}: the .NET download page (winget isn't available)", InstallPlans.DotnetDownloadPage) { Option = "page", Title = "The .NET download page" });
+                options.Add(new InstallPlan("dotnet", InstallKind.OpenPage, Localizer.Format("msg.dotnetSdkPlanner.downloadPageNoWinget", "{0}: the .NET download page (winget isn't available)", what), InstallPlans.DotnetDownloadPage) { Option = "page", Title = Localizer.Get("msg.dotnetSdkPlanner.downloadPage", "The .NET download page") });
                 break;
             case DotnetRootOwner.User:
                 options.Add(DotnetInstall(facts, framework, version, what, target!.Root, sudo: false));
@@ -340,11 +341,11 @@ public static partial class DotnetSdkPlanner
                 options.Add(DotnetInstall(facts, framework, version, what, target!.Root, sudo: true));
                 break;
             case DotnetRootOwner.LinuxPackage when DistributionPackage(framework, ChannelOf(version)) is { } package && InstallPlans.Package(facts.Install.LinuxDistribution, package) is { } command:
-                options.Add(new InstallPlan("dotnet", InstallKind.Terminal, $"{package} from the distribution's packages (sudo asks for your password)", command)
+                options.Add(new InstallPlan("dotnet", InstallKind.Terminal, Localizer.Format("msg.dotnetSdkPlanner.fromDistributionSudo", "{0} from the distribution's packages (sudo asks for your password)", package), command)
                 {
                     Option = "package",
-                    Title = $"{package} from the distribution's packages",
-                    Note = $"The distribution's newest {package}, which may not be {version}.",
+                    Title = Localizer.Format("msg.dotnetSdkPlanner.fromDistribution", "{0} from the distribution's packages", package),
+                    Note = Localizer.Format("msg.dotnetSdkPlanner.distributionsNewest", "The distribution's newest {0}, which may not be {1}.", package, version),
                     AddsToPath = target!.Root,
                 });
                 break;
@@ -355,7 +356,7 @@ public static partial class DotnetSdkPlanner
         {
             options.Add(DotnetInstall(facts, framework, version, what, userRoot, sudo: false) with
             {
-                Note = target is null ? null : $"Codalus IDE uses the .NET in {target.Root}; this goes into {userRoot} beside it, which Codalus IDE then uses.",
+                Note = target is null ? null : Localizer.Format("msg.dotnetSdkPlanner.goesBesideIt", "Codalus IDE uses the .NET in {0}; this goes into {1} beside it, which Codalus IDE then uses.", target.Root, userRoot),
             });
         }
         else if (platform == PlatformKind.Windows && options.Count == 0)
@@ -373,23 +374,23 @@ public static partial class DotnetSdkPlanner
     /// </summary>
     public static IReadOnlyList<InstallPlan> UpdateOptions(DotnetSdkFacts facts, DotnetInstallation installation, string framework, string version, string newVersion, string? ownerPackage)
     {
-        var what = framework == AvailableDotnet.Sdk ? $".NET SDK {version} to {newVersion}" : $"{DotnetFrameworks.Title(framework)} {version} to {newVersion}";
+        var what = framework == AvailableDotnet.Sdk ? Localizer.Format("msg.dotnetSdkPlanner.sdkVersionTo", ".NET SDK {0} to {1}", version, newVersion) : Localizer.Format("msg.dotnetSdkPlanner.frameworkVersionTo", "{0} {1} to {2}", DotnetFrameworks.Title(framework), version, newVersion);
         switch (installation.Owner)
         {
             case DotnetRootOwner.LinuxPackage when ownerPackage is not null && UpgradeCommand(facts.Install.LinuxDistribution, ownerPackage) is { } upgrade:
-                return [new InstallPlan("dotnet", InstallKind.Terminal, $"{ownerPackage} from the distribution's packages (sudo asks for your password)", upgrade)
+                return [new InstallPlan("dotnet", InstallKind.Terminal, Localizer.Format("msg.dotnetSdkPlanner.fromDistributionSudo", "{0} from the distribution's packages (sudo asks for your password)", ownerPackage), upgrade)
                 {
                     Option = "package",
-                    Title = $"Upgrade {ownerPackage}",
-                    Note = $"The distribution's newest {ownerPackage}, which may not be {newVersion}.",
+                    Title = Localizer.Format("msg.dotnetSdkPlanner.upgrade", "Upgrade {0}", ownerPackage),
+                    Note = Localizer.Format("msg.dotnetSdkPlanner.distributionsNewest", "The distribution's newest {0}, which may not be {1}.", ownerPackage, newVersion),
                     Recommended = true,
                     AddsToPath = installation.Root,
                 }];
             case DotnetRootOwner.Snap:
-                return [new InstallPlan("dotnet", InstallKind.Terminal, "The dotnet-sdk snap, refreshed (sudo asks for your password)", "sudo snap refresh dotnet-sdk")
+                return [new InstallPlan("dotnet", InstallKind.Terminal, Localizer.Get("msg.dotnetSdkPlanner.snapRefreshed", "The dotnet-sdk snap, refreshed (sudo asks for your password)"), "sudo snap refresh dotnet-sdk")
                 {
                     Option = "snap",
-                    Title = "Refresh the dotnet-sdk snap",
+                    Title = Localizer.Get("msg.dotnetSdkPlanner.refreshSnap", "Refresh the dotnet-sdk snap"),
                     Recommended = true,
                 }];
             default:
@@ -425,7 +426,7 @@ public static partial class DotnetSdkPlanner
 
         if (installation.InUse && installation.Sdks.All(s => going.Contains(s, StringComparer.OrdinalIgnoreCase)))
         {
-            return new(what) { Refused = $"These are the last SDKs in {installation.Root}, the .NET Codalus IDE uses: install another one first." };
+            return new(what) { Refused = Localizer.Format("msg.dotnetSdkPlanner.lastSdks", "These are the last SDKs in {0}, the .NET Codalus IDE uses: install another one first.", installation.Root) };
         }
 
         var folders = new List<string>();
@@ -458,7 +459,7 @@ public static partial class DotnetSdkPlanner
         {
             DotnetRootOwner.User or DotnetRootOwner.Administrator or DotnetRootOwner.MacPackage => WithCommand(facts, installation, combined, AvailableDotnet.Sdk, going[0], null),
             DotnetRootOwner.WindowsInstaller => WindowsUninstalls(facts, installation, going, [.. refused.Select(r => r.Removal.Refused!)]),
-            _ => combined with { Refused = $"{combined.What} came with a package manager: remove them one at a time." },
+            _ => combined with { Refused = Localizer.Format("msg.dotnetSdkPlanner.packageManagerOneAtATime", "{0} came with a package manager: remove them one at a time.", combined.What) },
         };
     }
 
@@ -468,14 +469,14 @@ public static partial class DotnetSdkPlanner
         var sdkFolder = Join(facts, installation.Root, "sdk", sdk);
         if (facts.SolutionSdk is { } used && DotnetInstallations.SameFolder(used, sdkFolder, facts.Machine.Platform))
         {
-            return new(what) { Refused = $"The open solution builds with {what}: close the solution, or pin another SDK in its global.json first." };
+            return new(what) { Refused = Localizer.Format("msg.dotnetSdkPlanner.solutionBuildsWith", "The open solution builds with {0}: close the solution, or pin another SDK in its global.json first.", what) };
         }
 
         var gone = new HashSet<string>(alsoRemoving, StringComparer.OrdinalIgnoreCase) { sdk };
         var left = installation.Sdks.Where(s => !gone.Contains(s)).ToList();
         if (installation.InUse && left.Count == 0)
         {
-            return new(what) { Refused = $"{what} is the last SDK in {installation.Root}, the .NET Codalus IDE uses: install another one first." };
+            return new(what) { Refused = Localizer.Format("msg.dotnetSdkPlanner.lastSdk", "{0} is the last SDK in {1}, the .NET Codalus IDE uses: install another one first.", what, installation.Root) };
         }
 
         var kept = new List<string>();
@@ -496,15 +497,15 @@ public static partial class DotnetSdkPlanner
                 var runtime = new DotnetRuntime(framework, version);
                 if (left.Any(s => RuntimeOfSdk(facts, s, framework) == version))
                 {
-                    kept.Add($"{title} stays: another SDK here brought it too.");
+                    kept.Add(Localizer.Format("msg.dotnetSdkPlanner.staysAnotherSdk", "{0} stays: another SDK here brought it too.", title));
                 }
                 else if (installation.VersionsOf(framework).Where(v => ChannelOf(v) == ChannelOf(version) && !removed.Contains(new DotnetRuntime(framework, v))).Max(s_versions) == version)
                 {
-                    kept.Add($"{title} stays: it's the newest .NET {ChannelOf(version)} runtime here, which its projects run on. Remove it from the runtimes if you don't need it.");
+                    kept.Add(Localizer.Format("msg.dotnetSdkPlanner.staysNewestRuntime", "{0} stays: it's the newest .NET {1} runtime here, which its projects run on. Remove it from the runtimes if you don't need it.", title, ChannelOf(version)));
                 }
                 else if (!HostsStillRun(facts, installation, [.. removed, runtime]))
                 {
-                    kept.Add($"{title} stays: Codalus IDE's helper processes run on it.");
+                    kept.Add(Localizer.Format("msg.dotnetSdkPlanner.staysHelperProcesses", "{0} stays: Codalus IDE's helper processes run on it.", title));
                 }
                 else
                 {
@@ -516,7 +517,7 @@ public static partial class DotnetSdkPlanner
         }
         else
         {
-            kept.Add($"The runtimes stay: the .NET release metadata doesn't list {what}, so which ones it brought isn't known.");
+            kept.Add(Localizer.Format("msg.dotnetSdkPlanner.runtimesStay", "The runtimes stay: the .NET release metadata doesn't list {0}, so which ones it brought isn't known.", what));
         }
 
         return new DotnetRemoval(what) { Folders = [.. folders.Where(facts.Machine.DirectoryExists)], Kept = kept, Runtimes = newRuntimes, Checked = [sdkFolder] };
@@ -532,7 +533,7 @@ public static partial class DotnetSdkPlanner
         var what = $"{DotnetFrameworks.Title(runtime.Framework)} {runtime.Version}";
         if (!HostsStillRun(facts, installation, [runtime]))
         {
-            return new(what) { Refused = $"Codalus IDE's helper processes run on the {what}." };
+            return new(what) { Refused = Localizer.Format("msg.dotnetSdkPlanner.helperProcessesRunOn", "Codalus IDE's helper processes run on the {0}.", what) };
         }
 
         if (runtime.Framework == DotnetFrameworks.NetCore)
@@ -542,7 +543,7 @@ public static partial class DotnetSdkPlanner
                 && !others.Any(v => ChannelOf(v) == ChannelOf(own) && s_versions.Compare(v, own) >= 0));
             if (needs is not null)
             {
-                return new(what) { Refused = $"The .NET SDK {needs} runs on the {what}: remove that SDK first." };
+                return new(what) { Refused = Localizer.Format("msg.dotnetSdkPlanner.sdkRunsOn", "The .NET SDK {0} runs on the {1}: remove that SDK first.", needs, what) };
             }
         }
 
@@ -685,16 +686,16 @@ public static partial class DotnetSdkPlanner
             case DotnetRootOwner.LinuxPackage when ownerPackage is not null && RemoveCommand(facts.Install.LinuxDistribution, ownerPackage) is { } remove:
                 return removal with
                 {
-                    Commands = [new InstallPlan("dotnet", InstallKind.Terminal, $"{ownerPackage} removed with the distribution's package manager (sudo asks for your password)", remove) { Option = "package" }],
-                    Kept = [$"The package manager removes what {ownerPackage} installed, which may be more or less than the folders listed."],
+                    Commands = [new InstallPlan("dotnet", InstallKind.Terminal, Localizer.Format("msg.dotnetSdkPlanner.removedWithPackageManager", "{0} removed with the distribution's package manager (sudo asks for your password)", ownerPackage), remove) { Option = "package" }],
+                    Kept = [Localizer.Format("msg.dotnetSdkPlanner.packageManagerRemoves", "The package manager removes what {0} installed, which may be more or less than the folders listed.", ownerPackage)],
                 };
             case DotnetRootOwner.LinuxPackage:
-                return removal with { Refused = $"{removal.What} came with a package of your distribution, but which one couldn't be told: remove it with your package manager." };
+                return removal with { Refused = Localizer.Format("msg.dotnetSdkPlanner.unknownPackage", "{0} came with a package of your distribution, but which one couldn't be told: remove it with your package manager.", removal.What) };
             case DotnetRootOwner.Snap:
                 return removal with
                 {
-                    Commands = [new InstallPlan("dotnet", InstallKind.Terminal, "The dotnet-sdk snap removed (sudo asks for your password)", "sudo snap remove dotnet-sdk") { Option = "snap" }],
-                    Kept = ["The snap holds one SDK and its runtimes: removing it removes all of them."],
+                    Commands = [new InstallPlan("dotnet", InstallKind.Terminal, Localizer.Get("msg.dotnetSdkPlanner.snapRemoved", "The dotnet-sdk snap removed (sudo asks for your password)"), "sudo snap remove dotnet-sdk") { Option = "snap" }],
+                    Kept = [Localizer.Get("msg.dotnetSdkPlanner.snapHoldsOneSdk", "The snap holds one SDK and its runtimes: removing it removes all of them.")],
                 };
             case DotnetRootOwner.WindowsInstaller:
                 return WindowsUninstall(facts, installation, removal, framework, version);
@@ -703,7 +704,7 @@ public static partial class DotnetSdkPlanner
                 var quoted = string.Join(' ', removal.Folders.Select(f => "'" + f.Replace("'", "'\\''", StringComparison.Ordinal) + "'"));
                 return removal with
                 {
-                    Commands = removal.Folders.Count == 0 ? [] : [new InstallPlan("dotnet", InstallKind.Terminal, $"{removal.What} deleted with sudo (sudo asks for your password)", "sudo rm -rf " + quoted) { Option = "sudo" }],
+                    Commands = removal.Folders.Count == 0 ? [] : [new InstallPlan("dotnet", InstallKind.Terminal, Localizer.Format("msg.dotnetSdkPlanner.deletedWithSudo", "{0} deleted with sudo (sudo asks for your password)", removal.What), "sudo rm -rf " + quoted) { Option = "sudo" }],
                 };
         }
     }
@@ -714,7 +715,7 @@ public static partial class DotnetSdkPlanner
     /// <summary>Settings → Apps, where Windows removes what's installed.</summary>
     public const string AppsSettingsPage = "ms-settings:appsfeatures";
 
-    private const string InstallerKeeps = "Its installer removes the runtimes it brought when nothing else uses them.";
+    private static string InstallerKeeps => Localizer.Get("msg.dotnetSdkPlanner.installerKeeps", "Its installer removes the runtimes it brought when nothing else uses them.");
 
     /// <summary>
     /// What a command's exit code means (issue 611): whether it worked, and a sentence for the codes that need one. A .NET
@@ -723,10 +724,10 @@ public static partial class DotnetSdkPlanner
     public static (bool Succeeded, string? Why) Outcome(InstallPlan plan, int code) => (plan.Option, code) switch
     {
         (_, 0) => (true, null),
-        (WindowsUninstallOption, 3010) => (true, "Restart Windows to finish."),
-        (WindowsUninstallOption, 1602 or 1223 or unchecked((int)0x800704C7)) => (false, "It was cancelled: Windows' administrator prompt was declined, or the installer was cancelled."),
-        (WindowsUninstallOption, 1618) => (false, "Another installation is running: try again once it ends."),
-        ("winget", unchecked((int)0x8A150014)) => (false, "winget found no installed package that matches."),
+        (WindowsUninstallOption, 3010) => (true, Localizer.Get("msg.dotnetSdkPlanner.restartWindows", "Restart Windows to finish.")),
+        (WindowsUninstallOption, 1602 or 1223 or unchecked((int)0x800704C7)) => (false, Localizer.Get("msg.dotnetSdkPlanner.cancelled", "It was cancelled: Windows' administrator prompt was declined, or the installer was cancelled.")),
+        (WindowsUninstallOption, 1618) => (false, Localizer.Get("msg.dotnetSdkPlanner.anotherInstallation", "Another installation is running: try again once it ends.")),
+        ("winget", unchecked((int)0x8A150014)) => (false, Localizer.Get("msg.dotnetSdkPlanner.wingetNoMatch", "winget found no installed package that matches.")),
         _ => (false, null),
     };
 
@@ -746,33 +747,33 @@ public static partial class DotnetSdkPlanner
             {
                 return removal with
                 {
-                    Refused = $"Windows' copy of the installer of {what} is missing ({installer}), so it can't be removed from here: remove it in Settings → Apps, or download the same installer from the .NET download page, run it and choose Uninstall.",
+                    Refused = Localizer.Format("msg.dotnetSdkPlanner.installerMissing", "Windows' copy of the installer of {0} is missing ({1}), so it can't be removed from here: remove it in Settings → Apps, or download the same installer from the .NET download page, run it and choose Uninstall.", what, installer),
                     Offers = [AppsOffer(), DownloadOffer(version)],
                 };
             }
 
             string[] arguments = ["/uninstall", "/quiet", "/norestart"];
-            var plan = new InstallPlan("dotnet", InstallKind.Run, $"Removing {what} with its installer (Windows asks for administrator rights)", $"\"{installer}\" {string.Join(' ', arguments)}", installer, arguments)
+            var plan = new InstallPlan("dotnet", InstallKind.Run, Localizer.Format("msg.dotnetSdkPlanner.removingWithInstaller", "Removing {0} with its installer (Windows asks for administrator rights)", what), $"\"{installer}\" {string.Join(' ', arguments)}", installer, arguments)
             {
                 Option = WindowsUninstallOption,
-                Title = $"The installer of {what}",
+                Title = Localizer.Format("msg.dotnetSdkPlanner.installerOf", "The installer of {0}", what),
             };
             return broughtBy is null
                 ? removal with { Commands = [plan], Kept = [InstallerKeeps] }
-                : removal with { Commands = [plan], Kept = [$"{what} stays while the .NET SDK {broughtBy} is installed: its installer brought it too."], Checked = [] };
+                : removal with { Commands = [plan], Kept = [Localizer.Format("msg.dotnetSdkPlanner.staysWhileSdkInstalled", "{0} stays while the .NET SDK {1} is installed: its installer brought it too.", what, broughtBy)], Checked = [] };
         }
 
         if (entries.Any(e => e.Owner is not null))
         {
-            return removal with { Refused = $"{what} came with the classic IDE: remove it with the classic IDE's installer, which would otherwise install it again." };
+            return removal with { Refused = Localizer.Format("msg.dotnetSdkPlanner.cameWithClassicIde", "{0} came with the classic IDE: remove it with the classic IDE's installer, which would otherwise install it again.", what) };
         }
 
         if (broughtBy is not null)
         {
-            return removal with { Refused = $"{what} came with the installer of the .NET SDK {broughtBy}: remove that SDK, and its installer removes {what} when nothing else uses it." };
+            return removal with { Refused = Localizer.Format("msg.dotnetSdkPlanner.cameWithSdkInstaller", "{0} came with the installer of the .NET SDK {1}: remove that SDK, and its installer removes {0} when nothing else uses it.", what, broughtBy) };
         }
 
-        return removal with { Refused = $"Windows has no uninstaller registered for {what}: remove it in Settings → Apps.", Offers = [AppsOffer()] };
+        return removal with { Refused = Localizer.Format("msg.dotnetSdkPlanner.noUninstaller", "Windows has no uninstaller registered for {0}: remove it in Settings → Apps.", what), Offers = [AppsOffer()] };
     }
 
     /// <summary>Remove Old Patches in <c>%ProgramFiles%\dotnet</c>: each SDK's installer, run in turn; the ones refused named.</summary>
@@ -842,10 +843,10 @@ public static partial class DotnetSdkPlanner
             : facts.Install.Arm64 ? "arm64" : "x64";
     }
 
-    private static InstallPlan AppsOffer() => new("dotnet", InstallKind.OpenPage, "Settings → Apps", AppsSettingsPage) { Option = "apps", Title = "Open Settings → Apps" };
+    private static InstallPlan AppsOffer() => new("dotnet", InstallKind.OpenPage, Localizer.Get("msg.dotnetSdkPlanner.settingsApps", "Settings → Apps"), AppsSettingsPage) { Option = "apps", Title = Localizer.Get("msg.dotnetSdkPlanner.openSettingsApps", "Open Settings → Apps") };
 
     private static InstallPlan DownloadOffer(string version) =>
-        new("dotnet", InstallKind.OpenPage, $"The .NET {ChannelOf(version)} download page", $"{InstallPlans.DotnetDownloadPage}/dotnet/{ChannelOf(version)}") { Option = "page", Title = "Open the .NET download page" };
+        new("dotnet", InstallKind.OpenPage, Localizer.Format("msg.dotnetSdkPlanner.channelDownloadPage", "The .NET {0} download page", ChannelOf(version)), $"{InstallPlans.DotnetDownloadPage}/dotnet/{ChannelOf(version)}") { Option = "page", Title = Localizer.Get("msg.dotnetSdkPlanner.openDownloadPage", "Open the .NET download page") };
 
     /// <summary>
     /// The names .NET's installers give their entries: <c>Microsoft .NET SDK 10.0.104 (x64)</c>, <c>Microsoft .NET Runtime -
@@ -871,18 +872,18 @@ public static partial class DotnetSdkPlanner
         {
             var ps = $"& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing https://dot.net/v1/dotnet-install.ps1))) -Version {version}{(runtime is null ? string.Empty : " -Runtime " + runtime)}{(facts.Install.EmulatedX64 ? " -Architecture x64" : string.Empty)} -InstallDir '{root.Replace("'", "''", StringComparison.Ordinal)}'";
             string[] psArguments = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps];
-            return new InstallPlan("dotnet", InstallKind.Run, $"{what} into {root}", "powershell " + string.Join(' ', psArguments[..^1]) + " \"" + ps + "\"", "powershell", psArguments)
+            return new InstallPlan("dotnet", InstallKind.Run, Localizer.Format("msg.dotnetSdkPlanner.into", "{0} into {1}", what, root), "powershell " + string.Join(' ', psArguments[..^1]) + " \"" + ps + "\"", "powershell", psArguments)
             {
                 AddsToPath = root,
                 Option = "dotnet-install",
-                Title = $"{what} into {root} with dotnet-install",
+                Title = Localizer.Format("msg.dotnetSdkPlanner.intoWithDotnetInstall", "{0} into {1} with dotnet-install", what, root),
             };
         }
 
         var script = $"curl -sSL {InstallPlans.DotnetInstallScript} | {(sudo ? "sudo " : string.Empty)}bash -s -- --version {version}{(runtime is null ? string.Empty : " --runtime " + runtime)}{architecture} --install-dir \"{root}\"";
         return sudo
-            ? new InstallPlan("dotnet", InstallKind.Terminal, $"{what} into {root} (sudo asks for your password)", script) { AddsToPath = root, Option = "sudo", Title = $"{what} into {root} with dotnet-install and sudo" }
-            : new InstallPlan("dotnet", InstallKind.Run, $"{what} into {root}", script, "bash", ["-c", script]) { AddsToPath = root, Option = "dotnet-install", Title = $"{what} into {root} with dotnet-install" };
+            ? new InstallPlan("dotnet", InstallKind.Terminal, Localizer.Format("msg.dotnetSdkPlanner.intoSudo", "{0} into {1} (sudo asks for your password)", what, root), script) { AddsToPath = root, Option = "sudo", Title = Localizer.Format("msg.dotnetSdkPlanner.intoWithDotnetInstallAndSudo", "{0} into {1} with dotnet-install and sudo", what, root) }
+            : new InstallPlan("dotnet", InstallKind.Run, Localizer.Format("msg.dotnetSdkPlanner.into", "{0} into {1}", what, root), script, "bash", ["-c", script]) { AddsToPath = root, Option = "dotnet-install", Title = Localizer.Format("msg.dotnetSdkPlanner.intoWithDotnetInstall", "{0} into {1} with dotnet-install", what, root) };
     }
 
     private static InstallPlan MacPackage(DotnetSdkFacts facts, string framework, string version, string what, string root)
@@ -892,21 +893,21 @@ public static partial class DotnetSdkPlanner
             ? $"https://builds.dotnet.microsoft.com/dotnet/Sdk/{version}/dotnet-sdk-{version}-osx-{architecture}.pkg"
             : $"https://builds.dotnet.microsoft.com/dotnet/Runtime/{version}/dotnet-runtime-{version}-osx-{architecture}.pkg";
         var command = $"pkg=\"$(mktemp -d)/dotnet.pkg\" && curl -fSL -o \"$pkg\" {url} && sudo installer -pkg \"$pkg\" -target /";
-        return new InstallPlan("dotnet", InstallKind.Terminal, $"{what} into {root}, with Microsoft's installer package (sudo asks for your password)", command)
+        return new InstallPlan("dotnet", InstallKind.Terminal, Localizer.Format("msg.dotnetSdkPlanner.intoWithMacPackage", "{0} into {1}, with Microsoft's installer package (sudo asks for your password)", what, root), command)
         {
             AddsToPath = root,
             Option = "pkg",
-            Title = $"{what} with Microsoft's installer package",
+            Title = Localizer.Format("msg.dotnetSdkPlanner.withMacPackage", "{0} with Microsoft's installer package", what),
         };
     }
 
     private static InstallPlan Winget(DotnetSdkFacts facts, string framework, string version, string what, string root)
     {
         string[] arguments = ["install", "--id", WingetId(framework, version), "--exact", "--version", version, .. facts.Install.EmulatedX64 ? new[] { "--architecture", "x64" } : [], "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"];
-        return new InstallPlan("dotnet", InstallKind.Run, $"{what} into {root} with winget (Windows asks for administrator rights)", "winget " + string.Join(' ', arguments), "winget", arguments)
+        return new InstallPlan("dotnet", InstallKind.Run, Localizer.Format("msg.dotnetSdkPlanner.intoWithWinget", "{0} into {1} with winget (Windows asks for administrator rights)", what, root), "winget " + string.Join(' ', arguments), "winget", arguments)
         {
             Option = "winget",
-            Title = $"{what} with winget",
+            Title = Localizer.Format("msg.dotnetSdkPlanner.withWinget", "{0} with winget", what),
         };
     }
 

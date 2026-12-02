@@ -1,5 +1,6 @@
 using Codalus.Rpc;
 using Codalus.TextTemplating.Protocol;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
 
 namespace Codalus.Workbench.CustomTools;
@@ -62,7 +63,7 @@ public sealed class TextTemplatingService(Func<ProcessLaunchInfo?> launch) : IAs
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 await RestartAsync().ConfigureAwait(false);
-                return new T4TransformResult(null, ".cs", [new T4Diagnostic(false, "The template ran for more than two minutes and was stopped.", parameters.TemplatePath, 0, 0)]);
+                return new T4TransformResult(null, ".cs", [new T4Diagnostic(false, Localizer.Get("msg.customTools.templateTimedOut", "The template ran for more than two minutes and was stopped."), parameters.TemplatePath, 0, 0)]);
             }
             catch (JsonRpcConnectionLostException) when (lost is null)
             {
@@ -71,7 +72,7 @@ public sealed class TextTemplatingService(Func<ProcessLaunchInfo?> launch) : IAs
             }
             catch (JsonRpcConnectionLostException)
             {
-                return new T4TransformResult(null, ".cs", [new T4Diagnostic(false, "The T4 host exited while running the template.", parameters.TemplatePath, 0, 0)]);
+                return new T4TransformResult(null, ".cs", [new T4Diagnostic(false, Localizer.Get("msg.customTools.hostExited", "The T4 host exited while running the template."), parameters.TemplatePath, 0, 0)]);
             }
         }
     }
@@ -220,7 +221,7 @@ public sealed class CustomToolService(ProjectItemService items, TextTemplatingSe
         {
             if (!trusted)
             {
-                return new CustomToolResult(file, generator, null, [new CustomToolDiagnostic(false, "Text templates run only in trusted folders: they run code from the template.", file, 0, 0)]);
+                return new CustomToolResult(file, generator, null, [new CustomToolDiagnostic(false, Localizer.Get("msg.customTools.templatesNeedTrust", "Text templates run only in trusted folders: they run code from the template."), file, 0, 0)]);
             }
 
             var projectDirectory = Path.GetDirectoryName(project)!;
@@ -236,12 +237,12 @@ public sealed class CustomToolService(ProjectItemService items, TextTemplatingSe
             extension = pluginExtension ?? plugin.Extension ?? ".cs";
             if (content is null)
             {
-                diagnostics.Add(new CustomToolDiagnostic(false, $"The custom tool '{generator}' returned nothing.", file, 0, 0));
+                diagnostics.Add(new CustomToolDiagnostic(false, Localizer.Format("msg.customTools.returnedNothing", "The custom tool '{0}' returned nothing.", generator), file, 0, 0));
             }
         }
         else
         {
-            return new CustomToolResult(file, generator, null, [new CustomToolDiagnostic(true, $"Codalus IDE has no custom tool named '{generator}'.", file, 0, 0)]);
+            return new CustomToolResult(file, generator, null, [new CustomToolDiagnostic(true, Localizer.Format("msg.customTools.noSuchTool", "Codalus IDE has no custom tool named '{0}'.", generator), file, 0, 0)]);
         }
 
         if (content is null)

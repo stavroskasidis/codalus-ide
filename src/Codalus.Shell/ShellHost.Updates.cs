@@ -148,18 +148,19 @@ public sealed partial class ShellHost
         switch (state)
         {
             case { Status: UpdateStatus.Downloading, Offer: { } offer }:
-                Workbench.StatusBar.Set(new StatusBarItem(UpdateStatusItem, $"$(arrow-down) Downloading {offer.Version}… {state.Progress}%", StatusBarAlignment.Right, 5, ContributionSource.Shell.Id)
+                Workbench.StatusBar.Set(new StatusBarItem(UpdateStatusItem, Localizer.Format("msg.updates.downloadingStatus", "$(arrow-down) Downloading {0}… {1}%", offer.Version, state.Progress), StatusBarAlignment.Right, 5, ContributionSource.Shell.Id)
                 {
-                    Tooltip = $"Codalus IDE {offer.Version} is downloading in the background. It is applied when you restart.",
+                    Tooltip = Localizer.Format("msg.updates.downloadingTooltip", "Codalus IDE {0} is downloading in the background. It is applied when you restart.", offer.Version),
                 });
                 break;
             case { Status: UpdateStatus.Ready, Offer: { } offer }:
                 SaveWhatsNew(offer);
-                Workbench.StatusBar.Set(new StatusBarItem(UpdateStatusItem, $"$(refresh) Restart to update ({offer.Version})", StatusBarAlignment.Right, 5, ContributionSource.Shell.Id)
+                Workbench.StatusBar.Set(new StatusBarItem(UpdateStatusItem, Localizer.Format("msg.updates.restartToUpdateStatus", "$(refresh) Restart to update ({0})", offer.Version), StatusBarAlignment.Right, 5, ContributionSource.Shell.Id)
                 {
                     Command = "update.restart",
-                    Tooltip = $"Codalus IDE {offer.Version} is ready. Restart now, or it is applied when you next close the IDE."
-                        + (SelfUpdate.Install.NeedsAdministrator ? " macOS asks for an administrator's password to replace the app, this once (an older installer left it owned by the system)." : string.Empty),
+                    Tooltip = SelfUpdate.Install.NeedsAdministrator
+                        ? Localizer.Format("msg.updates.readyTooltipAdministrator", "Codalus IDE {0} is ready. Restart now, or it is applied when you next close the IDE. macOS asks for an administrator's password to replace the app, this once (an older installer left it owned by the system).", offer.Version)
+                        : Localizer.Format("msg.updates.readyTooltip", "Codalus IDE {0} is ready. Restart now, or it is applied when you next close the IDE.", offer.Version),
                     Visible = !busy, // not offered while debugging or building
                 });
                 break;

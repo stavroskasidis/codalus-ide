@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml;
 using System.Xml.Linq;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Settings;
 
@@ -147,7 +148,7 @@ public static class VsSettingsImport
         }
         catch (XmlException ex)
         {
-            return new(new([], [("the file", $"isn't XML ({ex.Message})")]), new([], []));
+            return new(new([], [(Localizer.Get("msg.vsSettingsImport.theFile", "the file"), Localizer.Format("msg.vsSettingsImport.isntXml", "isn't XML ({0})", ex.Message))]), new([], []));
         }
 
         var settings = new List<(string, JsonElement)>();
@@ -158,7 +159,7 @@ public static class VsSettingsImport
             var element = Element(value);
             if (find(key) is not { } descriptor)
             {
-                skipped.Add((key, "not a Codalus IDE setting"));
+                skipped.Add((key, Localizer.Get("msg.vsSettingsImport.notASetting", "not a Codalus IDE setting")));
             }
             else if (descriptor.Validate(element) is { } error)
             {
@@ -216,7 +217,7 @@ public static class VsSettingsImport
             }
             else if (Color((string?)item.Attribute("Foreground")) is not null || Color((string?)item.Attribute("Background")) is not null)
             {
-                skipped.Add(($"the color of \"{name}\"", "no counterpart here"));
+                skipped.Add((Localizer.Format("msg.vsSettingsImport.theColorOf", "the color of \"{0}\"", name), Localizer.Get("msg.vsSettingsImport.noCounterpart", "no counterpart here")));
             }
         }
 
@@ -267,13 +268,13 @@ public static class VsSettingsImport
             var label = $"{vsCommand} ({shortcut.Value})";
             if (!Commands.TryGetValue(vsCommand, out var command) || !commandExists(command))
             {
-                skipped.Add((label, "no equivalent command here"));
+                skipped.Add((label, Localizer.Get("msg.vsSettingsImport.noEquivalentCommand", "no equivalent command here")));
                 continue;
             }
 
             if (Keys(shortcut.Value) is not { } keys)
             {
-                skipped.Add((label, "keys this importer doesn't read"));
+                skipped.Add((label, Localizer.Get("msg.vsSettingsImport.keysNotRead", "keys this importer doesn't read")));
                 continue;
             }
 

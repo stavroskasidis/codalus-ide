@@ -162,7 +162,7 @@ public sealed partial class ShellHost
         }
 
         var viewModel = new AddNewItemViewModel(this, chosen.Item1, chosen.Item2);
-        var document = new SolutionManagementDocument("addNewItem", "Add New Item", viewModel);
+        var document = new SolutionManagementDocument("addNewItem", Localizer.Get("msg.projectSystem.addNewItem", "Add New Item"), viewModel);
         viewModel.Closed += (_, _) => Ui.Post(() => Layout.CloseDocument(document));
         Layout.OpenDocument(document, focus: true);
         return viewModel;
@@ -179,7 +179,7 @@ public sealed partial class ShellHost
         }
 
         var viewModel = new TemplateManagerViewModel(Templates, Dialogs);
-        Layout.OpenDocument(new PageDocument("templates", "Templates", "templates", viewModel), focus: true);
+        Layout.OpenDocument(new PageDocument("templates", Localizer.Get("templateManager.templates", "Templates"), "templates", viewModel), focus: true);
         return viewModel;
     }
 
@@ -200,7 +200,7 @@ public sealed partial class ShellHost
         var node = Explorer.Selected?.Node;
         var item = node is { Kind: ExplorerNodeKind.File, Path: { } file, IsExcluded: false } && !SolutionTree.IsProjectFile(file) ? file : null;
         var viewModel = new ExportTemplateViewModel(Templates, TemplatesFolder, [.. solution.Projects.Select(p => new SolutionProjectChoice(p.Name, p.Path))], node?.ProjectPath ?? CurrentProject(), item);
-        Layout.OpenDocument(new SolutionManagementDocument("exportTemplate", "Export Template", viewModel), focus: true);
+        Layout.OpenDocument(new SolutionManagementDocument("exportTemplate", Localizer.Get("exportTemplate.exportTemplate", "Export Template"), viewModel), focus: true);
         return viewModel;
     }
 
@@ -255,7 +255,7 @@ public sealed partial class ShellHost
         }
 
         var viewModel = new ExternalToolsViewModel(() => ExternalToolStore.Load(ExternalToolsFile), SaveExternalToolsAsync, RunExternalToolAsync, ToolMacros);
-        Layout.OpenDocument(new PageDocument("externalTools", "External Tools", "externalTools", viewModel), focus: true);
+        Layout.OpenDocument(new PageDocument("externalTools", Localizer.Get("externalTools.externalTools", "External Tools"), "externalTools", viewModel), focus: true);
         return viewModel;
     }
 
@@ -426,7 +426,7 @@ public sealed partial class ShellHost
 
     /// <summary>The macros External Tools offer: the shell's and the plugins'.</summary>
     public IReadOnlyList<ToolMacro> ToolMacros =>
-        [.. ExternalToolStore.Macros, .. Plugins.ToolMacros.Select(m => new ToolMacro(m.Macro.Name, m.Macro.Description ?? $"From the plugin {m.PluginId}."))];
+        [.. ExternalToolStore.Macros, .. Plugins.ToolMacros.Select(m => new ToolMacro(m.Macro.Name, m.Macro.Description ?? Localizer.Format("msg.projectSystem.fromThePlugin", "From the plugin {0}.", m.PluginId)))];
 
     private static System.Text.Json.JsonElement JsonArgument(Action<System.Text.Json.Utf8JsonWriter> write)
     {

@@ -15,7 +15,7 @@ public sealed class CustomizeDocument : ShellDocument
     public CustomizeDocument(CustomizeViewModel viewModel)
     {
         Id = DocumentId;
-        Title = "Customize";
+        Title = Localizer.Get("msg.customizeViewModel.title", "Customize");
         ViewModel = viewModel;
     }
 
@@ -32,8 +32,8 @@ public sealed record CustomizeTarget(string Title, string Location)
     public override string ToString() => Title;
 }
 
-/// <summary>An item of the chosen target.</summary>
-public sealed record CustomizeItem(string Key, string Title, string? Note)
+/// <summary>An item of the chosen target: its note says, translated, whether the user removed or added it.</summary>
+public sealed record CustomizeItem(string Key, string Title, string? Note, bool IsRemoved = false)
 {
     public bool HasNote => Note is not null;
 }
@@ -91,7 +91,7 @@ public sealed class CustomizeViewModel : ObservableObject
     }
 
     /// <summary>"Restore" for a removed built-in toolbar button.</summary>
-    public string RemoveTitle => _selected?.Note == "removed" ? "Restore" : "Remove";
+    public string RemoveTitle => _selected?.IsRemoved == true ? Localizer.Get("msg.customizeViewModel.restore", "Restore") : Localizer.Get("msg.customizeViewModel.remove", "Remove");
 
     public ICommand AddCommand { get; }
 
@@ -112,16 +112,16 @@ public sealed class CustomizeViewModel : ObservableObject
     {
         var keep = _target?.Location;
         Targets.Clear();
-        Targets.Add(new("Toolbar: Standard", MenuCustomizations.StandardToolbar));
+        Targets.Add(new(Localizer.Get("msg.customizeViewModel.standardToolbar", "Toolbar: Standard"), MenuCustomizations.StandardToolbar));
         foreach (var (name, _) in _shell.Customizations.Toolbars)
         {
-            Targets.Add(new($"Toolbar: {name}", MenuCustomizations.ToolbarLocation(name)));
+            Targets.Add(new(Localizer.Format("msg.customizeViewModel.toolbar", "Toolbar: {0}", name), MenuCustomizations.ToolbarLocation(name)));
         }
 
         var menus = _shell.Workbench.Menus;
         void AddMenu(string location, string title, int depth)
         {
-            Targets.Add(new($"Menu: {title}", location));
+            Targets.Add(new(Localizer.Format("msg.customizeViewModel.menu", "Menu: {0}", title), location));
             if (depth < 3)
             {
                 foreach (var submenu in menus.GetAllItems(location).Where(i => i.Submenu is not null))
@@ -136,8 +136,8 @@ public sealed class CustomizeViewModel : ObservableObject
             AddMenu(MenuLocations.MenuBar(menu.Id), menu.Title.Replace("_", string.Empty, StringComparison.Ordinal), 0);
         }
 
-        Targets.Add(new("Context Menu: Editor", MenuLocations.EditorContext));
-        Targets.Add(new("Context Menu: Solution Explorer", MenuLocations.SolutionExplorerContext));
+        Targets.Add(new(Localizer.Get("msg.customizeViewModel.editorContextMenu", "Context Menu: Editor"), MenuLocations.EditorContext));
+        Targets.Add(new(Localizer.Get("msg.customizeViewModel.solutionExplorerContextMenu", "Context Menu: Solution Explorer"), MenuLocations.SolutionExplorerContext));
         if (keep is not null && Targets.FirstOrDefault(t => t.Location == keep) is { } same)
         {
             _target = same;
@@ -159,8 +159,9 @@ public sealed class CustomizeViewModel : ObservableObject
         foreach (var key in _shell.CustomizeKeys(_target.Location))
         {
             var title = titles.GetValueOrDefault(key) ?? _shell.Workbench.Commands.Find(key)?.Title ?? key;
-            var note = customization.Remove.Contains(key) ? "removed" : customization.Add.Contains(key) ? "added" : null;
-            Items.Add(new(key, title, note));
+            var removed = customization.Remove.Contains(key);
+            var note = removed ? Localizer.Get("msg.customizeViewModel.removed", "removed") : customization.Add.Contains(key) ? Localizer.Get("msg.customizeViewModel.added", "added") : null;
+            Items.Add(new(key, title, note, removed));
         }
 
         Selected = Items.FirstOrDefault(i => i.Key == keep);

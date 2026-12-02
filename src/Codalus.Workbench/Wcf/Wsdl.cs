@@ -1,5 +1,6 @@
 using System.Xml;
 using System.Xml.Linq;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Wcf;
 
@@ -241,7 +242,7 @@ public static class WsdlReader
                 var portName = (string?)port.Attribute("name") ?? "Endpoint";
                 if (Resolve(port, (string?)port.Attribute("binding")) is not { } bindingName || !bindings.TryGetValue(bindingName, out var binding))
                 {
-                    warnings.Add($"{serviceName}/{portName}: its binding isn't in the metadata.");
+                    warnings.Add(Localizer.Format("msg.wsdl.bindingNotInMetadata", "{0}/{1}: its binding isn't in the metadata.", serviceName, portName));
                     continue;
                 }
 
@@ -249,7 +250,7 @@ public static class WsdlReader
                 var soap12Binding = binding.Element(s_soap12 + "binding");
                 if (soapBinding is null && soap12Binding is null)
                 {
-                    warnings.Add($"{serviceName}/{portName}: {bindingName.LocalName} isn't a SOAP binding.");
+                    warnings.Add(Localizer.Format("msg.wsdl.notASoapBinding", "{0}/{1}: {2} isn't a SOAP binding.", serviceName, portName, bindingName.LocalName));
                     continue;
                 }
 
@@ -258,7 +259,7 @@ public static class WsdlReader
                 var address = (string?)port.Element(bindingNs + "address")?.Attribute("location") ?? string.Empty;
                 if (Resolve(binding, (string?)binding.Attribute("type")) is not { } portTypeName || !portTypes.TryGetValue(portTypeName, out var portType))
                 {
-                    warnings.Add($"{serviceName}/{portName}: its contract isn't in the metadata.");
+                    warnings.Add(Localizer.Format("msg.wsdl.contractNotInMetadata", "{0}/{1}: its contract isn't in the metadata.", serviceName, portName));
                     continue;
                 }
 
@@ -267,15 +268,15 @@ public static class WsdlReader
                 string? problem = null;
                 if (assertions.Any(a => a.Name.LocalName is "SymmetricBinding" or "AsymmetricBinding" or "TransportBinding" or "SignedSupportingTokens" or "EndorsingSupportingTokens" or "SignedEncryptedSupportingTokens"))
                 {
-                    problem = "The binding uses WS-Security (message or transport-with-credential security), which the test client doesn't support.";
+                    problem = Localizer.Get("msg.wsdl.wsSecurity", "The binding uses WS-Security (message or transport-with-credential security), which the test client doesn't support.");
                 }
                 else if (assertions.Any(a => a.Name.LocalName is "RMAssertion"))
                 {
-                    problem = "The binding uses reliable sessions, which the test client doesn't support.";
+                    problem = Localizer.Get("msg.wsdl.reliableSessions", "The binding uses reliable sessions, which the test client doesn't support.");
                 }
                 else if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
                 {
-                    problem = $"Only HTTP endpoints can be called ({address}).";
+                    problem = Localizer.Format("msg.wsdl.onlyHttp", "Only HTTP endpoints can be called ({0}).", address);
                 }
 
                 var style = (string?)(version == SoapVersion.Soap11 ? soapBinding : soap12Binding)!.Attribute("style") ?? "document";
@@ -287,7 +288,7 @@ public static class WsdlReader
                     var output = operation.Element(s_wsdl + "output");
                     if (input is null)
                     {
-                        warnings.Add($"{portTypeName.LocalName}.{name} is a callback of a duplex contract, which the test client doesn't support.");
+                        warnings.Add(Localizer.Format("msg.wsdl.duplexCallback", "{0}.{1} is a callback of a duplex contract, which the test client doesn't support.", portTypeName.LocalName, name));
                         continue;
                     }
 
@@ -319,7 +320,7 @@ public static class WsdlReader
 
         if (endpoints.Count == 0)
         {
-            warnings.Add("The metadata has no SOAP endpoint.");
+            warnings.Add(Localizer.Get("msg.wsdl.noSoapEndpoint", "The metadata has no SOAP endpoint."));
         }
 
         return new WsdlDocument(location, endpoints, schemas, warnings.Distinct(StringComparer.Ordinal).ToList(), documents.Count);

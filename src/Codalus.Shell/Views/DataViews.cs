@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Codalus.Shell.Controls;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
@@ -26,8 +27,8 @@ public sealed class TableDataView : UserControl, IPaneView
         _vm = vm;
         DataContext = vm;
         _status.Classes.Add("muted");
-        _filter = new TextBox { Width = 260, PlaceholderText = "Filter: a WHERE condition, then Enter", Text = vm.Filter, Margin = new Thickness(6, 0) };
-        AutomationProperties.SetName(_filter, "Filter rows");
+        _filter = new TextBox { Width = 260, PlaceholderText = Localizer.Get("msg.dataViews.filterPlaceholder", "Filter: a WHERE condition, then Enter"), Text = vm.Filter, Margin = new Thickness(6, 0) };
+        AutomationProperties.SetName(_filter, Localizer.Get("msg.dataViews.filterRows", "Filter rows"));
         _filter.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
@@ -39,18 +40,18 @@ public sealed class TableDataView : UserControl, IPaneView
         };
 
         var toolbar = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 3) };
-        toolbar.Children.Add(Button("refresh", null, vm.RefreshCommand, "Refresh"));
-        toolbar.Children.Add(Button(null, "|◀", vm.FirstCommand, "First page"));
-        toolbar.Children.Add(Button(null, "◀", vm.PreviousCommand, "Previous page"));
-        toolbar.Children.Add(Button(null, "▶", vm.NextCommand, "Next page"));
-        toolbar.Children.Add(Button(null, "▶|", vm.LastCommand, "Last page"));
+        toolbar.Children.Add(Button("refresh", null, vm.RefreshCommand, Localizer.Get("msg.dataViews.refresh", "Refresh")));
+        toolbar.Children.Add(Button(null, "|◀", vm.FirstCommand, Localizer.Get("msg.dataViews.firstPage", "First page")));
+        toolbar.Children.Add(Button(null, "◀", vm.PreviousCommand, Localizer.Get("msg.dataViews.previousPage", "Previous page")));
+        toolbar.Children.Add(Button(null, "▶", vm.NextCommand, Localizer.Get("msg.dataViews.nextPage", "Next page")));
+        toolbar.Children.Add(Button(null, "▶|", vm.LastCommand, Localizer.Get("msg.dataViews.lastPage", "Last page")));
         toolbar.Children.Add(_filter);
         foreach (var (text, command, tip) in new[]
         {
-            ("Add Row", vm.AddRowCommand, "A new row, inserted when you commit"),
-            ("Delete Row", vm.DeleteRowCommand, "Mark the selected row for deletion"),
-            ("Commit", vm.CommitCommand, "Save the changes in one transaction"),
-            ("Revert", vm.RevertCommand, "Discard the changes"),
+            (Localizer.Get("msg.dataViews.addRow", "Add Row"), vm.AddRowCommand, Localizer.Get("msg.dataViews.addRowTip", "A new row, inserted when you commit")),
+            (Localizer.Get("msg.dataViews.deleteRow", "Delete Row"), vm.DeleteRowCommand, Localizer.Get("msg.dataViews.deleteRowTip", "Mark the selected row for deletion")),
+            (Localizer.Get("msg.dataViews.commit", "Commit"), vm.CommitCommand, Localizer.Get("msg.dataViews.commitTip", "Save the changes in one transaction")),
+            (Localizer.Get("msg.dataViews.revert", "Revert"), vm.RevertCommand, Localizer.Get("msg.dataViews.revertTip", "Discard the changes")),
         })
         {
             var button = Button(null, text, command, tip);
@@ -58,8 +59,8 @@ public sealed class TableDataView : UserControl, IPaneView
             toolbar.Children.Add(button);
         }
 
-        toolbar.Children.Add(Button(null, "Export…", vm.ExportCommand, "Export every row (not just this page) as CSV or JSON"));
-        var import = Button(null, "Import…", vm.ImportCommand, "Insert the rows of a CSV or JSON file");
+        toolbar.Children.Add(Button(null, Localizer.Get("msg.dataViews.export", "Export…"), vm.ExportCommand, Localizer.Get("msg.dataViews.exportTip", "Export every row (not just this page) as CSV or JSON")));
+        var import = Button(null, Localizer.Get("msg.dataViews.import", "Import…"), vm.ImportCommand, Localizer.Get("msg.dataViews.importTip", "Insert the rows of a CSV or JSON file"));
         _editing.Add(import);
         toolbar.Children.Add(import);
 
@@ -101,7 +102,7 @@ public sealed class TableDataView : UserControl, IPaneView
 
     private void UpdateText()
     {
-        _status.Text = _vm.Status + (_vm.HasPendingChanges ? $" · {_vm.PendingChanges} pending change(s)" : string.Empty) + (_vm.IsBusy ? " · working…" : string.Empty);
+        _status.Text = _vm.Status + (_vm.HasPendingChanges ? " · " + Localizer.Format("msg.dataViews.pendingChanges", "{0} pending change(s)", _vm.PendingChanges) : string.Empty) + (_vm.IsBusy ? " · " + Localizer.Get("msg.dataViews.working", "working…") : string.Empty);
         _message.Text = _vm.Message;
         _message.IsVisible = _vm.HasMessage;
         foreach (var control in _editing)
@@ -131,9 +132,9 @@ public sealed class QueryResultsView : UserControl, IPaneView
         DataContext = vm;
         _status.Classes.Add("muted");
         _messages = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontFamily = font.Family, BorderThickness = new Thickness(0) };
-        AutomationProperties.SetName(_messages, "Messages");
-        AutomationProperties.SetName(_plan, "Execution plan");
-        AutomationProperties.SetName(_history, "Query history");
+        AutomationProperties.SetName(_messages, Localizer.Get("msg.dataViews.messages", "Messages"));
+        AutomationProperties.SetName(_plan, Localizer.Get("msg.dataViews.executionPlan", "Execution plan"));
+        AutomationProperties.SetName(_history, Localizer.Get("msg.dataViews.queryHistory", "Query history"));
         _plan.ItemTemplate = new FuncTreeDataTemplate<PlanNodeViewModel>((node, _) =>
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -184,33 +185,33 @@ public sealed class QueryResultsView : UserControl, IPaneView
         };
 
         var toolbar = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 3) };
-        toolbar.Children.Add(Button("play", "Execute", vm.ExecuteCommand, "Run the selection, or the whole query (Ctrl+Shift+E)"));
-        toolbar.Children.Add(Button(null, "Execute Statement", vm.ExecuteStatementCommand, "Run the statement at the caret"));
-        toolbar.Children.Add(Button("stop", "Cancel", vm.CancelCommand, "Cancel the running query (Alt+Break)"));
-        toolbar.Children.Add(Button("plan", "Estimated Plan", vm.EstimatedPlanCommand, "Show the estimated execution plan (Ctrl+L)"));
-        toolbar.Children.Add(Button(null, "Actual Plan", vm.ActualPlanCommand, "Run the query and show its actual plan (Ctrl+M)"));
-        var connection = Button("database", null, vm.ConnectionCommand, "Change the query editor's connection");
+        toolbar.Children.Add(Button("play", Localizer.Get("msg.dataViews.execute", "Execute"), vm.ExecuteCommand, Localizer.Get("msg.dataViews.executeTip", "Run the selection, or the whole query (Ctrl+Shift+E)")));
+        toolbar.Children.Add(Button(null, Localizer.Get("msg.dataViews.executeStatement", "Execute Statement"), vm.ExecuteStatementCommand, Localizer.Get("msg.dataViews.executeStatementTip", "Run the statement at the caret")));
+        toolbar.Children.Add(Button("stop", Localizer.Get("msg.dataViews.cancel", "Cancel"), vm.CancelCommand, Localizer.Get("msg.dataViews.cancelTip", "Cancel the running query (Alt+Break)")));
+        toolbar.Children.Add(Button("plan", Localizer.Get("msg.dataViews.estimatedPlan", "Estimated Plan"), vm.EstimatedPlanCommand, Localizer.Get("msg.dataViews.estimatedPlanTip", "Show the estimated execution plan (Ctrl+L)")));
+        toolbar.Children.Add(Button(null, Localizer.Get("msg.dataViews.actualPlan", "Actual Plan"), vm.ActualPlanCommand, Localizer.Get("msg.dataViews.actualPlanTip", "Run the query and show its actual plan (Ctrl+M)")));
+        var connection = Button("database", null, vm.ConnectionCommand, Localizer.Get("msg.dataViews.changeConnection", "Change the query editor's connection"));
         toolbar.Children.Add(connection);
         toolbar.Children.Add(_connection);
 
         var messagesHost = new ScrollViewer { Content = _messages };
         var planHost = new DockPanel();
-        var openPlan = Button(null, "Open Plan", vm.OpenPlanCommand, "Open the engine's own plan (XML, JSON or text) in an editor");
+        var openPlan = Button(null, Localizer.Get("msg.dataViews.openPlan", "Open Plan"), vm.OpenPlanCommand, Localizer.Get("msg.dataViews.openPlanTip", "Open the engine's own plan (XML, JSON or text) in an editor"));
         DockPanel.SetDock(openPlan, Avalonia.Controls.Dock.Top);
         openPlan.HorizontalAlignment = HorizontalAlignment.Left;
         planHost.Children.Add(openPlan);
         planHost.Children.Add(_plan);
         var historyHost = new DockPanel();
-        var clear = Button(null, "Clear History", vm.ClearHistoryCommand, "Forget the query history");
+        var clear = Button(null, Localizer.Get("msg.dataViews.clearHistory", "Clear History"), vm.ClearHistoryCommand, Localizer.Get("msg.dataViews.clearHistoryTip", "Forget the query history"));
         clear.HorizontalAlignment = HorizontalAlignment.Left;
         DockPanel.SetDock(clear, Avalonia.Controls.Dock.Top);
         historyHost.Children.Add(clear);
         historyHost.Children.Add(_history);
 
-        _tabs.Items.Add(new TabItem { Header = "Results", Content = _results });
-        _tabs.Items.Add(new TabItem { Header = "Messages", Content = messagesHost });
-        _tabs.Items.Add(new TabItem { Header = "Plan", Content = planHost });
-        _tabs.Items.Add(new TabItem { Header = "History", Content = historyHost });
+        _tabs.Items.Add(new TabItem { Header = Localizer.Get("msg.dataViews.results", "Results"), Content = _results });
+        _tabs.Items.Add(new TabItem { Header = Localizer.Get("msg.dataViews.messages", "Messages"), Content = messagesHost });
+        _tabs.Items.Add(new TabItem { Header = Localizer.Get("msg.dataViews.plan", "Plan"), Content = planHost });
+        _tabs.Items.Add(new TabItem { Header = Localizer.Get("msg.dataViews.history", "History"), Content = historyHost });
         _tabs.SelectionChanged += (_, _) =>
         {
             if (_tabs.SelectedIndex >= 0)
@@ -267,8 +268,8 @@ public sealed class QueryResultsView : UserControl, IPaneView
 
     private void UpdateText()
     {
-        _connection.Text = _vm.ConnectionLabel ?? "No connection: open a .sql editor";
-        _status.Text = _vm.IsRunning ? "Running…" : _vm.Status;
+        _connection.Text = _vm.ConnectionLabel ?? Localizer.Get("msg.dataViews.noConnection", "No connection: open a .sql editor");
+        _status.Text = _vm.IsRunning ? Localizer.Get("msg.dataViews.running", "Running…") : _vm.Status;
         _messages.Text = _vm.Messages;
         if (_tabs.SelectedIndex != _vm.SelectedTab)
         {

@@ -143,7 +143,7 @@ public sealed partial class ShellHost
         }
 
         var viewModel = new SnippetsManagerViewModel(this, ActiveEditor?.Model.LanguageId);
-        Layout.OpenDocument(new PageDocument("snippets", "Code Snippets Manager", "snippets", viewModel), focus: true);
+        Layout.OpenDocument(new PageDocument("snippets", Localizer.Get("msg.editing.codeSnippetsManagerTitle", "Code Snippets Manager"), "snippets", viewModel), focus: true);
         return viewModel;
     }
 

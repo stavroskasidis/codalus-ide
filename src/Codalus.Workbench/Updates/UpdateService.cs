@@ -1,4 +1,5 @@
 using Codalus.Rpc;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Setup;
 
 namespace Codalus.Workbench.Updates;
@@ -197,7 +198,7 @@ public sealed class UpdateService : IAsyncDisposable
     {
         if (Install.Kind == InstallKind.Development)
         {
-            return Set(new UpdateState(UpdateStatus.Disabled, Error: "Development builds don't update themselves."));
+            return Set(new UpdateState(UpdateStatus.Disabled, Error: Localizer.Get("msg.updateService.developmentBuild", "Development builds don't update themselves.")));
         }
 
         if (!userInitiated && _mode() == UpdateMode.Off)

@@ -86,7 +86,7 @@ public sealed partial class ShellHost
         }
 
         // With several repositories, the title says whose history it is; its commands run there.
-        title ??= "History";
+        title ??= Localizer.Get("msg.gitDepth.history", "History");
         if (git != Git || GitChanges.IsAllRepositories)
         {
             title = $"{title} ({git.Name})";
@@ -186,7 +186,7 @@ public sealed partial class ShellHost
 
         var path = model.Path;
         var git = Git.ServiceFor(path);
-        await OpenRevisionDiffAsync(path, $"{revision}↔{path}", revision, async () => await git.ShowAsync(path, revision).ConfigureAwait(true) ?? string.Empty, "Working tree", () => Task.FromResult(model.Text.Text)).ConfigureAwait(true);
+        await OpenRevisionDiffAsync(path, $"{revision}↔{path}", revision, async () => await git.ShowAsync(path, revision).ConfigureAwait(true) ?? string.Empty, Localizer.Get("msg.gitDepth.workingTree", "Working tree"), () => Task.FromResult(model.Text.Text)).ConfigureAwait(true);
     });
 
     private async Task OpenRevisionDiffAsync(string path, string key, string oldTitle, Func<Task<string>> oldText, string newTitle, Func<Task<string>> newText)

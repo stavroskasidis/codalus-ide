@@ -164,7 +164,7 @@ public sealed partial class ShellHost
         }
 
         var viewModel = new BatchBuildViewModel(ProjectManagement, BatchBuildAsync);
-        Layout.OpenDocument(new PageDocument("batchBuild", "Batch Build", "batchBuild", viewModel), focus: true);
+        Layout.OpenDocument(new PageDocument("batchBuild", Localizer.Get("msg.buildDepth.batchBuildTitle", "Batch Build"), "batchBuild", viewModel), focus: true);
         return viewModel;
     }
 
@@ -238,7 +238,7 @@ public sealed partial class ShellHost
             OpenBinaryLog(path);
             return Task.CompletedTask;
         });
-        Layout.OpenDocument(new PageDocument("buildTimings", "Build Timings", "buildTimings", viewModel), focus: true);
+        Layout.OpenDocument(new PageDocument("buildTimings", Localizer.Get("msg.buildDepth.buildTimingsTitle", "Build Timings"), "buildTimings", viewModel), focus: true);
         return viewModel;
     }
 
@@ -385,7 +385,7 @@ public sealed partial class ShellHost
         if (!result.Succeeded)
         {
             Workbench.Output.Show(channel);
-            var first = result.Diagnostics.FirstOrDefault(d => !d.IsWarning)?.Message ?? "it produced no output";
+            var first = result.Diagnostics.FirstOrDefault(d => !d.IsWarning)?.Message ?? Localizer.Get("msg.buildDepth.itProducedNoOutput", "it produced no output");
             Workbench.Notifications.Warning(Localizer.Format("msg.buildDepth.theCustomToolOfFailed2", "The custom tool of {0} failed: {1}", Path.GetFileName(result.Input), first));
         }
         else if (!quiet)

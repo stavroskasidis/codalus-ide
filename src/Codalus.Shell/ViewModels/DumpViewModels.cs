@@ -4,6 +4,7 @@ using Codalus.Debugging.Companion;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Debugging;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -12,15 +13,19 @@ public sealed class DumpThreadRow(DumpThread thread)
 {
     public DumpThread Thread { get; } = thread;
 
-    public string Title => $"#{Thread.ManagedId} (OS {Thread.OsId}){(Thread.IsFinalizer ? " finalizer" : string.Empty)}";
+    public string Title => Thread.IsFinalizer
+        ? Localizer.Format("msg.dumpViewModels.finalizerThreadTitle", "#{0} (OS {1}) finalizer", Thread.ManagedId, Thread.OsId)
+        : Localizer.Format("msg.dumpViewModels.threadTitle", "#{0} (OS {1})", Thread.ManagedId, Thread.OsId);
 
     public string? Exception => Thread.Exception;
 
     public bool HasException => Thread.Exception is not null;
 
-    public string TopFrame => Thread.Frames.Count > 0 ? Thread.Frames[0].Method : "(no managed frames)";
+    public string TopFrame => Thread.Frames.Count > 0 ? Thread.Frames[0].Method : Localizer.Get("msg.dumpViewModels.noManagedFrames", "(no managed frames)");
 
-    public string AccessibleName => $"Thread {Title}{(HasException ? ", exception " + Exception : string.Empty)}, {TopFrame}";
+    public string AccessibleName => HasException
+        ? Localizer.Format("msg.dumpViewModels.threadWithExceptionAccessibleName", "Thread {0}, exception {1}, {2}", Title, Exception, TopFrame)
+        : Localizer.Format("msg.dumpViewModels.threadAccessibleName", "Thread {0}, {1}", Title, TopFrame);
 }
 
 public sealed class DumpFrameRow(DumpFrame frame)
@@ -99,12 +104,14 @@ public sealed class DumpViewModel : ObservableObject
 
     public DumpSummary Summary { get; }
 
-    public string Title => "Dump: " + Path.GetFileName(Summary.Path);
+    public string Title => Localizer.Format("msg.dumpViewModels.title", "Dump: {0}", Path.GetFileName(Summary.Path));
 
-    public string Header => $"{Summary.Path} · {Summary.Runtime} · {Summary.Architecture}{(Summary.ProcessId is { } pid ? $" · process {pid}" : string.Empty)} · {Summary.Threads.Count} threads, {Summary.Modules.Count} modules";
+    public string Header => Summary.ProcessId is { } pid
+        ? Localizer.Format("msg.dumpViewModels.headerWithProcess", "{0} · {1} · {2} · process {3} · {4} threads, {5} modules", Summary.Path, Summary.Runtime, Summary.Architecture, pid, Summary.Threads.Count, Summary.Modules.Count)
+        : Localizer.Format("msg.dumpViewModels.header", "{0} · {1} · {2} · {3} threads, {4} modules", Summary.Path, Summary.Runtime, Summary.Architecture, Summary.Threads.Count, Summary.Modules.Count);
 
     /// <summary>The first exception in the dump: usually why it was taken.</summary>
-    public string? Exception => Summary.Threads.FirstOrDefault(t => t.Exception is not null) is { } thread ? $"Thread #{thread.ManagedId}: {thread.Exception}" : null;
+    public string? Exception => Summary.Threads.FirstOrDefault(t => t.Exception is not null) is { } thread ? Localizer.Format("msg.dumpViewModels.threadException", "Thread #{0}: {1}", thread.ManagedId, thread.Exception) : null;
 
     public bool HasException => Exception is not null;
 
@@ -171,7 +178,7 @@ public sealed class DumpViewModel : ObservableObject
             return;
         }
 
-        Status = "Reading the heap…";
+        Status = Localizer.Get("msg.dumpViewModels.readingTheHeap", "Reading the heap…");
         try
         {
             var heap = await _companion.DumpHeapAsync(Summary.Id, 500, CancellationToken.None).ConfigureAwait(true);
@@ -180,11 +187,11 @@ public sealed class DumpViewModel : ObservableObject
                 Heap.Add(new DumpHeapRow(type));
             }
 
-            Status = $"{heap.TotalObjects.ToString("N0", CultureInfo.InvariantCulture)} objects, {DumpHeapRow.Bytes(heap.TotalSize)}";
+            Status = Localizer.Format("msg.dumpViewModels.heapObjects", "{0} objects, {1}", heap.TotalObjects.ToString("N0", CultureInfo.InvariantCulture), DumpHeapRow.Bytes(heap.TotalSize));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Status = "Couldn't read the heap: " + ex.Message;
+            Status = Localizer.Format("msg.dumpViewModels.couldntReadTheHeap", "Couldn't read the heap: {0}", ex.Message);
         }
     }
 
@@ -200,7 +207,7 @@ public sealed class DumpViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Status = "Couldn't list the objects: " + ex.Message;
+            Status = Localizer.Format("msg.dumpViewModels.couldntListTheObjects", "Couldn't list the objects: {0}", ex.Message);
         }
     }
 
@@ -215,7 +222,9 @@ public sealed class DumpViewModel : ObservableObject
                 _back.Push(address);
             }
 
-            ObjectTitle = $"{obj.Type} at 0x{obj.Address:x} ({DumpHeapRow.Bytes(obj.Size)}){(obj.Value is { } value ? $" = \"{value}\"" : string.Empty)}";
+            ObjectTitle = obj.Value is { } value
+                ? Localizer.Format("msg.dumpViewModels.objectTitleWithValue", "{0} at 0x{1:x} ({2}) = \"{3}\"", obj.Type, obj.Address, DumpHeapRow.Bytes(obj.Size), value)
+                : Localizer.Format("msg.dumpViewModels.objectTitle", "{0} at 0x{1:x} ({2})", obj.Type, obj.Address, DumpHeapRow.Bytes(obj.Size));
             Fields.Clear();
             foreach (var field in obj.Fields)
             {
@@ -226,7 +235,7 @@ public sealed class DumpViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Status = "Couldn't read the object: " + ex.Message;
+            Status = Localizer.Format("msg.dumpViewModels.couldntReadTheObject", "Couldn't read the object: {0}", ex.Message);
         }
     }
 

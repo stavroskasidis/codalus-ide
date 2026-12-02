@@ -30,7 +30,7 @@ public sealed partial class ShellHost
     /// <summary>The project's property pages (the current project when null).</summary>
     public ProjectPropertiesViewModel? OpenProjectProperties(string? argument)
     {
-        if (!RequireTrustedSolution("Project properties") || RequireProject(argument, "see its properties") is not { } project)
+        if (!RequireTrustedSolution(Localizer.Get("msg.projectManagement.projectPropertiesFeature", "Project properties")) || RequireProject(argument, Localizer.Get("msg.projectManagement.seeItsProperties", "see its properties")) is not { } project)
         {
             return null;
         }
@@ -48,7 +48,7 @@ public sealed partial class ShellHost
 
     public ReferenceManagerViewModel? OpenReferenceManager(string? argument)
     {
-        if (!RequireTrustedSolution("The Reference Manager") || RequireProject(argument, "manage its references") is not { } project)
+        if (!RequireTrustedSolution(Localizer.Get("msg.projectManagement.referenceManagerFeature", "The Reference Manager")) || RequireProject(argument, Localizer.Get("msg.projectManagement.manageItsReferences", "manage its references")) is not { } project)
         {
             return null;
         }
@@ -61,7 +61,7 @@ public sealed partial class ShellHost
 
     public ConfigurationManagerViewModel? OpenConfigurationManager()
     {
-        if (!RequireSolutionFile("The Configuration Manager"))
+        if (!RequireSolutionFile(Localizer.Get("msg.projectManagement.configurationManagerFeature", "The Configuration Manager")))
         {
             return null;
         }
@@ -89,18 +89,18 @@ public sealed partial class ShellHost
                 Solutions.SolutionChanged += changed;
                 return viewModel;
             },
-            _ => "Configuration Manager");
+            _ => Localizer.Get("configurationManager.configurationManager", "Configuration Manager"));
     }
 
     public ProjectDependenciesViewModel? OpenProjectDependencies(string? argument)
     {
-        if (!RequireSolutionFile("Project Dependencies"))
+        if (!RequireSolutionFile(Localizer.Get("projectDependencies.projectDependencies", "Project Dependencies")))
         {
             return null;
         }
 
         var project = CurrentProject(argument);
-        return OpenManagement("projectDependencies", () => new ProjectDependenciesViewModel(ProjectManagement, Solutions, project), _ => "Project Dependencies");
+        return OpenManagement("projectDependencies", () => new ProjectDependenciesViewModel(ProjectManagement, Solutions, project), _ => Localizer.Get("projectDependencies.projectDependencies", "Project Dependencies"));
     }
 
     public SdkViewModel? OpenSdks()
@@ -158,7 +158,7 @@ public sealed partial class ShellHost
 
     public async Task UnloadProjectAsync(string? argument)
     {
-        if (RequireProject(argument, "unload it") is not { } project)
+        if (RequireProject(argument, Localizer.Get("msg.projectManagement.unloadIt", "unload it")) is not { } project)
         {
             return;
         }
@@ -168,7 +168,7 @@ public sealed partial class ShellHost
 
     public async Task ReloadProjectAsync(string? argument)
     {
-        if (RequireProject(argument, "reload it") is not { } project)
+        if (RequireProject(argument, Localizer.Get("msg.projectManagement.reloadIt", "reload it")) is not { } project)
         {
             return;
         }
@@ -179,13 +179,13 @@ public sealed partial class ShellHost
     /// <summary>Writes the loaded projects to a <c>.slnf</c> (Save As Solution Filter).</summary>
     public async Task SaveSolutionFilterAsync()
     {
-        if (!RequireSolutionFile("Solution filters") || Window is null || Solutions.Solution is not { } solution)
+        if (!RequireSolutionFile(Localizer.Get("msg.projectManagement.solutionFilters", "Solution filters")) || Window is null || Solutions.Solution is not { } solution)
         {
             return;
         }
 
         var suggested = Path.GetFileNameWithoutExtension(solution.Path) + ".slnf";
-        if (await Window.SaveFileAsync("Save As Solution Filter", suggested, "Solution filters", ["*.slnf"]).ConfigureAwait(true) is not { } path)
+        if (await Window.SaveFileAsync(Localizer.Get("msg.projectManagement.saveAsSolutionFilter", "Save As Solution Filter"), suggested, Localizer.Get("msg.projectManagement.solutionFilters", "Solution filters"), ["*.slnf"]).ConfigureAwait(true) is not { } path)
         {
             return;
         }

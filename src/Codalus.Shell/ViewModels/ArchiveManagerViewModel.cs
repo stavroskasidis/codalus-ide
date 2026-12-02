@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Mobile;
 
 namespace Codalus.Shell.ViewModels;
@@ -68,7 +69,7 @@ public sealed class ArchiveRowViewModel(AppArchive archive)
 /// </summary>
 public sealed class ArchiveManagerViewModel : ObservableObject
 {
-    public const string AllApps = "All apps";
+    public static string AllApps => Localizer.Get("msg.archiveManager.allApps", "All apps");
 
     private readonly ArchiveService _service;
     private readonly ArchiveManagerActions _actions;
@@ -183,7 +184,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
         }
     }
 
-    public string Title => App is { } app ? "Archives: " + app.Name : "Archive Manager";
+    public string Title => App is { } app ? Localizer.Format("msg.archiveManager.titleOfApp", "Archives: {0}", app.Name) : Localizer.Get("msg.archiveManager.title", "Archive Manager");
 
     // ------------------------------------------------------------------ a new archive
 
@@ -205,7 +206,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
     }
 
     /// <summary>Why the chosen platform can't be archived here, or null.</summary>
-    public string? PlatformProblem => App is null ? "Choose an app to archive." : _platform is { } p ? _service.CannotArchive(p.Value) : "The app targets no platform this IDE archives.";
+    public string? PlatformProblem => App is null ? Localizer.Get("msg.archiveManager.chooseAnAppToArchive", "Choose an app to archive.") : _platform is { } p ? _service.CannotArchive(p.Value) : Localizer.Get("msg.archiveManager.noPlatformArchived", "The app targets no platform this IDE archives.");
 
     public bool HasPlatformProblem => PlatformProblem is not null;
 
@@ -251,7 +252,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
     }
 
     /// <summary>"The build number becomes 8." while incrementing.</summary>
-    public string? NextVersionNote => _incrementBuild ? $"The build number becomes {AppArchives.NextBuildNumber(_version)}." : null;
+    public string? NextVersionNote => _incrementBuild ? Localizer.Format("msg.archiveManager.buildNumberBecomes", "The build number becomes {0}.", AppArchives.NextBuildNumber(_version)) : null;
 
     public bool IsBusy
     {
@@ -584,7 +585,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _versions = new AppVersions(null, null, null, null, null);
-            Status = "The project's versions couldn't be read: " + ex.Message;
+            Status = Localizer.Format("msg.archiveManager.versionsCouldntBeRead", "The project's versions couldn't be read: {0}", ex.Message);
         }
 
         DisplayVersion = _versions.DisplayVersion ?? "1.0";
@@ -606,7 +607,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            SigningStatus = "The signing identities couldn't be read: " + ex.Message;
+            SigningStatus = Localizer.Format("msg.archiveManager.identitiesCouldntBeRead", "The signing identities couldn't be read: {0}", ex.Message);
         }
 
         FillSigning();
@@ -666,7 +667,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
         var publisher = _selected?.Archive.Publisher;
         foreach (var store in _storeCertificates.Where(c => Distribution.SubjectMatches(c.Subject, publisher)))
         {
-            Certificates.Add(new Choice<object>($"{store.Subject} ({store.Thumbprint[..8]}…, certificate store)", store));
+            Certificates.Add(new Choice<object>(Localizer.Format("msg.archiveManager.storeCertificate", "{0} ({1}…, certificate store)", store.Subject, store.Thumbprint[..8]), store));
         }
 
         foreach (var file in _service.Identities.Certificates())
@@ -719,7 +720,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(_displayVersion) || string.IsNullOrWhiteSpace(_version))
         {
-            Status = "Enter the version and the build number.";
+            Status = Localizer.Get("msg.archiveManager.enterTheVersion", "Enter the version and the build number.");
             return;
         }
 
@@ -736,7 +737,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
 
             _version = version;
             OnPropertyChanged(nameof(Version));
-            Status = $"Archiving {app.Name} {display} ({version}) for {platform.Label}…";
+            Status = Localizer.Format("msg.archiveManager.archiving", "Archiving {0} {1} ({2}) for {3}…", app.Name, display, version, platform.Label);
             var framework = app.Frameworks.First(f => MobileTargets.PlatformOf(f) == platform.Value);
             var result = await _actions.Archive(new ArchiveRequest(app.Project, framework, platform.Value)
             {
@@ -760,7 +761,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            Status = "The archive failed: " + ex.Message;
+            Status = Localizer.Format("msg.archiveManager.theArchiveFailed", "The archive failed: {0}", ex.Message);
         }
         finally
         {
@@ -783,12 +784,17 @@ public sealed class ArchiveManagerViewModel : ObservableObject
         }
 
         IsBusy = true;
-        DistributeStatus = $"Signing {row.Name} {row.Version} for {channel.Label}…";
+        DistributeStatus = Localizer.Format("msg.archiveManager.signing", "Signing {0} {1} for {2}…", row.Name, row.Version, channel.Label);
         try
         {
             _lastDistribution = await _actions.Distribute(row.Archive, channel.Value, Signing()).ConfigureAwait(true);
             DistributeStatus = _lastDistribution.Succeeded && UploadPage is not null
-                ? _lastDistribution.Message + $" Upload it in {(channel.Value == DistributionChannel.AppStore ? "Transporter or App Store Connect" : channel.Value == DistributionChannel.GooglePlay ? "the Play Console" : "Partner Center")}."
+                ? channel.Value switch
+                {
+                    DistributionChannel.AppStore => Localizer.Format("msg.archiveManager.uploadInAppStoreConnect", "{0} Upload it in Transporter or App Store Connect.", _lastDistribution.Message),
+                    DistributionChannel.GooglePlay => Localizer.Format("msg.archiveManager.uploadInPlayConsole", "{0} Upload it in the Play Console.", _lastDistribution.Message),
+                    _ => Localizer.Format("msg.archiveManager.uploadInPartnerCenter", "{0} Upload it in Partner Center.", _lastDistribution.Message),
+                }
                 : _lastDistribution.Message;
         }
         finally
@@ -805,8 +811,10 @@ public sealed class ArchiveManagerViewModel : ObservableObject
             return;
         }
 
-        var where = row.Archive.IsXcodeArchive ? " It is Xcode's archive too: Xcode's Organizer won't list it either." : string.Empty;
-        if (!await _actions.Confirm("Delete Archive", $"Delete the archive of {row.Name} {row.Version} for {row.Platform} from {row.Created}, and its distributions? This can't be undone.{where}", "Delete").ConfigureAwait(true))
+        var question = row.Archive.IsXcodeArchive
+            ? Localizer.Format("msg.archiveManager.deleteXcodeArchiveQuestion", "Delete the archive of {0} {1} for {2} from {3}, and its distributions? This can't be undone. It is Xcode's archive too: Xcode's Organizer won't list it either.", row.Name, row.Version, row.Platform, row.Created)
+            : Localizer.Format("msg.archiveManager.deleteArchiveQuestion", "Delete the archive of {0} {1} for {2} from {3}, and its distributions? This can't be undone.", row.Name, row.Version, row.Platform, row.Created);
+        if (!await _actions.Confirm(Localizer.Get("msg.archiveManager.deleteArchiveTitle", "Delete Archive"), question, Localizer.Get("msg.archiveManager.delete", "Delete")).ConfigureAwait(true))
         {
             return;
         }
@@ -814,11 +822,11 @@ public sealed class ArchiveManagerViewModel : ObservableObject
         try
         {
             _service.Archives.Delete(row.Archive);
-            Status = $"Deleted the archive of {row.Name} {row.Version}.";
+            Status = Localizer.Format("msg.archiveManager.deletedTheArchive", "Deleted the archive of {0} {1}.", row.Name, row.Version);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Status = "The archive couldn't be deleted: " + ex.Message;
+            Status = Localizer.Format("msg.archiveManager.archiveCouldntBeDeleted", "The archive couldn't be deleted: {0}", ex.Message);
         }
 
         Refresh();
@@ -828,13 +836,13 @@ public sealed class ArchiveManagerViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(KeystoreFolder) || string.IsNullOrWhiteSpace(KeystoreAlias) || string.IsNullOrWhiteSpace(KeystoreOwner))
         {
-            SigningStatus = "Enter the keystore's folder, the key's alias and your name.";
+            SigningStatus = Localizer.Get("msg.archiveManager.enterKeystoreFolderAliasName", "Enter the keystore's folder, the key's alias and your name.");
             return;
         }
 
         if (KeystorePassword != KeystoreConfirmPassword)
         {
-            SigningStatus = "The passwords don't match.";
+            SigningStatus = Localizer.Get("msg.archiveManager.passwordsDontMatch", "The passwords don't match.");
             return;
         }
 
@@ -855,7 +863,7 @@ public sealed class ArchiveManagerViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(KeystorePath) || string.IsNullOrWhiteSpace(KeystoreAlias))
         {
-            SigningStatus = "Enter the keystore's file and the key's alias.";
+            SigningStatus = Localizer.Get("msg.archiveManager.enterKeystoreFileAlias", "Enter the keystore's file and the key's alias.");
             return;
         }
 
@@ -884,13 +892,13 @@ public sealed class ArchiveManagerViewModel : ObservableObject
     private async Task RemoveKeystoreAsync()
     {
         if (_keystore is not { } keystore
-            || !await _actions.Confirm("Remove Signing Key", $"Remove {keystore.Label} from your signing keys, and its passwords from the credential store? The keystore file stays where it is.", "Remove").ConfigureAwait(true))
+            || !await _actions.Confirm(Localizer.Get("msg.archiveManager.removeSigningKeyTitle", "Remove Signing Key"), Localizer.Format("msg.archiveManager.removeSigningKeyQuestion", "Remove {0} from your signing keys, and its passwords from the credential store? The keystore file stays where it is.", keystore.Label), Localizer.Get("msg.archiveManager.remove", "Remove")).ConfigureAwait(true))
         {
             return;
         }
 
         await _service.Identities.RemoveAsync(keystore.Value.Id, CancellationToken.None).ConfigureAwait(true);
-        SigningStatus = $"Removed {keystore.Value.Name}.";
+        SigningStatus = Localizer.Format("msg.archiveManager.removed", "Removed {0}.", keystore.Value.Name);
         FillSigning();
         RaiseDistribution();
     }
@@ -918,14 +926,14 @@ public sealed class ArchiveManagerViewModel : ObservableObject
     {
         if (!File.Exists(CertificatePath))
         {
-            SigningStatus = "Choose the .pfx file.";
+            SigningStatus = Localizer.Get("msg.archiveManager.chooseThePfxFile", "Choose the .pfx file.");
             return;
         }
 
         var file = await _service.Identities.AddCertificateAsync(Path.GetFileNameWithoutExtension(CertificatePath), CertificatePath, CertificatePassword, CancellationToken.None).ConfigureAwait(true);
         IsImportingCertificate = false;
         ClearPasswords();
-        SigningStatus = $"Added {file.Name}.";
+        SigningStatus = Localizer.Format("msg.archiveManager.added", "Added {0}.", file.Name);
         FillSigning();
         Certificate = Certificates.FirstOrDefault(c => c.Value is CertificateFile f && f.Id == file.Id);
     }

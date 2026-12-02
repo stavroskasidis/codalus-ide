@@ -514,13 +514,13 @@ public sealed partial class ShellHost
         {
             ItemsSource = new Avalonia.Controls.Control[]
             {
-                MenuItem("Delete Breakpoint", () => Debugger.Breakpoints.Remove(breakpoint)),
-                MenuItem(breakpoint.Enabled ? "Disable Breakpoint" : "Enable Breakpoint", () => Debugger.Breakpoints.Set(breakpoint with { Enabled = !breakpoint.Enabled })),
+                MenuItem(Localizer.Get("msg.debugDepth.deleteBreakpoint", "Delete Breakpoint"), () => Debugger.Breakpoints.Remove(breakpoint)),
+                MenuItem(breakpoint.Enabled ? Localizer.Get("msg.debugDepth.disableBreakpoint", "Disable Breakpoint") : Localizer.Get("msg.debugDepth.enableBreakpoint", "Enable Breakpoint"), () => Debugger.Breakpoints.Set(breakpoint with { Enabled = !breakpoint.Enabled })),
                 new Avalonia.Controls.Separator(),
-                MenuItem("Conditions and Actions…", () => _ = EditConditionsAsync()),
-                MenuItem("Labels, Dependency and Temporary…", () => _ = EditBreakpointOptionsAsync(path, line)),
+                MenuItem(Localizer.Get("msg.debugDepth.conditionsAndActions", "Conditions and Actions…"), () => _ = EditConditionsAsync()),
+                MenuItem(Localizer.Get("msg.debugDepth.labelsDependencyAndTemporary", "Labels, Dependency and Temporary…"), () => _ = EditBreakpointOptionsAsync(path, line)),
                 new Avalonia.Controls.Separator(),
-                MenuItem("Breakpoints Window", () => Layout.ShowToolWindow(BreakpointsViewModel.ToolWindowId, focus: true)),
+                MenuItem(Localizer.Get("msg.debugDepth.breakpointsWindow", "Breakpoints Window"), () => Layout.ShowToolWindow(BreakpointsViewModel.ToolWindowId, focus: true)),
             },
         };
         menu.Open(anchor);

@@ -30,7 +30,7 @@ public sealed partial class ShellHost
     /// <summary>Add New Scaffolded Item, for the selected project (or folder), or <paramref name="project"/>.</summary>
     public ScaffoldViewModel? OpenAddScaffoldedItem(string? project = null, string? folder = null)
     {
-        if (!RequireTrustedSolution("Scaffolding"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.webTools.scaffoldingFeature", "Scaffolding")))
         {
             return null;
         }
@@ -48,7 +48,7 @@ public sealed partial class ShellHost
         }
 
         var viewModel = new ScaffoldViewModel(chosen.Item1, chosen.Item2, RunScaffolderAsync, InstallScaffoldingAsync);
-        Layout.OpenDocument(new SolutionManagementDocument("scaffold", "Add New Scaffolded Item", viewModel), focus: true);
+        Layout.OpenDocument(new SolutionManagementDocument("scaffold", Localizer.Get("msg.webTools.addNewScaffoldedItem", "Add New Scaffolded Item"), viewModel), focus: true);
         _ = LoadScaffoldStateAsync(viewModel);
         return viewModel;
     }
@@ -64,7 +64,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
         {
-            form.Error = ex is OperationCanceledException ? "dotnet-aspnet-codegenerator didn't answer within 2 minutes; see the Scaffolding output." : ex.Message;
+            form.Error = ex is OperationCanceledException ? Localizer.Get("msg.webTools.codeGeneratorDidntAnswer", "dotnet-aspnet-codegenerator didn't answer within 2 minutes; see the Scaffolding output.") : ex.Message;
         }
 
         try
@@ -92,8 +92,14 @@ public sealed partial class ShellHost
         {
             var result = await Scaffolding.RunAsync(form.Project, scaffolder, form.Values(), CancellationToken.None).ConfigureAwait(true);
             var created = result.Created.Count;
-            form.Result = (created == 1 ? "Added 1 file" : $"Added {created} files")
-                          + (result.Modified.Count > 0 ? $" and changed {string.Join(", ", result.Modified.Select(Path.GetFileName))}." : ".");
+            var modified = string.Join(", ", result.Modified.Select(Path.GetFileName));
+            form.Result = (created == 1, result.Modified.Count > 0) switch
+            {
+                (true, true) => Localizer.Format("msg.webTools.addedOneFileAndChanged", "Added 1 file and changed {0}.", modified),
+                (true, false) => Localizer.Get("msg.webTools.addedOneFile", "Added 1 file."),
+                (false, true) => Localizer.Format("msg.webTools.addedFilesAndChanged", "Added {0} files and changed {1}.", created, modified),
+                _ => Localizer.Format("msg.webTools.addedFiles", "Added {0} files.", created),
+            };
             var open = result.Created.Where(f => f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".razor", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".cshtml", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(f => f.EndsWith(".cshtml.cs", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
                 .FirstOrDefault() ?? (result.Created.Count > 0 ? result.Created[0] : null);
@@ -105,7 +111,7 @@ public sealed partial class ShellHost
         catch (ScaffoldToolMissingException ex)
         {
             form.Status = ex.Status;
-            form.Error = ex.Message + " Use Install to add it.";
+            form.Error = Localizer.Format("msg.webTools.useInstallToAddIt", "{0} Use Install to add it.", ex.Message);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or JsonRpcRemoteException or JsonRpcConnectionLostException or IOException or OperationCanceledException)
         {
@@ -128,10 +134,10 @@ public sealed partial class ShellHost
         try
         {
             form.Status = await Scaffolding.InstallAsync(form.Project, CancellationToken.None).ConfigureAwait(true);
-            form.Result = form.NeedsTool ? null : "The code generator is ready.";
+            form.Result = form.NeedsTool ? null : Localizer.Get("msg.webTools.theCodeGeneratorIsReady", "The code generator is ready.");
             if (form.NeedsTool)
             {
-                form.Error = form.Status.Message ?? "The code generator still can't run; see the Scaffolding output.";
+                form.Error = form.Status.Message ?? Localizer.Get("msg.webTools.theCodeGeneratorStillCantRun", "The code generator still can't run; see the Scaffolding output.");
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException)
@@ -148,7 +154,7 @@ public sealed partial class ShellHost
     /// </summary>
     public ServiceReferencesViewModel? OpenServiceReferences(string? project = null, string? kind = null)
     {
-        if (!RequireTrustedSolution("Service references"))
+        if (!RequireTrustedSolution(Localizer.Get("serviceReferences.serviceReferences", "Service references")))
         {
             return null;
         }
@@ -177,7 +183,7 @@ public sealed partial class ShellHost
             viewModel.KindLabel = "WCF";
         }
 
-        Layout.OpenDocument(new SolutionManagementDocument(id, $"Service References ({Path.GetFileNameWithoutExtension(chosen)})", viewModel), focus: true);
+        Layout.OpenDocument(new SolutionManagementDocument(id, Localizer.Format("msg.webTools.serviceReferencesTitle", "Service References ({0})", Path.GetFileNameWithoutExtension(chosen)), viewModel), focus: true);
         _ = viewModel.RunAsync("reload");
         return viewModel;
     }
@@ -212,7 +218,7 @@ public sealed partial class ShellHost
                 {
                     var found = await DiscoverWcfServicesAsync().ConfigureAwait(true);
                     form.SetDiscovered(found);
-                    form.Result = found.Count == 0 ? "No running CoreWCF service publishes metadata. Run the service (Ctrl+F5) with ServiceMetadataBehavior.HttpGetEnabled, or enter its address." : null;
+                    form.Result = found.Count == 0 ? Localizer.Get("msg.webTools.noRunningCoreWcfService", "No running CoreWCF service publishes metadata. Run the service (Ctrl+F5) with ServiceMetadataBehavior.HttpGetEnabled, or enter its address.") : null;
                     return;
                 }
 
@@ -232,7 +238,7 @@ public sealed partial class ShellHost
                     }
 
                     var result = await WcfReferences.AddAsync(form.WcfRequest(), CancellationToken.None).ConfigureAwait(true);
-                    form.Result = $"Added {result.Reference.Name} in Connected Services ({string.Join(", ", result.Created.Select(Path.GetFileName))}).";
+                    form.Result = Localizer.Format("msg.webTools.addedInConnectedServices", "Added {0} in Connected Services ({1}).", result.Reference.Name, string.Join(", ", result.Created.Select(Path.GetFileName)));
                     form.Source = string.Empty;
                     if (result.Reference.Code is { } code)
                     {
@@ -245,9 +251,9 @@ public sealed partial class ShellHost
                 case "add":
                 {
                     var (file, edit) = await ServiceReferences.AddAsync(form.Request(), CancellationToken.None).ConfigureAwait(true);
-                    form.Result = $"Added {Path.GetFileName(file)}"
-                                  + (edit.AddedPackages.Length > 0 ? $" and the packages {string.Join(", ", edit.AddedPackages)}" : string.Empty)
-                                  + ". The code is generated when the project builds.";
+                    form.Result = edit.AddedPackages.Length > 0
+                        ? Localizer.Format("msg.webTools.addedReferenceAndPackages", "Added {0} and the packages {1}. The code is generated when the project builds.", Path.GetFileName(file), string.Join(", ", edit.AddedPackages))
+                        : Localizer.Format("msg.webTools.addedReference", "Added {0}. The code is generated when the project builds.", Path.GetFileName(file));
                     form.Source = string.Empty;
                     break;
                 }
@@ -255,7 +261,7 @@ public sealed partial class ShellHost
                 case "save" or "refresh" when wcf is not null:
                 {
                     var result = await WcfReferences.UpdateAsync(form.WcfUpdate()!, CancellationToken.None).ConfigureAwait(true);
-                    form.Result = $"Generated {result.Reference.Name} again from {string.Join(", ", result.Reference.Inputs)}.";
+                    form.Result = Localizer.Format("msg.webTools.generatedAgainFrom", "Generated {0} again from {1}.", result.Reference.Name, string.Join(", ", result.Reference.Inputs));
                     break;
                 }
 
@@ -277,7 +283,7 @@ public sealed partial class ShellHost
                     }
 
                     await WcfReferences.RemoveAsync(form.Project, wcf.Name, CancellationToken.None).ConfigureAwait(true);
-                    form.Result = $"Removed {wcf.Name}.";
+                    form.Result = Localizer.Format("msg.webTools.removed", "Removed {0}.", wcf.Name);
                     break;
                 }
 
@@ -287,11 +293,11 @@ public sealed partial class ShellHost
                             Empty(form.EditNamespace), Empty(form.EditClassName), selected.CodeGenerator, Empty(form.EditOptions),
                             selected.Kind == ServiceReferenceKinds.Grpc ? form.EditServices : null, selected.Access),
                         CancellationToken.None).ConfigureAwait(true);
-                    form.Result = $"Saved {Path.GetFileName(selected.Path)}.";
+                    form.Result = Localizer.Format("msg.webTools.saved", "Saved {0}.", Path.GetFileName(selected.Path));
                     break;
                 case "refresh" when selected is not null:
                     await ServiceReferences.RefreshAsync(form.Project, selected, CancellationToken.None).ConfigureAwait(true);
-                    form.Result = $"Downloaded {Path.GetFileName(selected.Path)} again from {selected.SourceUrl}.";
+                    form.Result = Localizer.Format("msg.webTools.downloadedAgainFrom", "Downloaded {0} again from {1}.", Path.GetFileName(selected.Path), selected.SourceUrl);
                     break;
                 case "open" when selected is not null:
                     await OpenFileAsync(selected.Path, preview: false).ConfigureAwait(true);
@@ -307,7 +313,7 @@ public sealed partial class ShellHost
                     }
 
                     await ServiceReferences.RemoveAsync(form.Project, selected, deleteFile: false, CancellationToken.None).ConfigureAwait(true);
-                    form.Result = $"Removed {Path.GetFileName(selected.Path)}.";
+                    form.Result = Localizer.Format("msg.webTools.removed", "Removed {0}.", Path.GetFileName(selected.Path));
                     break;
                 }
 

@@ -4,6 +4,7 @@ using Codalus.Projects.Protocol;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Build;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
 
 namespace Codalus.Shell.ViewModels;
@@ -41,7 +42,8 @@ public sealed class ProjectPropertiesDocument : ShellDocument
 /// </summary>
 public sealed class ProjectPropertiesViewModel : ObservableObject, IDisposable
 {
-    public const string AllConfigurations = "All configurations";
+    /// <summary>The scope that edits every configuration: the translated text is both shown and compared.</summary>
+    public static string AllConfigurations => Localizer.Get("msg.projectProperties.allConfigurations", "All configurations");
 
     private static readonly string[] s_frameworkProperties = ["TargetFramework", "TargetFrameworks"];
 
@@ -84,7 +86,7 @@ public sealed class ProjectPropertiesViewModel : ObservableObject, IDisposable
 
     public string Project { get; }
 
-    public string Title => "Properties: " + Path.GetFileNameWithoutExtension(Project);
+    public string Title => Localizer.Format("msg.projectProperties.title", "Properties: {0}", Path.GetFileNameWithoutExtension(Project));
 
     public IReadOnlyList<PropertyPage> Pages { get; }
 
@@ -243,7 +245,7 @@ public sealed class ProjectPropertiesViewModel : ObservableObject, IDisposable
             {
                 if (value is null)
                 {
-                    Error = "A project needs at least one target framework.";
+                    Error = Localizer.Get("msg.projectProperties.needsATargetFramework", "A project needs at least one target framework.");
                     return;
                 }
 
@@ -335,24 +337,25 @@ public sealed class PropertyItemViewModel : ObservableObject
     /// <summary>Editable here: per-configuration properties always; the others only for all configurations.</summary>
     public bool CanEdit => _owner.CanEditInScope(Definition);
 
-    public string? ScopeNote => CanEdit ? null : "Applies to all configurations: choose All configurations to change it.";
+    public string? ScopeNote => CanEdit ? null : Localizer.Get("msg.projectProperties.appliesToAllConfigurations", "Applies to all configurations: choose All configurations to change it.");
 
     public bool IsSetInProject => _value.Origin == PropertyOrigins.Project && (_value.ProjectValue is not null || Definition.Name == ProjectPropertyPages.TargetFrameworksPseudo);
 
     /// <summary>"Set in App.csproj (line 3)", "Inherited from Directory.Build.props (line 4)", "SDK default", "Not set".</summary>
     public string Origin => _value.Origin switch
     {
-        PropertyOrigins.Project when _value.ProjectValue is null && _value.Condition is { } condition => $"Set in {File(_value.DefinedIn)} (line {_value.Line}) when {condition}",
-        PropertyOrigins.Project => $"Set in {File(_value.DefinedIn)} (line {_value.Line})" + (_value.Condition is { } condition ? $" when {condition}" : string.Empty),
-        PropertyOrigins.Import => $"Inherited from {File(_value.DefinedIn)} (line {_value.Line})" + (_value.Condition is { } condition ? $" when {condition}" : string.Empty),
-        PropertyOrigins.Sdk => _value.Value.Length == 0 ? "Not set" : "Default from the SDK",
-        PropertyOrigins.Global => "Set for the build (global property)",
-        _ => "Not set",
+        PropertyOrigins.Project when _value.Condition is { } condition => Localizer.Format("msg.projectProperties.setInWhen", "Set in {0} (line {1}) when {2}", File(_value.DefinedIn), _value.Line, condition),
+        PropertyOrigins.Project => Localizer.Format("msg.projectProperties.setIn", "Set in {0} (line {1})", File(_value.DefinedIn), _value.Line),
+        PropertyOrigins.Import when _value.Condition is { } condition => Localizer.Format("msg.projectProperties.inheritedFromWhen", "Inherited from {0} (line {1}) when {2}", File(_value.DefinedIn), _value.Line, condition),
+        PropertyOrigins.Import => Localizer.Format("msg.projectProperties.inheritedFrom", "Inherited from {0} (line {1})", File(_value.DefinedIn), _value.Line),
+        PropertyOrigins.Sdk => _value.Value.Length == 0 ? Localizer.Get("msg.projectProperties.notSet", "Not set") : Localizer.Get("msg.projectProperties.defaultFromTheSdk", "Default from the SDK"),
+        PropertyOrigins.Global => Localizer.Get("msg.projectProperties.setForTheBuild", "Set for the build (global property)"),
+        _ => Localizer.Get("msg.projectProperties.notSet", "Not set"),
     };
 
     public bool IsInherited => _value.Origin is PropertyOrigins.Import;
 
-    public string? EvaluatedNote => _value.Unevaluated is { } unevaluated && unevaluated != _value.Value && _value.Value.Length > 0 ? "Evaluates to: " + _value.Value : null;
+    public string? EvaluatedNote => _value.Unevaluated is { } unevaluated && unevaluated != _value.Value && _value.Value.Length > 0 ? Localizer.Format("msg.projectProperties.evaluatesTo", "Evaluates to: {0}", _value.Value) : null;
 
     public bool HasEvaluatedNote => EvaluatedNote is not null;
 
@@ -474,7 +477,7 @@ public sealed class LaunchProfilesViewModel : ObservableObject
 
     public bool HasError => _error is not null;
 
-    public string Location => File.Exists(_path) ? _path : $"{_path} (created on save)";
+    public string Location => File.Exists(_path) ? _path : Localizer.Format("msg.projectProperties.createdOnSave", "{0} (created on save)", _path);
 
     /// <summary>
     /// Reads the file. Unsaved edits are kept unless <paramref name="force"/> (Revert): re-evaluations of the project
@@ -533,7 +536,7 @@ public sealed class LaunchProfilesViewModel : ObservableObject
 
     private async Task AddAsync()
     {
-        var name = await _dialogs.InputAsync("New Launch Profile", "The profile's name.", Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(_path))) ?? "Profile", Validate).ConfigureAwait(true);
+        var name = await _dialogs.InputAsync(Localizer.Get("msg.projectProperties.newLaunchProfile", "New Launch Profile"), Localizer.Get("msg.projectProperties.theProfilesName", "The profile's name."), Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(_path))) ?? "Profile", Validate).ConfigureAwait(true);
         if (name is null)
         {
             return;
@@ -552,7 +555,7 @@ public sealed class LaunchProfilesViewModel : ObservableObject
             return;
         }
 
-        var name = await _dialogs.InputAsync("Rename Launch Profile", "The profile's new name.", profile.Name, text => text == profile.Name ? null : Validate(text)).ConfigureAwait(true);
+        var name = await _dialogs.InputAsync(Localizer.Get("msg.projectProperties.renameLaunchProfile", "Rename Launch Profile"), Localizer.Get("msg.projectProperties.theProfilesNewName", "The profile's new name."), profile.Name, text => text == profile.Name ? null : Validate(text)).ConfigureAwait(true);
         if (name is not null && name != profile.Name)
         {
             profile.Name = name;
@@ -561,7 +564,8 @@ public sealed class LaunchProfilesViewModel : ObservableObject
     }
 
     private string? Validate(string name) =>
-        string.IsNullOrWhiteSpace(name) ? "Enter a name." : Profiles.Any(p => p.Name == name.Trim()) ? "A profile with this name exists." : null;
+        string.IsNullOrWhiteSpace(name) ? Localizer.Get("msg.git.enterAName", "Enter a name.")
+        : Profiles.Any(p => p.Name == name.Trim()) ? Localizer.Get("msg.projectProperties.profileExists", "A profile with this name exists.") : null;
 
     private void Remove()
     {

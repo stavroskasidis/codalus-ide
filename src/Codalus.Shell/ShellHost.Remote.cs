@@ -38,7 +38,7 @@ public sealed partial class ShellHost
     public const string RemoteLatencyVariable = "CODALUS_REMOTE_LATENCY_MS";
 
     /// <summary>The terminal profile of a remote window: the user's login shell on the remote machine.</summary>
-    public static readonly TerminalProfile RemoteShellProfile = new("remote", "Remote shell", "$remote-login-shell", [], "remote");
+    public static TerminalProfile RemoteShellProfile => new("remote", Localizer.Get("msg.remote.remoteShell", "Remote shell"), "$remote-login-shell", [], "remote");
 
     private IReadOnlyList<TerminalProfile>? _localProfiles;
 
@@ -138,7 +138,7 @@ public sealed partial class ShellHost
         }
 
         options ??= DefaultRemoteOptions(spec);
-        Workbench.StatusBar.Set(new StatusBarItem(RemoteStatusItem, $"$(sync) {spec.Display}…", StatusBarAlignment.Left, 100, ContributionSource.Shell.Id) { Tooltip = "Connecting…" });
+        Workbench.StatusBar.Set(new StatusBarItem(RemoteStatusItem, $"$(sync) {spec.Display}…", StatusBarAlignment.Left, 100, ContributionSource.Shell.Id) { Tooltip = Localizer.Get("msg.remote.statusConnecting", "Connecting…") });
         var progress = new Progress<string>(line =>
         {
             RemoteLog.AppendLine(line);
@@ -278,21 +278,23 @@ public sealed partial class ShellHost
         var connected = remote.Connection.IsConnected;
         if (connected && !remote.Connection.IsLinked)
         {
-            Workbench.StatusBar.Set(new StatusBarItem(RemoteStatusItem, $"$(sync) {remote.Display}: reconnecting…", StatusBarAlignment.Left, 100, ContributionSource.Shell.Id)
+            Workbench.StatusBar.Set(new StatusBarItem(RemoteStatusItem, Localizer.Format("msg.remote.statusReconnecting", "$(sync) {0}: reconnecting…", remote.Display), StatusBarAlignment.Left, 100, ContributionSource.Shell.Id)
             {
-                Tooltip = $"The connection to {remote.Display} dropped. Reconnecting; the server keeps running, and nothing is lost meanwhile.",
+                Tooltip = Localizer.Format("msg.remote.statusReconnectingTooltip", "The connection to {0} dropped. Reconnecting; the server keeps running, and nothing is lost meanwhile.", remote.Display),
                 Command = "remote.menu",
-                AccessibleName = $"Reconnecting to {remote.Display}",
+                AccessibleName = Localizer.Format("msg.remote.statusReconnectingAccessibleName", "Reconnecting to {0}", remote.Display),
             });
             return;
         }
 
         var latency = remote.Latency is { } rtt ? " · " + Math.Max(1, (int)Math.Round(rtt.TotalMilliseconds)).ToString(CultureInfo.InvariantCulture) + " ms" : string.Empty;
-        Workbench.StatusBar.Set(new StatusBarItem(RemoteStatusItem, connected ? $"$(link) {remote.Display}{latency}" : $"$(warning) {remote.Display}: disconnected", StatusBarAlignment.Left, 100, ContributionSource.Shell.Id)
+        Workbench.StatusBar.Set(new StatusBarItem(RemoteStatusItem, connected ? $"$(link) {remote.Display}{latency}" : Localizer.Format("msg.remote.statusDisconnected", "$(warning) {0}: disconnected", remote.Display), StatusBarAlignment.Left, 100, ContributionSource.Shell.Id)
         {
-            Tooltip = connected ? $"Remote window on {remote.Display} (codalus-server {remote.Connection.Server.ServerVersion}); round trip{latency}. Click for remote actions." : $"The connection to {remote.Display} was lost.",
+            Tooltip = connected
+                ? Localizer.Format("msg.remote.statusConnectedTooltip", "Remote window on {0} (codalus-server {1}); round trip{2}. Click for remote actions.", remote.Display, remote.Connection.Server.ServerVersion, latency)
+                : Localizer.Format("msg.remote.statusDisconnectedTooltip", "The connection to {0} was lost.", remote.Display),
             Command = "remote.menu",
-            AccessibleName = connected ? $"Connected to {remote.Display}" : $"Disconnected from {remote.Display}",
+            AccessibleName = connected ? Localizer.Format("msg.remote.statusConnectedAccessibleName", "Connected to {0}", remote.Display) : Localizer.Format("msg.remote.statusDisconnectedAccessibleName", "Disconnected from {0}", remote.Display),
         });
     }
 
