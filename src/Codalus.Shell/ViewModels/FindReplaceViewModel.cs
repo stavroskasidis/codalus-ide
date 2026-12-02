@@ -71,16 +71,19 @@ public sealed record FindInFilesOptions(
     /// <summary>Every file but those under <c>bin</c>, <c>obj</c> and dot folders (<c>.git</c>, <c>.vs</c>…).</summary>
     public const string DefaultFileTypes = @"!*\bin\*;!*\obj\*;!*\.*\*";
 
-    /// <summary>The pattern a line is matched with; throws <see cref="ArgumentException"/> for a bad regular expression.</summary>
+    /// <summary>
+    /// The pattern a file's text is matched with (<see cref="FindText"/>): <c>^</c> and <c>$</c> are each line's start
+    /// and end, and a regular expression may span lines. Throws <see cref="ArgumentException"/> for a bad one.
+    /// </summary>
     public Regex CreateRegex()
     {
-        var pattern = UseRegex ? Query : Regex.Escape(Query);
+        var pattern = UseRegex ? FindText.Pattern(Query) : Regex.Escape(Query);
         if (WholeWord)
         {
             pattern = $@"\b(?:{pattern})\b";
         }
 
-        return new Regex(pattern, (MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase) | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+        return new Regex(pattern, (MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase) | RegexOptions.Multiline | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     }
 
     /// <summary>The text a match becomes: with a regular expression, <c>$1</c> and <c>${name}</c> are its groups.</summary>

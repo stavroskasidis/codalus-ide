@@ -20,6 +20,9 @@ public sealed record FindResultRow(string Path, int Line, int Column, int Length
     /// <summary>Find in Files: true once Replace changed this match.</summary>
     public bool IsReplaced { get; init; }
 
+    /// <summary>Replace's row: the lines its replace added (negative: removed), which move the file's later results.</summary>
+    public int LinesAdded { get; init; }
+
     /// <summary>How deep in the groups the row sits (0: the outermost).</summary>
     public int Depth { get; init; }
 
@@ -738,7 +741,20 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
             return Task.CompletedTask;
         }
 
-        _matches[source] = next with { Source = -1, Depth = 0, FullPath = false };
+        _matches[source] = next with { Source = -1, Depth = 0, FullPath = false, LinesAdded = 0 };
+        if (next.LinesAdded != 0)
+        {
+            // A match over several lines replaced: the file's results below it moved with their lines.
+            for (var i = 0; i < _matches.Count; i++)
+            {
+                var later = _matches[i];
+                if (later.Line > row.Line && SolutionService.PathComparer.Equals(later.Path, row.Path))
+                {
+                    _matches[i] = later with { Line = later.Line + next.LinesAdded };
+                }
+            }
+        }
+
         Refresh();
         if (Rows.FirstOrDefault(r => !r.IsHeader && r.Source == source) is not { } shown)
         {
@@ -751,7 +767,10 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
 
     // ------------------------------------------------------------------ Find in Files
 
-    /// <summary>Find All: lists every line that matches <paramref name="options"/>, after the earlier results when <paramref name="append"/>.</summary>
+    /// <summary>
+    /// Find All: lists every line that a match of <paramref name="options"/> starts on (a regular expression may span
+    /// lines), after the earlier results when <paramref name="append"/>.
+    /// </summary>
     public async Task SearchAsync(FindInFilesOptions options, bool append = false)
     {
         _search?.Cancel();
@@ -857,23 +876,25 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
                             continue;
                         }
 
-                        if (text.Contains('\0', StringComparison.Ordinal) || !MayMatch(regex, text, options.UseRegex))
+                        if (text.Contains('\0', StringComparison.Ordinal))
                         {
-                            continue; // binary, or the text doesn't hold the words
+                            continue; // binary
                         }
 
                         var found = false;
-                        ForEachLine(text, (lineNumber, line) =>
+                        try
                         {
-                            if (!regex.IsMatch(line) || MatchLine(file, lineNumber + 1, line.ToString(), regex) is not { } row)
+                            FindText.Of(text).Rows(file, regex, row =>
                             {
-                                return true;
-                            }
-
-                            batch.Add(row);
-                            found = true;
-                            return ++lines < MaxMatches;
-                        });
+                                batch.Add(row);
+                                found = true;
+                                return ++lines < MaxMatches;
+                            });
+                        }
+                        catch (RegexMatchTimeoutException)
+                        {
+                            // A pattern that runs too long on this file: its rows so far, and on to the next file.
+                        }
 
                         if (found)
                         {
@@ -930,86 +951,6 @@ public sealed class FindResultsPage : ObservableObject, IDisposable
         Title = options.Describe("Replace all") + $" with \"{replaceWith}\"";
         _owner.RequestShow();
         BaseSummary = $"Occurrences replaced: {occurrences}    Changed lines: {rows.Count}    Files changed: {files}";
-    }
-
-    /// <summary>A line of a text: its zero-based index and its characters without the line break (<c>\r\n</c> or <c>\n</c>).</summary>
-    internal delegate bool LineVisitor(int index, ReadOnlySpan<char> line);
-
-    /// <summary>
-    /// Visits the lines of <paramref name="text"/> as <c>Split('\n')</c> numbers them (a trailing newline ends with an
-    /// empty line), each without its trailing <c>\r</c>s, until <paramref name="visit"/> returns false; no string per line.
-    /// </summary>
-    internal static void ForEachLine(string text, LineVisitor visit)
-    {
-        var start = 0;
-        for (var index = 0; ; index++)
-        {
-            var newline = text.IndexOf('\n', start);
-            var end = newline < 0 ? text.Length : newline;
-            if (!visit(index, text.AsSpan(start, end - start).TrimEnd('\r')) || newline < 0)
-            {
-                return;
-            }
-
-            start = newline + 1;
-        }
-    }
-
-    /// <summary>
-    /// Whether a file's text may hold a match, asked once of the whole text for a search of words (no regular
-    /// expression, which may span lines where the line-by-line search wouldn't): most files of a search don't.
-    /// </summary>
-    internal static bool MayMatch(Regex regex, string text, bool isRegex)
-    {
-        if (isRegex)
-        {
-            return true;
-        }
-
-        try
-        {
-            return regex.IsMatch(text);
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return true; // a whole file over the per-line limit: searched line by line
-        }
-    }
-
-    /// <summary>A row for <paramref name="line"/> when it matches: its trimmed text with every match highlighted.</summary>
-    internal static FindResultRow? MatchLine(string path, int lineNumber, string line, Regex regex)
-    {
-        Match? first = null;
-        List<int>? highlights = null;
-        const int MaxShown = 400;
-        var indent = 0;
-        var shown = string.Empty;
-        foreach (Match match in regex.Matches(line))
-        {
-            if (match.Length == 0)
-            {
-                continue; // an empty match (^, \b…) finds nothing to show
-            }
-
-            if (first is null)
-            {
-                first = match;
-                highlights = [];
-                indent = line.Length - line.TrimStart().Length;
-                shown = line.Trim();
-                if (shown.Length > MaxShown)
-                {
-                    shown = shown[..MaxShown] + "…";
-                }
-            }
-
-            for (var i = Math.Max(0, match.Index - indent); i < Math.Min(match.Index - indent + match.Length, Math.Min(shown.Length, MaxShown)); i++)
-            {
-                highlights!.Add(i);
-            }
-        }
-
-        return first is null ? null : new FindResultRow(path, lineNumber, first.Index, first.Length, shown, false) { Highlights = highlights };
     }
 
     /// <summary>Adds a batch of results on the UI thread (awaited, so a finished search shows all of them).</summary>
