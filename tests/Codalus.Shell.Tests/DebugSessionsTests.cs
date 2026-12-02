@@ -103,6 +103,24 @@ public sealed class DebugSessionsTests
         Assert.True(log.Contains("[Partner] The program has exited with code", StringComparison.Ordinal) && log.Contains("[Debuggee] The program has exited with code", StringComparison.Ordinal),
             "Each program's exit is in the Debug Console:\n" + log);
 
+        // #648: each line a program wrote starts with its name, and the console's picker shows one program's output alone,
+        // the session's own lines with it.
+        Assert.Contains("[Partner] partner says partner\n", log, StringComparison.Ordinal);
+        Assert.Contains("[Debuggee] total=", log, StringComparison.Ordinal);
+        f.Shell.Layout.ShowToolWindow(DebugConsoleViewModel.ToolWindowId);
+        var console = f.Shell.DebugConsole;
+        await ShellFixture.PumpUntil(() => console.ShowsPrograms && f.Window.GetVisualDescendants().OfType<DebugConsoleView>().Any());
+        Assert.Equal(["Debuggee", "Partner"], console.Programs.Where(p => !p.IsAll).Select(p => p.Name).Order());
+        var view = f.Window.GetVisualDescendants().OfType<DebugConsoleView>().Single();
+        console.Selected = console.Programs.Single(p => p.Name == "Partner");
+        await ShellFixture.PumpUntil(
+            () => view.Text.Contains("partner says partner", StringComparison.Ordinal) && view.Text.Contains("The program has exited with code", StringComparison.Ordinal),
+            describe: () => "Partner's view:\n" + view.Text);
+        Assert.DoesNotContain("total=", view.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("[Partner]", view.Text, StringComparison.Ordinal);
+        console.Clear();
+        await ShellFixture.PumpUntil(() => !console.ShowsPrograms && console.Selected.IsAll);
+
         // Saved with the solution: reopening it brings the startup projects back.
         f.Shell.SaveEditorSession();
         await f.Shell.CloseSolutionAsync();

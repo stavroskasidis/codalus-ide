@@ -1157,18 +1157,74 @@ public sealed class DebugConsoleViewModel : ObservableObject
     public const string ToolWindowId = "debug.console";
 
     private readonly DebugService _debugger;
+    private readonly DebugConsoleChannels _channels;
     private readonly List<string> _history = [];
     private string _input = string.Empty;
     private int _historyIndex;
+    private DebugConsoleProgram _selected;
 
-    public DebugConsoleViewModel(DebugService debugger, OutputChannel channel, EditorFont font)
+    public DebugConsoleViewModel(DebugService debugger, DebugConsoleChannels channels, EditorFont font)
     {
         _debugger = debugger;
-        Channel = channel;
+        _channels = channels;
         Font = font;
+        _selected = new DebugConsoleProgram(Localizer.Get("msg.debugConsole.allPrograms", "All programs"), channels.All, IsAll: true);
+        Programs.Add(_selected);
+        channels.ProgramsChanged += (_, _) => Ui.Post(RefreshPrograms);
+        RefreshPrograms();
     }
 
-    public OutputChannel Channel { get; }
+    /// <summary>The console's channel: every program's output, and where evaluations go.</summary>
+    public OutputChannel Channel => _channels.All;
+
+    /// <summary>The picker's entries (#648): All programs, then each program of the session that wrote output.</summary>
+    public ObservableCollection<DebugConsoleProgram> Programs { get; } = [];
+
+    /// <summary>Whether the picker shows: once a session has two programs or more. A session of one looks as it always did.</summary>
+    public bool ShowsPrograms => Programs.Count > 2;
+
+    /// <summary>The picker's choice. It stays until the program's view goes (a new session, Clear All).</summary>
+    public DebugConsoleProgram Selected
+    {
+        get => _selected;
+        set
+        {
+            if (value is not null && SetField(ref _selected, value))
+            {
+                OnPropertyChanged(nameof(Shown));
+            }
+        }
+    }
+
+    /// <summary>The channel the console shows: <see cref="Channel"/>, or the chosen program's.</summary>
+    public OutputChannel Shown => _selected.Channel;
+
+    private void RefreshPrograms()
+    {
+        var names = _channels.Programs;
+        for (var i = Programs.Count - 1; i >= 1; i--)
+        {
+            if (!names.Contains(Programs[i].Name, StringComparer.Ordinal) || _channels.Channel(Programs[i].Name) != Programs[i].Channel)
+            {
+                Programs.RemoveAt(i);
+            }
+        }
+
+        foreach (var name in names)
+        {
+            if (!Programs.Any(p => !p.IsAll && string.Equals(p.Name, name, StringComparison.Ordinal)) && _channels.Channel(name) is { } channel)
+            {
+                Programs.Add(new DebugConsoleProgram(name, channel));
+            }
+        }
+
+        if (!Programs.Contains(_selected))
+        {
+            Selected = Programs[0];
+        }
+
+        OnPropertyChanged(nameof(ShowsPrograms));
+    }
 
     public EditorFont Font { get; }
 
@@ -1217,6 +1273,9 @@ public sealed class DebugConsoleViewModel : ObservableObject
 
     public void Clear() => Channel.Clear();
 }
+
+/// <summary>An entry of the Debug Console's program picker: All programs (<see cref="IsAll"/>) or one program's view (#648).</summary>
+public sealed record DebugConsoleProgram(string Name, OutputChannel Channel, bool IsAll = false);
 
 /// <summary>A row of the Breakpoints window: a source breakpoint (<see cref="Spec"/>) or a function breakpoint (<see cref="Function"/>).</summary>
 public sealed class BreakpointRow : ObservableObject

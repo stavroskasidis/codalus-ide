@@ -714,10 +714,19 @@ public sealed class CompoundDebugAdapter : IDebugAdapter
                 }
                 else
                 {
-                    var text = $"[{part.Name}] The program has exited with code {exited.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture)} (0x{exited.ExitCode:x}).\n";
-                    await RaiseAsync(DapEvents.Output, JsonSerializer.SerializeToElement(new OutputEvent(text, "console"), Json.OutputEvent)).ConfigureAwait(false);
+                    var text = $"The program has exited with code {exited.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture)} (0x{exited.ExitCode:x}).\n";
+                    await RaiseAsync(DapEvents.Output, JsonSerializer.SerializeToElement(new OutputEvent(text, "console", Program: part.Name), Json.OutputEvent)).ConfigureAwait(false);
                 }
 
+                return;
+            case DapEvents.Output when DebugAdapter.Read(e.Body, Json.OutputEvent) is { } output:
+                // Each program's output carries its name once the session names its programs, as their threads do, for
+                // the Debug Console's picker and prefixes (#648); a name an adapter sent itself isn't taken.
+                var program = NamesPrograms ? part.Name : null;
+                await RaiseAsync(
+                        e.Name,
+                        output.Program == program ? e.Body : JsonSerializer.SerializeToElement(output with { Program = program }, Json.OutputEvent))
+                    .ConfigureAwait(false);
                 return;
             case DapEvents.Exited or DapEvents.Process when part.Index != 0:
                 // The browser's own process: the session's debuggee is the primary's.

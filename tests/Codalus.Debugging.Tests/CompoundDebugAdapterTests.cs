@@ -294,7 +294,7 @@ public sealed class CompoundDebugAdapterTests
 
         await second.RaiseAsync(DapEvents.Exited, new ExitedEvent(3), DapJsonContext.Default.ExitedEvent);
         await second.RaiseAsync(DapEvents.Terminated, new ExitedEvent(0), DapJsonContext.Default.ExitedEvent);
-        Assert.Contains(Events(events, DapEvents.Output, DapJsonContext.Default.OutputEvent), o => o.Output.Contains("[Worker] The program has exited with code 3", StringComparison.Ordinal));
+        Assert.Contains(Events(events, DapEvents.Output, DapJsonContext.Default.OutputEvent), o => o.Program == "Worker" && o.Output.StartsWith("The program has exited with code 3", StringComparison.Ordinal));
         Assert.DoesNotContain("disconnect True", first.Requests); // the other program goes on
         Assert.DoesNotContain(events, e => e.Name == DapEvents.Terminated);
         Assert.False(compound.Closed.IsCompleted);
@@ -417,6 +417,41 @@ public sealed class CompoundDebugAdapterTests
         await session.DisposeAsync();
         Assert.True(page.Disposed);
         Assert.True(first.Disposed);
+    }
+
+    [Fact]
+    public async Task Each_programs_output_carries_its_name_once_the_session_names_its_programs()
+    {
+        // #648: the Debug Console's picker and [Program] prefixes go by the program each output event names. A session of
+        // one project (F5) names none until a second program joins, as its threads; a web app's group is one program, its
+        // server's and its page's output both its; and a name an adapter sent itself isn't taken.
+        var api = new FakeAdapter([new DapThread(1, "Main Thread")]);
+        var server = new FakeAdapter([new DapThread(2, "Main Thread")]);
+        var page = new FakeAdapter([new DapThread(3, "localhost:5000")]);
+        var session = new CompoundDebugAdapter(api, "Api", independent: true) { NamesSoleProgram = false };
+        var events = new List<DapEvent>();
+        session.EventReceived += e =>
+        {
+            lock (events)
+            {
+                events.Add(e);
+            }
+
+            return Task.CompletedTask;
+        };
+
+        await api.RaiseAsync(DapEvents.Output, new OutputEvent("alone\n", "stdout", Program: "Spoofed"), DapJsonContext.Default.OutputEvent);
+
+        var group = new CompoundDebugAdapter(server, "Server", slots: CompoundDebugAdapter.GroupSlots);
+        await session.AddAsync("Web", _ => Task.FromResult<IDebugAdapter>(group), _ => Task.CompletedTask, static (_, _, _) => Task.FromResult(false), index: 1, Ct);
+        await group.AddAsync(page, "Browser", _ => Task.CompletedTask, Ct);
+        await api.RaiseAsync(DapEvents.Output, new OutputEvent("from the api\n", "stdout"), DapJsonContext.Default.OutputEvent);
+        await server.RaiseAsync(DapEvents.Output, new OutputEvent("from the server\n", "stderr", Program: "Spoofed"), DapJsonContext.Default.OutputEvent);
+        await page.RaiseAsync(DapEvents.Output, new OutputEvent("from the page\n", "console"), DapJsonContext.Default.OutputEvent);
+
+        Assert.Equal(
+            [(null, "alone\n"), ("Api", "from the api\n"), ("Web", "from the server\n"), ("Web", "from the page\n")],
+            Events(events, DapEvents.Output, DapJsonContext.Default.OutputEvent).Select(o => (o.Program, o.Output)));
     }
 
     [Fact]

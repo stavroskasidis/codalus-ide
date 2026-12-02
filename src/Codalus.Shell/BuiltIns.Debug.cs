@@ -144,7 +144,7 @@ internal static partial class BuiltIns
         {
             Title = "Console of debugged programs",
             Category = "Debugging",
-            Description = "Where a console or web app debugged with Start Debugging gets its console: the Debug Console (output only), the integrated terminal, or a console window of its own (Windows, the default there). The terminal and the console window take input, and Detach All leaves the program running.",
+            Description = "Where a console or web app debugged with Start Debugging gets its console: the Debug Console (output only), the integrated terminal (the default on Linux and macOS), or a console window of its own (Windows, the default there). The terminal and the console window take input, and Detach All leaves the program running.",
             Enum = ["internalConsole", "integratedTerminal", "externalConsole"],
             EnumDescriptions = ["Debug Console", "Integrated terminal", "Console window (Windows)"],
             Order = 5,

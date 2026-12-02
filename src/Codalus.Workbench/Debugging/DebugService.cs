@@ -58,6 +58,17 @@ public sealed record DebugOutput(string Category, string Text)
     /// </summary>
     public bool IsDiagnostic { get; init; }
 
+    /// <summary>
+    /// The program of a session of several that it comes from (several startup projects, Start New Instance, an AppHost's
+    /// or compose's session), once the session names its programs as it does their threads; null for the session's own
+    /// lines and in a session of one program. The Debug Console shows it as a <c>[Program]</c> prefix and offers a view
+    /// of each program (#648).
+    /// </summary>
+    public string? Program { get; init; }
+
+    /// <summary><see cref="Text"/> with its <see cref="Program"/> before it, as a line of its own (a session's log).</summary>
+    public string Labeled => Program is { } program ? $"[{program}] {Text}" : Text;
+
     /// <summary>A <c>console</c> line of the debugger's own (<see cref="IsDiagnostic"/>).</summary>
     public static DebugOutput Diagnostic(string text) => new("console", text) { IsDiagnostic = true };
 }
@@ -2898,13 +2909,14 @@ public sealed class DebugService : IAsyncDisposable
 
                 break;
             case DapEvents.Output when DebugAdapter.Read(e.Body, DapJsonContext.Default.OutputEvent) is { Category: not "telemetry" } output:
-                Output?.Invoke(this, new DebugOutput(output.Category ?? "console", output.Output));
+                // Only a session of several programs names them (CompoundDebugAdapter): a name another adapter sent isn't taken.
+                Output?.Invoke(this, new DebugOutput(output.Category ?? "console", output.Output) { Program = _adapter is CompoundDebugAdapter ? output.Program : null });
                 break;
             case DapEvents.Exited when DebugAdapter.Read(e.Body, DapJsonContext.Default.ExitedEvent) is { } exited:
                 _exitCode = exited.ExitCode;
                 _exitReported = true;
-                var program = _adapter is CompoundDebugAdapter { NamesPrograms: true } programs ? $"[{programs.PartNames[0]}] " : string.Empty;
-                Output?.Invoke(this, DebugOutput.Diagnostic($"{program}The program has exited with code {exited.ExitCode.ToString(CultureInfo.InvariantCulture)} (0x{exited.ExitCode:x}).\n"));
+                var program = _adapter is CompoundDebugAdapter { NamesPrograms: true } programs ? programs.PartNames[0] : null;
+                Output?.Invoke(this, DebugOutput.Diagnostic($"The program has exited with code {exited.ExitCode.ToString(CultureInfo.InvariantCulture)} (0x{exited.ExitCode:x}).\n") with { Program = program });
                 break;
             case DapEvents.Terminated:
                 _ = Task.Run(() => EndAsync(source));
