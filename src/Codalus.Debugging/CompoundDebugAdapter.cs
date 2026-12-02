@@ -232,6 +232,15 @@ public sealed class CompoundDebugAdapter : IDebugAdapter
 
     public event EventHandler<string>? Log;
 
+    /// <summary>
+    /// A line of the debugger's own about one program (its adapter's log, a pause or continue that failed for it), once
+    /// the session names its programs (<see cref="NamesPrograms"/>) and something reads this: the Debug Console shows it
+    /// in that program's view, prefixed with its name only in the view of all programs (#648). Otherwise such a line goes
+    /// to <see cref="Log"/>, starting with <c>[Program]</c>, a line of the session's own in every view, prefix and all
+    /// (DebugSessionsTests on Windows CI, run 46835732387: "[Partner] Not paused with the other program" in Partner's view).
+    /// </summary>
+    public event EventHandler<CompoundProgramLog>? ProgramLog;
+
     /// <summary>The adapters in the session.</summary>
     public int PartCount => Parts().Count;
 
@@ -266,7 +275,23 @@ public sealed class CompoundDebugAdapter : IDebugAdapter
     private void Hook(Part part, IDebugAdapter adapter, StrongBox<bool>? abandoned)
     {
         adapter.EventReceived += e => abandoned is not null && Volatile.Read(ref abandoned.Value) ? Task.CompletedTask : OnEventAsync(part, e);
-        adapter.Log += (_, line) => Log?.Invoke(this, part.Index == 0 ? line : $"[{part.Name}] {line}");
+        adapter.Log += (_, line) => LogFor(part, line, prefixPrimary: false);
+    }
+
+    /// <summary>
+    /// Logs <paramref name="line"/> as <paramref name="part"/>'s (<see cref="ProgramLog"/>), or on <see cref="Log"/> with
+    /// its name before it, but the primary's own adapter log as it is unless <paramref name="prefixPrimary"/>.
+    /// </summary>
+    private void LogFor(Part part, string line, bool prefixPrimary = true)
+    {
+        if (NamesPrograms && ProgramLog is { } handler)
+        {
+            handler(this, new CompoundProgramLog(part.Name, line));
+        }
+        else
+        {
+            Log?.Invoke(this, part.Index == 0 && !prefixPrimary ? line : $"[{part.Name}] {line}");
+        }
     }
 
     /// <summary>Ends <paramref name="part"/> when <paramref name="adapter"/> ends, unless its start was <paramref name="abandoned"/> by then.</summary>
@@ -791,7 +816,7 @@ public sealed class CompoundDebugAdapter : IDebugAdapter
                         other.ResumeOnBreak = false;
                     }
 
-                    Log?.Invoke(this, $"[{other.Name}] Not paused with the other program: {ex.Message}");
+                    LogFor(other, $"Not paused with the other program: {ex.Message}");
                 }
             });
         }
@@ -806,7 +831,7 @@ public sealed class CompoundDebugAdapter : IDebugAdapter
         }
         catch (Exception ex) when (ex is DapException or DapConnectionLostException or IOException or ObjectDisposedException or InvalidOperationException)
         {
-            Log?.Invoke(this, $"[{part.Name}] Didn't go on with the other program: {ex.Message}");
+            LogFor(part, $"Didn't go on with the other program: {ex.Message}");
         }
     }
 
@@ -1340,7 +1365,7 @@ public sealed class CompoundDebugAdapter : IDebugAdapter
             }
             catch (Exception ex) when (Independent && ex is DapException or DapConnectionLostException)
             {
-                Log?.Invoke(this, $"[{other.Name}] Continue failed: {ex.Message}"); // its program ended meanwhile
+                LogFor(other, $"Continue failed: {ex.Message}"); // its program ended meanwhile
             }
         }
 
@@ -1366,7 +1391,7 @@ public sealed class CompoundDebugAdapter : IDebugAdapter
         {
             if (part.Starting)
             {
-                Log?.Invoke(this, $"[{part.Name}] Not paused: it's still starting.");
+                LogFor(part, "Not paused: it's still starting.");
                 continue;
             }
 
@@ -1377,7 +1402,7 @@ public sealed class CompoundDebugAdapter : IDebugAdapter
             catch (Exception ex) when (ex is DapException or DapConnectionLostException)
             {
                 // Its program is ending, or its adapter ended meanwhile: the others still pause.
-                Log?.Invoke(this, $"[{part.Name}] Pause failed: {ex.Message}");
+                LogFor(part, $"Pause failed: {ex.Message}");
             }
         }
     }
@@ -1640,3 +1665,6 @@ public sealed class CompoundDebugAdapter : IDebugAdapter
 
 /// <summary>A program of an independent compound session (M14c): started with <see cref="ProcessId"/>, or ended with <see cref="ExitCode"/>.</summary>
 public sealed record CompoundPartEvent(string Name, int Index, int? ProcessId, bool Ended, int? ExitCode);
+
+/// <summary>A line of the debugger's own about the program named <paramref name="Program"/> (<see cref="CompoundDebugAdapter.ProgramLog"/>).</summary>
+public sealed record CompoundProgramLog(string Program, string Line);

@@ -726,7 +726,8 @@ jobs:
           - { os: ubuntu-latest, rid: linux-x64 }
           - { os: ubuntu-24.04-arm, rid: linux-arm64 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    # The three steps' limits and a few minutes of setup (docs/ci-flakes.md, "update (macos-latest, osx-arm64)").
+    timeout-minutes: ${{ matrix.os == 'macos-latest' && 90 || 75 }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -736,12 +737,25 @@ jobs:
       - name: macOS prerequisites (delta packages)
         if: runner.os == 'macOS'
         run: command -v zstd || brew install zstd
-      - name: Self-update test
+      # Each phase is a step with a limit of its own, about 1.4 times its longest in the runs of 2026-11-29 to 12-01
+      # (build N: 29 minutes on macOS, 20 elsewhere; build N+1: 19 and 17; the test: under 1). One 45-minute step for
+      # all three took 36 to 45 on macOS and ran out at 45:00 just as it passed (run 46687840252).
+      - name: Self-update test, building version N
         shell: bash
-        timeout-minutes: 45
+        timeout-minutes: ${{ matrix.os == 'macos-latest' && 40 || 30 }}
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then export PATH="$PATH:/c/Program Files (x86)/Microsoft Visual Studio/Installer"; fi
-          bash eng/test-update.sh "$RUNNER_TEMP/update-test"
+          bash eng/test-update.sh --phase build-old "$RUNNER_TEMP/update-test"
+      - name: Self-update test, building version N+1
+        shell: bash
+        timeout-minutes: ${{ matrix.os == 'macos-latest' && 30 || 25 }}
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then export PATH="$PATH:/c/Program Files (x86)/Microsoft Visual Studio/Installer"; fi
+          bash eng/test-update.sh --phase build-new "$RUNNER_TEMP/update-test"
+      - name: Self-update test
+        shell: bash
+        timeout-minutes: 10
+        run: bash eng/test-update.sh --phase test "$RUNNER_TEMP/update-test"
       - name: Stop the run at its first failure
         # The run fails either way: its other jobs stop and free their runners (macOS ones are scarce), and a release's
         # tag still goes (untag runs in a cancelled run too). This job may then show as cancelled: the error names it.

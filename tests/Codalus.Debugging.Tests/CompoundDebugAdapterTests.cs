@@ -911,6 +911,50 @@ public sealed class CompoundDebugAdapterTests
     }
 
     [Fact]
+    public async Task A_line_about_one_program_names_it_on_the_program_log_and_isnt_a_line_of_the_sessions()
+    {
+        // The Debug Console shows a line about one program in that program's view (#648). Written to the session's log
+        // with "[App]" before it, it was a shared line, in every program's view with its prefix (DebugSessionsTests on
+        // Windows CI, run 46835732387: "[Partner] Not paused with the other program" in Partner's view).
+        var first = new FakeAdapter([new DapThread(1, "Main Thread")]) { PauseError = new DapConnectionLostException("The debug adapter ended.") };
+        var second = new FakeAdapter([new DapThread(1, "Main Thread")]);
+        await using var compound = new CompoundDebugAdapter(first, "App", independent: true);
+        var log = new List<string>();
+        var programs = new List<CompoundProgramLog>();
+        compound.Log += (_, line) =>
+        {
+            lock (log)
+            {
+                log.Add(line);
+            }
+        };
+        compound.ProgramLog += (_, line) =>
+        {
+            lock (programs)
+            {
+                programs.Add(line);
+            }
+        };
+        await compound.AddAsync(second, "Worker", _ => Task.CompletedTask, Ct);
+        first.RaiseLog("a line of the first adapter's own");
+        second.RaiseLog("a line of the second adapter's own");
+
+        await compound.PauseAsync(0, Ct);
+
+        lock (programs)
+        {
+            Assert.Contains(new CompoundProgramLog("App", "Pause failed: The debug adapter ended."), programs);
+            Assert.Contains(new CompoundProgramLog("App", "a line of the first adapter's own"), programs);
+            Assert.Contains(new CompoundProgramLog("Worker", "a line of the second adapter's own"), programs);
+        }
+
+        lock (log)
+        {
+            Assert.DoesNotContain(log, line => line.Contains("Pause failed", StringComparison.Ordinal) || line.Contains("adapter's own", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public async Task A_start_made_again_keeps_the_programs_place_and_drops_the_abandoned_attempt()
     {
         var first = new FakeAdapter([new DapThread(1, "Main Thread")]);
@@ -1106,6 +1150,8 @@ public sealed class CompoundDebugAdapterTests
         public event Func<DapEvent, Task>? EventReceived;
 
         public event EventHandler<string>? Log;
+
+        public void RaiseLog(string line) => Log?.Invoke(this, line);
 
         public Task RaiseAsync<T>(string name, T body, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type) =>
             EventReceived?.Invoke(new DapEvent(name, JsonSerializer.SerializeToElement(body, type))) ?? Task.CompletedTask;
