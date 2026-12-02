@@ -179,6 +179,8 @@ public static class CommandIcons
         ["references"] = Blue,
         ["rename"] = Blue,
         ["replace"] = Blue,
+        ["replace-all"] = Blue,
+        ["replace-next"] = Blue,
         ["search"] = Blue,
         ["select-expand"] = Blue,
         ["shield"] = Blue,

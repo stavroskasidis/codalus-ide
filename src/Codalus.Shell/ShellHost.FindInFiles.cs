@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Projects.Protocol;
+using Codalus.Shell.Editor;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
@@ -16,6 +17,9 @@ public sealed partial class ShellHost
 {
     public FindReplaceViewModel FindReplace { get; private set; } = null!;
 
+    /// <summary>What the editors' find boxes and Find and Replace share (as in the classic IDE).</summary>
+    public FindOptionsState FindState { get; } = new();
+
     private void InitializeFindInFiles()
     {
         FindResults = new FindResultsViewModel(FilesToSearchAsync, OpenFindResultAsync);
@@ -25,10 +29,171 @@ public sealed partial class ShellHost
             FindResults,
             () => Window is { } window ? window.PickFolderAsync(Localizer.Get("msg.findInFiles.lookInFolder", "Look in Folder")) : Task.FromResult<string?>(null),
             ReplaceAllInFilesAsync,
-            ReplaceInFileAsync)
+            ReplaceInFileAsync,
+            FindState)
         {
             Scopes = () => Solutions.Solution is { IsFolder: true } ? FindScopes.ForFolder(CurrentDirectory()) : FindScopes.All,
         };
+    }
+
+    /// <summary>
+    /// The find box's scopes, narrowest first as in the classic IDE's: the selection, the current document, the open
+    /// documents, then Find and Replace's wider ones, and the folders it browsed to.
+    /// </summary>
+    public IReadOnlyList<string> FindBoxScopes
+    {
+        get
+        {
+            List<string> scopes = [FindScopes.Selection, FindScopes.CurrentDocument, FindScopes.OpenDocuments];
+            if (FindReplace is { } window)
+            {
+                scopes.AddRange(window.Scopes().Reverse().Where(s => !scopes.Contains(s, StringComparer.Ordinal)));
+                scopes.AddRange(window.LookInOptions.Where(o => !FindScopes.IsScope(o)));
+            }
+
+            return scopes;
+        }
+    }
+
+    /// <summary>
+    /// The find box past its document's matches, with a scope of several files: the next file of the scope (in Find in
+    /// Files' order, wrapping around) with a match, opened at it. The files are read off the UI thread, one at a time,
+    /// until one matches.
+    /// </summary>
+    public async Task<bool> FindInScopeAsync(string? path, bool backwards, bool focusBox)
+    {
+        var options = FindState.Options;
+        if (options.Query.Length == 0 || !FindScopes.IsWide(options.LookIn))
+        {
+            return false;
+        }
+
+        Regex regex;
+        FilesToSearch search;
+        try
+        {
+            regex = options.CreateRegex();
+            search = await FilesToSearchAsync(options, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        var (files, openTexts) = search;
+        var at = path is null ? -1 : files.ToList().FindIndex(f => SolutionService.PathComparer.Equals(f, path));
+        var order = Enumerable.Range(1, files.Count - (at < 0 ? 0 : 1))
+            .Select(step => at < 0 ? (backwards ? files.Count - step : step - 1) : ((at + (backwards ? -step : step)) % files.Count + files.Count) % files.Count)
+            .Select(i => files[i])
+            .ToList();
+        var found = await Task.Run(async () =>
+        {
+            foreach (var file in order)
+            {
+                string text;
+                try
+                {
+                    text = openTexts.TryGetValue(file, out var open) ? open : await File.ReadAllTextAsync(file).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
+                if (text.Contains('\0', StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var source = FindText.Of(text);
+                Match? match = null;
+                try
+                {
+                    for (var m = regex.Match(source.Text); m.Success; m = m.NextMatch())
+                    {
+                        if (m.Length > 0)
+                        {
+                            match = m;
+                            if (!backwards)
+                            {
+                                break;
+                            }
+                        }
+                    }
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    continue;
+                }
+
+                if (match is not null)
+                {
+                    var start = source.OriginalOffset(match.Index);
+                    return (File: file, Position: source.PositionOf(match.Index), Length: source.OriginalOffset(match.Index + match.Length) - start);
+                }
+            }
+
+            return default((string File, Position Position, int Length)?);
+        }).ConfigureAwait(true);
+
+        if (found is not { } hit || await OpenFileAsync(hit.File, preview: false, textEditor: true).ConfigureAwait(true) is not { } view)
+        {
+            return false;
+        }
+
+        void Show(CodeEditorController controller)
+        {
+            controller.Search.Open();
+            controller.Navigate(hit.Position, hit.Length);
+            if (focusBox)
+            {
+                controller.Search.Reactivate();
+            }
+        }
+
+        if (view.Controller is { } ready)
+        {
+            Show(ready);
+        }
+        else
+        {
+            view.Navigate(hit.Position, hit.Length);
+            void OnAttached(object? sender, EventArgs e)
+            {
+                view.ControllerAttached -= OnAttached;
+                if (view.Controller is { } controller)
+                {
+                    Show(controller);
+                }
+            }
+
+            view.ControllerAttached += OnAttached;
+        }
+
+        return true;
+    }
+
+    /// <summary>The find box's Replace All with a scope of several files: Find and Replace's, with its confirmation.</summary>
+    public async Task ReplaceAllInScopeAsync()
+    {
+        var options = FindState.Options;
+        if (options.Query.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = options.CreateRegex();
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+
+        FindOptionsState.Remember(FindState.QueryHistory, options.Query);
+        FindOptionsState.Remember(FindState.ReplaceHistory, FindState.ReplaceWith);
+        await ReplaceAllInFilesAsync(options, FindState.ReplaceWith).ConfigureAwait(true);
     }
 
     /// <summary>The active document's folder (Look in's current directory), or null without one on disk.</summary>

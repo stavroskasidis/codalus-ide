@@ -251,4 +251,7 @@ public sealed record ShellState
 
     /// <summary>Whether Markdown editors' preview is collapsed, and its width.</summary>
     public Editor.MarkdownSplitState? MarkdownSplit { get; init; }
+
+    /// <summary>Find's histories, options and the find box's width, shared by the find boxes and Find and Replace.</summary>
+    public ViewModels.FindStateSnapshot? Find { get; init; }
 }

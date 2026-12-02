@@ -155,6 +155,20 @@ internal sealed class FindText
         return OriginalStarts[line] + offset - Starts[line];
     }
 
+    /// <summary>The offset in <see cref="Text"/> of an offset in the file's text (inside a line break: its line's end).</summary>
+    public int NormalizedOffset(int original)
+    {
+        original = Math.Clamp(original, 0, _original.Length);
+        if (!HasCrLf)
+        {
+            return original;
+        }
+
+        var index = OriginalStarts.BinarySearch(original);
+        var line = index >= 0 ? index : ~index - 1;
+        return Starts[line] + Math.Min(original - OriginalStarts[line], LineLength(line));
+    }
+
     private List<int> Starts => _starts ??= LineStarts(Text);
 
     private List<int> OriginalStarts => _originalStarts ??= LineStarts(_original);
