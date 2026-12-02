@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
@@ -77,27 +78,27 @@ internal static class VariableTreeSupport
         var items = new List<Control>();
         if (edit is not null)
         {
-            items.Add(Item("Edit Value", "edit", edit, "F2"));
+            items.Add(Item(Localizer.Get("msg.variableTree.editValue", "Edit Value"), "edit", edit, "F2"));
         }
 
-        items.Add(Item("Copy Value", "copy", () => _ = VariableActions.CopyText?.Invoke(node.Value)));
+        items.Add(Item(Localizer.Get("msg.variableTree.copyValue", "Copy Value"), "copy", () => _ = VariableActions.CopyText?.Invoke(node.Value)));
         if (node.EvaluateName is { } expression)
         {
-            items.Add(Item("Copy Expression", "copy", () => _ = VariableActions.CopyText?.Invoke(expression)));
+            items.Add(Item(Localizer.Get("msg.variableTree.copyExpression", "Copy Expression"), "copy", () => _ = VariableActions.CopyText?.Invoke(expression)));
             items.Add(new Separator());
-            items.Add(Item("Add Watch", "watch", () => _ = VariableActions.AddWatch?.Invoke(expression)));
-            items.Add(Item("QuickWatch", "watch", () => _ = VariableActions.QuickWatch?.Invoke(expression), "Shift+F9"));
+            items.Add(Item(Localizer.Get("msg.variableTree.addWatch", "Add Watch"), "watch", () => _ = VariableActions.AddWatch?.Invoke(expression)));
+            items.Add(Item(Localizer.Get("msg.variableTree.quickWatch", "QuickWatch"), "watch", () => _ = VariableActions.QuickWatch?.Invoke(expression), "Shift+F9"));
             if (pin is not null)
             {
-                items.Add(Item("Pin to Source", "pin", pin));
+                items.Add(Item(Localizer.Get("msg.variableTree.pinToSource", "Pin to Source"), "pin", pin));
             }
 
             if (!node.IsError && !node.IsPlaceholder && VariableActions.CanMakeObjectId?.Invoke() == true)
             {
                 // An object that has an ID says so after its value: {$1}.
                 items.Add(ObjectIdOf(node.Value) is { } id
-                    ? Item("Delete Object ID", "cancel", () => _ = VariableActions.DeleteObjectId?.Invoke(id))
-                    : Item("Make Object ID", "tag", () => _ = VariableActions.MakeObjectId?.Invoke(expression)));
+                    ? Item(Localizer.Get("msg.variableTree.deleteObjectId", "Delete Object ID"), "cancel", () => _ = VariableActions.DeleteObjectId?.Invoke(id))
+                    : Item(Localizer.Get("msg.variableTree.makeObjectId", "Make Object ID"), "tag", () => _ = VariableActions.MakeObjectId?.Invoke(expression)));
             }
         }
 
@@ -105,13 +106,13 @@ internal static class VariableTreeSupport
         if (visualizers.Count > 0)
         {
             items.Add(new Separator());
-            items.Add(Controls.MenuEntry.Submenu("View", "window", visualizers.Select(v => Item(v.Title, null, v.Open))));
+            items.Add(Controls.MenuEntry.Submenu(Localizer.Get("msg.variableTree.view", "View"), "window", visualizers.Select(v => Item(v.Title, null, v.Open))));
         }
 
         if (!node.IsPlaceholder && VariableActions.CanAskAi?.Invoke() == true)
         {
             items.Add(new Separator());
-            items.Add(Item("Ask AI About the Value", "sparkle", () => _ = VariableActions.AskAi?.Invoke(node)));
+            items.Add(Item(Localizer.Get("msg.variableTree.askAiAboutTheValue", "Ask AI About the Value"), "sparkle", () => _ = VariableActions.AskAi?.Invoke(node)));
         }
 
         return items;

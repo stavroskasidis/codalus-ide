@@ -3,6 +3,7 @@ using System.Globalization;
 using Codalus.Debugging;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Debugging;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -11,7 +12,7 @@ public sealed record ProcessRow(int Id, string Name, string Path, string Title, 
 {
     public string IdText => Id.ToString(CultureInfo.InvariantCulture);
 
-    public string AccessibleName => $"{Name}, process {IdText}, {State}, {Kind}";
+    public string AccessibleName => Localizer.Format("msg.processViewModels.rowAccessibleName", "{0}, process {1}, {2}, {3}", Name, IdText, State, Kind);
 
     /// <summary>Its place in the session's programs (<see cref="DebugService.Processes"/>), for Terminate Process and Detach Process (#547).</summary>
     public int Index { get; init; } = -1;
@@ -111,12 +112,16 @@ public sealed class ProcessesViewModel : ObservableObject, IShownAware
         ReadTitles();
     }
 
+    /// <summary>The state of a process that ended, as its row shows it (and <see cref="ReadTitles"/> compares it).</summary>
+    private static string Exited => Localizer.Get("msg.processViewModels.stateExited", "Exited");
+
     private void Build()
     {
         var rows = new List<ProcessRow>();
         if (_debugger.State != DebugState.Idle)
         {
-            var state = _debugger.State == DebugState.Stopped ? "Break" : "Running";
+            var state = _debugger.State == DebugState.Stopped ? Localizer.Get("msg.processViewModels.stateBreak", "Break") : Localizer.Get("msg.processViewModels.stateRunning", "Running");
+            var exited = Exited;
             var processes = _debugger.Processes;
             for (var index = 0; index < processes.Count; index++)
             {
@@ -130,23 +135,25 @@ public sealed class ProcessesViewModel : ObservableObject, IShownAware
 
                 var kind = process.Kind switch
                 {
-                    DebugProcess.Terminal => "Launched in the terminal",
-                    DebugProcess.ConsoleWindow => "Launched in a console window",
+                    DebugProcess.Launched => Localizer.Get("msg.processViewModels.kindLaunched", "Launched"),
+                    DebugProcess.Attached => Localizer.Get("msg.processViewModels.kindAttached", "Attached"),
+                    DebugProcess.Terminal => Localizer.Get("msg.processViewModels.kindTerminal", "Launched in the terminal"),
+                    DebugProcess.ConsoleWindow => Localizer.Get("msg.processViewModels.kindConsoleWindow", "Launched in a console window"),
                     var other => other,
                 };
                 if (process.Target is { } target)
                 {
                     // On another machine: what the session knows, not this machine's process of that id.
-                    rows.Add(new ProcessRow(pid, process.Name, target, string.Empty, process.Ended ? "Exited" : state, kind));
+                    rows.Add(new ProcessRow(pid, process.Name, target, string.Empty, process.Ended ? exited : state, kind));
                 }
                 else if (Known(pid) is { } described)
                 {
-                    rows.Add(described with { Name = process.Ended ? process.Name : described.Name, Title = _titles.GetValueOrDefault(pid, described.Title), State = process.Ended ? "Exited" : state, Kind = kind });
+                    rows.Add(described with { Name = process.Ended ? process.Name : described.Name, Title = _titles.GetValueOrDefault(pid, described.Title), State = process.Ended ? exited : state, Kind = kind });
                 }
                 else
                 {
                     // Until it's described: what the session calls it.
-                    rows.Add(new ProcessRow(pid, process.Name, string.Empty, string.Empty, process.Ended ? "Exited" : state, kind));
+                    rows.Add(new ProcessRow(pid, process.Name, string.Empty, string.Empty, process.Ended ? exited : state, kind));
                 }
 
                 rows[count] = rows[count] with { Index = index, CanTerminate = !process.Ended, CanDetach = !process.Ended && process.CanDetach };
@@ -164,7 +171,8 @@ public sealed class ProcessesViewModel : ObservableObject, IShownAware
     /// </summary>
     private void ReadTitles()
     {
-        int[] pids = [.. Rows.Where(r => _described.ContainsKey(r.Id) && r.State != "Exited").Select(r => r.Id)];
+        var exited = Exited;
+        int[] pids = [.. Rows.Where(r => _described.ContainsKey(r.Id) && r.State != exited).Select(r => r.Id)];
         if (pids.Length == 0)
         {
             return;
@@ -274,7 +282,7 @@ public sealed class ProcessesViewModel : ObservableObject, IShownAware
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            return new ProcessRow(pid, "(exited)", string.Empty, string.Empty, state, kind);
+            return new ProcessRow(pid, Localizer.Get("msg.processViewModels.exitedName", "(exited)"), string.Empty, string.Empty, state, kind);
         }
     }
 }
@@ -282,7 +290,7 @@ public sealed class ProcessesViewModel : ObservableObject, IShownAware
 /// <summary>A thread in the Debug Location toolbar.</summary>
 public sealed record DebugLocationThread(int Id, string Name)
 {
-    public override string ToString() => $"[{Id.ToString(CultureInfo.InvariantCulture)}] {(Name.Length == 0 ? "<No Name>" : Name)}";
+    public override string ToString() => $"[{Id.ToString(CultureInfo.InvariantCulture)}] {(Name.Length == 0 ? Localizer.Get("msg.processViewModels.noName", "<No Name>") : Name)}";
 }
 
 /// <summary>A frame in the Debug Location toolbar.</summary>

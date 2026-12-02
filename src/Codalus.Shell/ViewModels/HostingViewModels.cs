@@ -482,7 +482,7 @@ public sealed class AccountsDocument : ShellDocument
     {
         ViewModel = viewModel;
         Id = DocumentId;
-        Title = "Git Hosting Accounts";
+        Title = Localizer.Get("msg.hostingViewModels.accountsTitle", "Git Hosting Accounts");
     }
 
     public override string Kind => "hostingAccounts";
@@ -500,11 +500,15 @@ public sealed class PullRequestRow(PullRequestDto pullRequest, bool isCurrent)
 
     public string Title => PullRequest.Title;
 
-    public string Detail => $"{PullRequest.Author} · {PullRequest.SourceBranch} → {PullRequest.TargetBranch}{(PullRequest.IsDraft ? " · draft" : string.Empty)}";
+    public string Detail => PullRequest.IsDraft
+        ? Localizer.Format("msg.hostingViewModels.pullRequestDetailDraft", "{0} · {1} → {2} · draft", PullRequest.Author, PullRequest.SourceBranch, PullRequest.TargetBranch)
+        : $"{PullRequest.Author} · {PullRequest.SourceBranch} → {PullRequest.TargetBranch}";
 
     public bool IsCurrent { get; } = isCurrent;
 
-    public string AccessibleName => $"{Reference} {Title}, by {PullRequest.Author}{(IsCurrent ? ", the current branch" : string.Empty)}";
+    public string AccessibleName => IsCurrent
+        ? Localizer.Format("msg.hostingViewModels.pullRequestNameCurrent", "{0} {1}, by {2}, the current branch", Reference, Title, PullRequest.Author)
+        : Localizer.Format("msg.hostingViewModels.pullRequestName", "{0} {1}, by {2}", Reference, Title, PullRequest.Author);
 }
 
 public sealed class ReviewCommentRow(ReviewCommentDto comment)
@@ -522,13 +526,15 @@ public sealed class ReviewThreadRow(ReviewThreadDto thread)
 
     public string Location => $"{Thread.Path}:{Thread.Line.ToString(CultureInfo.InvariantCulture)}";
 
-    public string State => Thread.IsResolved ? "resolved" : Thread.IsOutdated ? "outdated" : string.Empty;
+    public string State => Thread.IsResolved ? Localizer.Get("msg.hostingViewModels.threadResolved", "resolved") : Thread.IsOutdated ? Localizer.Get("msg.hostingViewModels.threadOutdated", "outdated") : string.Empty;
 
     public bool HasState => State.Length > 0;
 
     public IReadOnlyList<ReviewCommentRow> Comments { get; } = [.. thread.Comments.Select(c => new ReviewCommentRow(c))];
 
-    public string AccessibleName => $"Review thread on {Location}{(State.Length > 0 ? ", " + State : string.Empty)}, {Comments.Count} comment(s)";
+    public string AccessibleName => State.Length > 0
+        ? Localizer.Format("msg.hostingViewModels.reviewThreadNameState", "Review thread on {0}, {1}, {2} comment(s)", Location, State, Comments.Count)
+        : Localizer.Format("msg.hostingViewModels.reviewThreadName", "Review thread on {0}, {1} comment(s)", Location, Comments.Count);
 }
 
 /// <summary>The Pull Requests window (ADR 0031): the repository's open pull requests, and one's details.</summary>
@@ -569,7 +575,12 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
         SignInCommand = new RelayCommand(() => _actions.SignIn(_actions.Suggested?.Id));
     }
 
-    public static IReadOnlyList<string> Filters { get; } = ["All open", "Mine", "Review requested"];
+    public static IReadOnlyList<string> Filters =>
+    [
+        Localizer.Get("msg.hostingViewModels.filterAllOpen", "All open"),
+        Localizer.Get("msg.hostingViewModels.filterMine", "Mine"),
+        Localizer.Get("msg.hostingViewModels.filterReviewRequested", "Review requested"),
+    ];
 
     public int FilterIndex
     {
@@ -666,10 +677,16 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
     public string DetailsTitle => _details is { } d ? $"{d.PullRequest.Reference} {d.PullRequest.Title}" : string.Empty;
 
     public string DetailsMeta => _details is { PullRequest: var p }
-        ? $"{p.Author} wants to merge {p.SourceBranch} into {p.TargetBranch}{(p.IsDraft ? " (draft)" : string.Empty)}{(p.Reviewers.Length > 0 ? " · reviewers: " + string.Join(", ", p.Reviewers) : string.Empty)}"
+        ? (p.IsDraft, p.Reviewers.Length > 0) switch
+        {
+            (true, true) => Localizer.Format("msg.hostingViewModels.wantsToMergeDraftReviewers", "{0} wants to merge {1} into {2} (draft) · reviewers: {3}", p.Author, p.SourceBranch, p.TargetBranch, string.Join(", ", p.Reviewers)),
+            (true, false) => Localizer.Format("msg.hostingViewModels.wantsToMergeDraft", "{0} wants to merge {1} into {2} (draft)", p.Author, p.SourceBranch, p.TargetBranch),
+            (false, true) => Localizer.Format("msg.hostingViewModels.wantsToMergeReviewers", "{0} wants to merge {1} into {2} · reviewers: {3}", p.Author, p.SourceBranch, p.TargetBranch, string.Join(", ", p.Reviewers)),
+            _ => Localizer.Format("msg.hostingViewModels.wantsToMerge", "{0} wants to merge {1} into {2}", p.Author, p.SourceBranch, p.TargetBranch),
+        }
         : string.Empty;
 
-    public string Description => _details?.Description is { Length: > 0 } text ? text : "*No description.*";
+    public string Description => _details?.Description is { Length: > 0 } text ? text : Localizer.Get("msg.hostingViewModels.noDescription", "*No description.*");
 
     public ObservableCollection<ReviewThreadRow> Threads { get; } = [];
 
@@ -707,7 +724,7 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
             Rows.Clear();
             Selected = null;
             RepositoryText = string.Empty;
-            SignInLabel = _actions.Suggested is { } suggested ? "Sign in to " + suggested.Label : null;
+            SignInLabel = _actions.Suggested is { } suggested ? Localizer.Format("msg.hostingViewModels.signInTo", "Sign in to {0}", suggested.Label) : null;
             Message = !_actions.HasRepository ? Localizer.Get("msg.hostingViewModels.notInAGitRepository", "The open solution is not in a git repository.")
                 : _actions.Suggested is { } provider ? Localizer.Format("msg.hostingViewModels.signInToSeePullRequests", "Sign in to {0} to see this repository's pull requests.", provider.Label)
                 : Localizer.Get("msg.hostingViewModels.remotesNotOnAHost", "This repository's remotes aren't on GitHub, Azure DevOps or GitLab, or you aren't signed in to their server (Git → Git Hosting Accounts).");
@@ -715,7 +732,7 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
         }
 
         SignInLabel = null;
-        RepositoryText = $"{match.Repository.Owner}/{match.Repository.Name} on {match.Provider.Label}";
+        RepositoryText = Localizer.Format("msg.hostingViewModels.repositoryOn", "{0}/{1} on {2}", match.Repository.Owner, match.Repository.Name, match.Provider.Label);
         IsLoading = true;
         try
         {
@@ -743,7 +760,7 @@ public sealed class PullRequestsViewModel : ObservableObject, IDisposable
         {
             Rows.Clear();
             Message = Localizer.Format("msg.hostingViewModels.signInAgain", "{0} Sign in again.", ex.Message);
-            SignInLabel = "Sign in to " + match.Provider.Label;
+            SignInLabel = Localizer.Format("msg.hostingViewModels.signInTo", "Sign in to {0}", match.Provider.Label);
         }
         catch (HostingRequestException ex)
         {
@@ -850,7 +867,7 @@ public sealed class CreatePullRequestViewModel : ObservableObject
 
     public IReadOnlyList<string> Targets { get; }
 
-    public string Header => $"Create a pull request on {ProviderLabel}: {Repository}";
+    public string Header => Localizer.Format("msg.hostingViewModels.createPullRequestHeader", "Create a pull request on {0}: {1}", ProviderLabel, Repository);
 
     /// <summary>Writes the title and description with AI (M28b), set by the shell.</summary>
     public Func<CreatePullRequestViewModel, Task>? WriteWithAi { get; set; }
@@ -954,7 +971,7 @@ public sealed class CreatePullRequestDocument : ShellDocument
     {
         ViewModel = viewModel;
         Id = DocumentId;
-        Title = "Create Pull Request";
+        Title = Localizer.Get("msg.hostingViewModels.createPullRequestTitle", "Create Pull Request");
     }
 
     public override string Kind => "createPullRequest";
@@ -1046,7 +1063,7 @@ public sealed class WorkItemsViewModel : ObservableObject, IDisposable
         }
     }
 
-    public string Heading => _search.Length == 0 ? "Assigned to me" : "Search results";
+    public string Heading => _search.Length == 0 ? Localizer.Get("msg.hostingViewModels.assignedToMe", "Assigned to me") : Localizer.Get("msg.hostingViewModels.searchResults", "Search results");
 
     public string? Message
     {
@@ -1092,7 +1109,7 @@ public sealed class WorkItemsViewModel : ObservableObject, IDisposable
         if (_actions.Match is null)
         {
             Rows.Clear();
-            SignInLabel = _actions.Suggested is { } suggested ? "Sign in to " + suggested.Label : null;
+            SignInLabel = _actions.Suggested is { } suggested ? Localizer.Format("msg.hostingViewModels.signInTo", "Sign in to {0}", suggested.Label) : null;
             Message = _actions.Suggested is { } provider
                 ? Localizer.Format("msg.hostingViewModels.signInToSeeWorkItems", "Sign in to {0} to see your issues and work items.", provider.Label)
                 : Localizer.Get("msg.hostingViewModels.notOnAHostYoureSignedInTo", "This repository isn't on a host you're signed in to.");
@@ -1144,14 +1161,14 @@ public sealed class WorktreeRow(GitWorktree worktree, bool isCurrent)
 
     public string Location => Worktree.Path;
 
-    public string Branch => Worktree.Branch ?? (Worktree.IsBare ? "(bare)" : $"(detached at {Worktree.Head?[..Math.Min(8, Worktree.Head.Length)]})");
+    public string Branch => Worktree.Branch ?? (Worktree.IsBare ? Localizer.Get("msg.worktrees.bare", "(bare)") : Localizer.Format("msg.worktrees.detachedAt", "(detached at {0})", Worktree.Head?[..Math.Min(8, Worktree.Head.Length)]));
 
     public string Flags => string.Join(" · ", new[]
     {
-        IsCurrent ? "current" : null,
-        Worktree.IsMain ? "main worktree" : null,
-        Worktree.IsLocked ? "locked" + (Worktree.LockReason is { Length: > 0 } reason ? ": " + reason : string.Empty) : null,
-        Worktree.IsPrunable ? "missing (prunable)" : null,
+        IsCurrent ? Localizer.Get("msg.worktrees.current", "current") : null,
+        Worktree.IsMain ? Localizer.Get("msg.worktrees.mainWorktree", "main worktree") : null,
+        Worktree.IsLocked ? (Worktree.LockReason is { Length: > 0 } reason ? Localizer.Format("msg.worktrees.lockedReason", "locked: {0}", reason) : Localizer.Get("msg.worktrees.locked", "locked")) : null,
+        Worktree.IsPrunable ? Localizer.Get("msg.worktrees.missingPrunable", "missing (prunable)") : null,
     }.OfType<string>());
 
     public bool IsCurrent { get; } = isCurrent;
@@ -1161,11 +1178,11 @@ public sealed class WorktreeRow(GitWorktree worktree, bool isCurrent)
 
     public bool IsLocked => Worktree.IsLocked;
 
-    public string LockReason => Worktree.LockReason is { Length: > 0 } reason ? "Locked: " + reason : "Locked: git worktree prune keeps it";
+    public string LockReason => Worktree.LockReason is { Length: > 0 } reason ? Localizer.Format("msg.worktrees.lockedReasonTip", "Locked: {0}", reason) : Localizer.Get("msg.worktrees.lockedTip", "Locked: git worktree prune keeps it");
 
     public bool IsPrunable => Worktree.IsPrunable;
 
-    public string AccessibleName => $"Worktree {Name} on {Branch}, {Flags}";
+    public string AccessibleName => Localizer.Format("msg.worktrees.rowName", "Worktree {0} on {1}, {2}", Name, Branch, Flags);
 }
 
 /// <summary>The Worktrees window (ADR 0031): list, add, open, remove, lock and prune worktrees.</summary>
@@ -1211,7 +1228,7 @@ public sealed class WorktreesViewModel : ObservableObject
 
     public bool HasSelection => _selected is not null;
 
-    public string LockText => _selected?.Worktree.IsLocked == true ? "Unlock" : "Lock";
+    public string LockText => _selected?.Worktree.IsLocked == true ? Localizer.Get("msg.worktrees.unlock", "Unlock") : Localizer.Get("msg.worktrees.lock", "Lock");
 
     /// <summary>The Lock button's icon: an open lock unlocks the selected locked worktree (M34h).</summary>
     public string LockIcon => _selected?.Worktree.IsLocked == true ? "unlock" : "lock";

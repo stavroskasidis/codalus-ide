@@ -39,7 +39,7 @@ public sealed partial class ShellHost
     /// <summary>Opens the Archive Manager on <paramref name="project"/> (else the current project, when it is a MAUI app; else all apps).</summary>
     public ArchiveManagerViewModel? OpenArchiveManager(string? project = null)
     {
-        if (!RequireTrustedSolution("Archiving"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.archives.archivingFeature", "Archiving")))
         {
             return null;
         }
@@ -82,16 +82,18 @@ public sealed partial class ShellHost
                 channel.AppendLine(result.Message);
                 if (result.Succeeded)
                 {
-                    var actions = Distribution.UploadPage(target) is null ? new[] { "Open Folder" } : ["Open Folder", "Open Upload Page"];
+                    var openFolder = Localizer.Get("msg.archives.openFolder", "Open Folder");
+                    var openUploadPage = Localizer.Get("msg.archives.openUploadPage", "Open Upload Page");
+                    var actions = Distribution.UploadPage(target) is null ? new[] { openFolder } : [openFolder, openUploadPage];
                     var notification = Workbench.Notifications.Info(Localizer.Format("msg.archives.isReadyFor", "{0} is ready for {1}: {2}", archive.Name, Distribution.Title(target), result.Folder), actions);
                     _ = notification.Result.ContinueWith(
                         t =>
                         {
-                            if (t.Result == "Open Folder")
+                            if (t.Result == openFolder)
                             {
                                 RevealPath(result.Files.Count > 0 ? result.Files[0] : result.Folder);
                             }
-                            else if (t.Result == "Open Upload Page" && Distribution.UploadPage(target) is { } page)
+                            else if (t.Result == openUploadPage && Distribution.UploadPage(target) is { } page)
                             {
                                 OpenExternalUrl(page);
                             }
@@ -124,7 +126,7 @@ public sealed partial class ShellHost
     {
         if (Builds.IsBuilding)
         {
-            return new ArchiveResult(null, "A build is running: archive when it has finished.");
+            return new ArchiveResult(null, Localizer.Get("msg.archives.buildRunning", "A build is running: archive when it has finished."));
         }
 
         // The platform's workload, when dotnet lists the installed ones (else the build says what's missing).
@@ -133,7 +135,7 @@ public sealed partial class ShellHost
             && MobileTargets.MissingWorkloads(info, installed, Workbench.Platform) is { Count: > 0 } missing
             && missing.Contains(MobileTargets.Workload(request.Platform, info.UsesMaui) ?? string.Empty, StringComparer.OrdinalIgnoreCase))
         {
-            return new ArchiveResult(null, $"Archiving for {MobileTargets.Title(request.Platform)} needs the {string.Join(", ", missing)} workload(s): install them from Check Environment or the Devices window.");
+            return new ArchiveResult(null, Localizer.Format("msg.archives.needsWorkloads", "Archiving for {0} needs the {1} workload(s): install them from Check Environment or the Devices window.", MobileTargets.Title(request.Platform), string.Join(", ", missing)));
         }
 
         Workbench.Output.Show(Builds.Channel);

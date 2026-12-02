@@ -902,28 +902,28 @@ public sealed class PluginDetailsViewModel : ObservableObject
             return list;
         }
 
-        void Add(int count, string one, string many)
+        void Add(int count, Func<string> one, Func<int, string> many)
         {
             if (count > 0)
             {
-                list.Add(count == 1 ? $"1 {one}" : $"{count.ToString(CultureInfo.CurrentCulture)} {many}");
+                list.Add(count == 1 ? one() : many(count));
             }
         }
 
-        Add(contributes.Commands?.Length ?? 0, "command", "commands");
-        Add(contributes.ToolWindows?.Length ?? 0, "tool window", "tool windows");
-        Add(contributes.Settings?.Properties?.Count ?? 0, "setting", "settings");
-        Add(contributes.Languages?.Length ?? 0, "language", "languages");
-        Add(contributes.LanguageServers?.Length ?? 0, "language server", "language servers");
-        Add(contributes.Themes?.Length ?? 0, "color theme", "color themes");
-        Add(contributes.IconThemes?.Length ?? 0, "icon theme", "icon themes");
-        Add(contributes.Debuggers?.Length ?? 0, "debugger", "debuggers");
-        Add(contributes.CustomEditors?.Length ?? 0, "custom editor", "custom editors");
-        Add(contributes.Snippets?.Length ?? 0, "snippet file", "snippet files");
-        Add(contributes.HostingProviders?.Length ?? 0, "Git hosting provider", "Git hosting providers");
-        Add(contributes.LanguageModelProviders?.Length ?? 0, "model provider", "model providers");
-        Add(contributes.AiTools?.Length ?? 0, "AI tool", "AI tools");
-        Add(contributes.Authentication?.Length ?? 0, "sign-in provider", "sign-in providers");
+        Add(contributes.Commands?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneCommand", "1 command"), n => Localizer.Format("msg.pluginsPage.commands", "{0} commands", n));
+        Add(contributes.ToolWindows?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneToolWindow", "1 tool window"), n => Localizer.Format("msg.pluginsPage.toolWindows", "{0} tool windows", n));
+        Add(contributes.Settings?.Properties?.Count ?? 0, () => Localizer.Get("msg.pluginsPage.oneSetting", "1 setting"), n => Localizer.Format("msg.pluginsPage.settings", "{0} settings", n));
+        Add(contributes.Languages?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneLanguage", "1 language"), n => Localizer.Format("msg.pluginsPage.languages", "{0} languages", n));
+        Add(contributes.LanguageServers?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneLanguageServer", "1 language server"), n => Localizer.Format("msg.pluginsPage.languageServers", "{0} language servers", n));
+        Add(contributes.Themes?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneColorTheme", "1 color theme"), n => Localizer.Format("msg.pluginsPage.colorThemes", "{0} color themes", n));
+        Add(contributes.IconThemes?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneIconTheme", "1 icon theme"), n => Localizer.Format("msg.pluginsPage.iconThemes", "{0} icon themes", n));
+        Add(contributes.Debuggers?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneDebugger", "1 debugger"), n => Localizer.Format("msg.pluginsPage.debuggers", "{0} debuggers", n));
+        Add(contributes.CustomEditors?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneCustomEditor", "1 custom editor"), n => Localizer.Format("msg.pluginsPage.customEditors", "{0} custom editors", n));
+        Add(contributes.Snippets?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneSnippetFile", "1 snippet file"), n => Localizer.Format("msg.pluginsPage.snippetFiles", "{0} snippet files", n));
+        Add(contributes.HostingProviders?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneGitHostingProvider", "1 Git hosting provider"), n => Localizer.Format("msg.pluginsPage.gitHostingProviders", "{0} Git hosting providers", n));
+        Add(contributes.LanguageModelProviders?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneModelProvider", "1 model provider"), n => Localizer.Format("msg.pluginsPage.modelProviders", "{0} model providers", n));
+        Add(contributes.AiTools?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneAiTool", "1 AI tool"), n => Localizer.Format("msg.pluginsPage.aiTools", "{0} AI tools", n));
+        Add(contributes.Authentication?.Length ?? 0, () => Localizer.Get("msg.pluginsPage.oneSignInProvider", "1 sign-in provider"), n => Localizer.Format("msg.pluginsPage.signInProviders", "{0} sign-in providers", n));
         return list;
     }
 }

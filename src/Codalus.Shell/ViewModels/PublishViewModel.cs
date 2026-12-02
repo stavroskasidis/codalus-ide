@@ -46,7 +46,7 @@ public sealed class PublishViewModel : ObservableObject
 
     public IReadOnlyList<string> Configurations { get; } = ["Release", "Debug"];
 
-    public IReadOnlyList<string> Targets { get; } = ["Folder", "Container image"];
+    public IReadOnlyList<string> Targets { get; } = [Localizer.Get("msg.publish.targetFolder", "Folder"), Localizer.Get("msg.publish.targetContainerImage", "Container image")];
 
     /// <summary>Common runtime identifiers; any other can be typed.</summary>
     public IReadOnlyList<string> Runtimes { get; } = ["", "win-x64", "win-arm64", "linux-x64", "linux-arm64", "linux-musl-x64", "osx-arm64", "osx-x64"];

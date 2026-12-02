@@ -230,7 +230,7 @@ public sealed partial class ShellHost
     /// <summary>Configure Startup Projects: single or multiple startup projects, with each one's action and launch profile.</summary>
     public StartupProjectsViewModel? OpenStartupProjects()
     {
-        if (!RequireTrustedSolution("Startup projects"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.debugSessions.startupProjectsFeature", "Startup projects")))
         {
             return null;
         }
@@ -238,7 +238,7 @@ public sealed partial class ShellHost
         return OpenManagement(
             "startupProjects",
             () => new StartupProjectsViewModel(Runs, Solutions, () => Ui.Post(SaveEditorSession)),
-            _ => "Startup Projects");
+            _ => Localizer.Get("msg.debugSessions.startupProjectsTitle", "Startup Projects"));
     }
 
     // ------------------------------------------------------------------ WSL launch profile

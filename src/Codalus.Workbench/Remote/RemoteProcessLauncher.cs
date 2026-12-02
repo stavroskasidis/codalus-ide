@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using Codalus.Platform.Pty;
 using Codalus.Remote.Protocol;
 using Codalus.Rpc;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Remote;
 
@@ -78,7 +79,7 @@ public sealed class RemotePseudoTerminal : PseudoTerminal
         catch (Exception ex) when (ex is JsonRpcRemoteException or JsonRpcConnectionLostException or IOException or OperationCanceledException or ObjectDisposedException)
         {
             _process.TrySetResult(null);
-            RaiseOutput(Encoding.UTF8.GetBytes($"The terminal couldn't start on {_connection.Display}: {ex.Message}\r\n"));
+            RaiseOutput(Encoding.UTF8.GetBytes(Localizer.Format("msg.remoteProcessLauncher.terminalCouldntStart", "The terminal couldn't start on {0}: {1}", _connection.Display, ex.Message) + "\r\n"));
             RaiseExited(-1);
             return;
         }

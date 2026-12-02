@@ -673,14 +673,14 @@ public sealed partial class ShellHost
 
         var text = state switch
         {
-            DebugState.Starting => "$(debug) Starting…",
-            DebugState.Stopped => "$(debug) Paused",
-            _ => Debugger.IsAttached ? "$(debug) Debugging (attached)" : "$(debug) Debugging",
+            DebugState.Starting => Localizer.Get("msg.debug.statusStarting", "$(debug) Starting…"),
+            DebugState.Stopped => Localizer.Get("msg.debug.statusPaused", "$(debug) Paused"),
+            _ => Debugger.IsAttached ? Localizer.Get("msg.debug.statusDebuggingAttached", "$(debug) Debugging (attached)") : Localizer.Get("msg.debug.statusDebugging", "$(debug) Debugging"),
         };
         Workbench.StatusBar.Set(new StatusBarItem(DebugStatusItem, text, StatusBarAlignment.Left, 47, ContributionSource.Shell.Id)
         {
             Command = state == DebugState.Stopped ? "debug.continue" : "debug.stop",
-            Tooltip = state == DebugState.Stopped ? "Click to continue (F5)" : "Click to stop debugging (Shift+F5)",
+            Tooltip = state == DebugState.Stopped ? Localizer.Get("msg.debug.clickToContinue", "Click to continue (F5)") : Localizer.Get("msg.debug.clickToStopDebugging", "Click to stop debugging (Shift+F5)"),
         });
     }
 

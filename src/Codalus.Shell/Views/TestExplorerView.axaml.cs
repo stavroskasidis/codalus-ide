@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Codalus.Shell.Controls;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Testing;
 
 namespace Codalus.Shell.Views;
@@ -185,25 +186,25 @@ public sealed partial class TestExplorerView : UserControl, IPaneView
 
         var idle = !shell.Tests.IsRunning;
         var menu = new ContextMenu();
-        menu.Items.Add(Item("Run", () => _ = shell.RunTestsAsync(TestRunKind.Run, keys), "play", idle));
-        menu.Items.Add(Item("Debug", () => _ = shell.RunTestsAsync(TestRunKind.Debug, keys), "debug", idle));
-        menu.Items.Add(Item("Run with Coverage", () => _ = shell.RunTestsAsync(TestRunKind.Coverage, keys), "coverage", idle));
+        menu.Items.Add(Item(Localizer.Get("msg.testExplorerView.run", "Run"), () => _ = shell.RunTestsAsync(TestRunKind.Run, keys), "play", idle));
+        menu.Items.Add(Item(Localizer.Get("msg.testExplorerView.debug", "Debug"), () => _ = shell.RunTestsAsync(TestRunKind.Debug, keys), "debug", idle));
+        menu.Items.Add(Item(Localizer.Get("msg.testExplorerView.runWithCoverage", "Run with Coverage"), () => _ = shell.RunTestsAsync(TestRunKind.Coverage, keys), "coverage", idle));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Go to Test", () => _ = vm.OpenSelectedAsync(), "go-to", enabled: row.Group.Node?.Uri is not null));
-        menu.Items.Add(Item("Add to Playlist…", () => _ = shell.AddToPlaylistAsync(keys), "add"));
+        menu.Items.Add(Item(Localizer.Get("msg.testExplorerView.goToTest", "Go to Test"), () => _ = vm.OpenSelectedAsync(), "go-to", enabled: row.Group.Node?.Uri is not null));
+        menu.Items.Add(Item(Localizer.Get("msg.testExplorerView.addToPlaylist", "Add to Playlist…"), () => _ = shell.AddToPlaylistAsync(keys), "add"));
         if (vm.Playlist is { } playlist)
         {
-            menu.Items.Add(Item($"Remove from '{playlist.Name}'", () => _ = shell.RemoveFromPlaylistAsync(playlist, keys), "subtract"));
+            menu.Items.Add(Item(Localizer.Format("msg.testExplorerView.removeFromPlaylist", "Remove from '{0}'", playlist.Name), () => _ = shell.RemoveFromPlaylistAsync(playlist, keys), "subtract"));
         }
 
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Copy Name", () => Copy(row.Group.Node?.FullLabel ?? row.Label), "copy"));
+        menu.Items.Add(Item(Localizer.Get("msg.testExplorerView.copyName", "Copy Name"), () => Copy(row.Group.Node?.FullLabel ?? row.Label), "copy"));
         if (row.Group.Node is { IsLeaf: true, Result: { } result })
         {
-            menu.Items.Add(Item("Copy Details", () => Copy(TestExplorerViewModel.DetailsText(row.Group.Node, result)), "copy"));
+            menu.Items.Add(Item(Localizer.Get("msg.testExplorerView.copyDetails", "Copy Details"), () => Copy(TestExplorerViewModel.DetailsText(row.Group.Node, result)), "copy"));
             if (shell.Ai.IsEnabled && result.Outcome is not TestOutcome.Passed)
             {
-                menu.Items.Add(Item("Ask AI Why It Fails", () => _ = shell.ExplainTestWithAiAsync(), "sparkle"));
+                menu.Items.Add(Item(Localizer.Get("msg.testExplorerView.askAiWhyItFails", "Ask AI Why It Fails"), () => _ = shell.ExplainTestWithAiAsync(), "sparkle"));
             }
         }
 

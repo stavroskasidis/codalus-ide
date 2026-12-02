@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Projects;
 
@@ -141,7 +142,7 @@ public static partial class SdkStyleConverter
             _main.Add(("TargetFramework", moniker));
             if (properties.TryGetValue("TargetFrameworkProfile", out var profile) && profile.Length > 0)
             {
-                _notes.Add($"TargetFrameworkProfile {profile} was left out: SDK-style projects target the full framework.");
+                _notes.Add(Localizer.Format("msg.sdkStyleConverter.profileLeftOut", "TargetFrameworkProfile {0} was left out: SDK-style projects target the full framework.", profile));
             }
 
             if (properties.GetValueOrDefault("RootNamespace") is { Length: > 0 } rootNamespace && rootNamespace != _name)
@@ -172,12 +173,12 @@ public static partial class SdkStyleConverter
             if (properties.GetValueOrDefault("ProjectTypeGuids") is { } guids && guids.Contains(TestProjectTypeGuid, StringComparison.OrdinalIgnoreCase)
                 && !packages.Any(p => p.Id.Equals("Microsoft.NET.Test.Sdk", StringComparison.OrdinalIgnoreCase)))
             {
-                _notes.Add("It's a test project: add the Microsoft.NET.Test.Sdk package (and its test framework's adapter) for dotnet test and the Test Explorer to run its tests.");
+                _notes.Add(Localizer.Get("msg.sdkStyleConverter.testProject", "It's a test project: add the Microsoft.NET.Test.Sdk package (and its test framework's adapter) for dotnet test and the Test Explorer to run its tests."));
             }
 
             if (_clickOnce)
             {
-                _notes.Add("ClickOnce's publishing properties were left out (ClickOnce publishing isn't supported for SDK-style .NET Framework projects here).");
+                _notes.Add(Localizer.Get("msg.sdkStyleConverter.clickOnceLeftOut", "ClickOnce's publishing properties were left out (ClickOnce publishing isn't supported for SDK-style .NET Framework projects here)."));
             }
 
             if (_platforms.Count > 0)
@@ -315,7 +316,7 @@ public static partial class SdkStyleConverter
 
             if (debugType)
             {
-                _notes.Add("DebugType full and pdbonly were left out: SDK-style projects write portable PDBs, which the debuggers and stack traces of .NET Framework 4.7.2 and later read.");
+                _notes.Add(Localizer.Get("msg.sdkStyleConverter.debugTypeLeftOut", "DebugType full and pdbonly were left out: SDK-style projects write portable PDBs, which the debuggers and stack traces of .NET Framework 4.7.2 and later read."));
             }
         }
 
@@ -370,7 +371,7 @@ public static partial class SdkStyleConverter
             {
                 if (dependencies.Contains(package.Id))
                 {
-                    _notes.Add($"{package.Id} was left out of the package references: another package depends on it, so it comes with that one.");
+                    _notes.Add(Localizer.Format("msg.sdkStyleConverter.dependencyLeftOut", "{0} was left out of the package references: another package depends on it, so it comes with that one.", package.Id));
                     continue;
                 }
 
@@ -385,8 +386,9 @@ public static partial class SdkStyleConverter
 
             if (packages.Count > 0)
             {
-                _notes.Add($"packages.config's {packages.Count} package(s) became PackageReference items, and packages.config goes."
-                           + (unknown > 0 ? " Restore first (the .nuspec files in the packages folder tell which packages depend on others) to leave out the ones that come with others." : string.Empty));
+                _notes.Add(unknown > 0
+                    ? Localizer.Format("msg.sdkStyleConverter.packagesConfigConvertedRestoreFirst", "packages.config's {0} package(s) became PackageReference items, and packages.config goes. Restore first (the .nuspec files in the packages folder tell which packages depend on others) to leave out the ones that come with others.", packages.Count)
+                    : Localizer.Format("msg.sdkStyleConverter.packagesConfigConverted", "packages.config's {0} package(s) became PackageReference items, and packages.config goes.", packages.Count));
             }
 
             return packages;
@@ -445,7 +447,7 @@ public static partial class SdkStyleConverter
                     case "Target" when (string?)element.Attribute("Name") == "EnsureNuGetPackageBuildImports":
                         break;
                     case "Target" when (string?)element.Attribute("Name") is "BeforeBuild" or "AfterBuild":
-                        _notes.Add($"The target {(string?)element.Attribute("Name")} is kept, but the SDK's own empty one, imported after the project, replaces it: rename it and give it {((string?)element.Attribute("Name") == "BeforeBuild" ? "BeforeTargets=\"Build\"" : "AfterTargets=\"Build\"")}.");
+                        _notes.Add(Localizer.Format("msg.sdkStyleConverter.targetReplaced", "The target {0} is kept, but the SDK's own empty one, imported after the project, replaces it: rename it and give it {1}.", (string?)element.Attribute("Name"), (string?)element.Attribute("Name") == "BeforeBuild" ? "BeforeTargets=\"Build\"" : "AfterTargets=\"Build\""));
                         _others.Add(Strip(element));
                         break;
                     default:
@@ -467,13 +469,13 @@ public static partial class SdkStyleConverter
 
             if (IsVisualStudioImport(project))
             {
-                _notes.Add($"The import of {project[(project.LastIndexOf('\\') + 1)..]} was left out: it's one of the proprietary MSBuild targets ($(VSToolsPath)), imported only where it exists.");
+                _notes.Add(Localizer.Format("msg.sdkStyleConverter.proprietaryImportLeftOut", "The import of {0} was left out: it's one of the proprietary MSBuild targets ($(VSToolsPath)), imported only where it exists.", project[(project.LastIndexOf('\\') + 1)..]));
                 return;
             }
 
             if (project.Contains("packages\\", StringComparison.OrdinalIgnoreCase) && project.Contains("\\build\\", StringComparison.OrdinalIgnoreCase))
             {
-                _notes.Add($"The import of a package's targets ({project}) was left out: a PackageReference imports them.");
+                _notes.Add(Localizer.Format("msg.sdkStyleConverter.packageImportLeftOut", "The import of a package's targets ({0}) was left out: a PackageReference imports them.", project));
                 return;
             }
 
@@ -681,7 +683,7 @@ public static partial class SdkStyleConverter
                 if (Path.GetExtension(projectPath).Equals(".vbproj", StringComparison.OrdinalIgnoreCase))
                 {
                     _trailing.Add(("GenerateAssemblyInfo", "false"));
-                    _notes.Add("GenerateAssemblyInfo is false: the project's AssemblyInfo.vb keeps its attributes.");
+                    _notes.Add(Localizer.Get("msg.sdkStyleConverter.assemblyInfoKept", "GenerateAssemblyInfo is false: the project's AssemblyInfo.vb keeps its attributes."));
                 }
 
                 return;
@@ -741,7 +743,7 @@ public static partial class SdkStyleConverter
                         if (attribute == "AssemblyVersion" && literal is not null)
                         {
                             _trailing.Add(("Deterministic", "false"));
-                            _notes.Add($"AssemblyVersion(\"{literal}\") stays in {Path.GetFileName(source)}: a wildcard version needs Deterministic false.");
+                            _notes.Add(Localizer.Format("msg.sdkStyleConverter.wildcardVersionStays", "AssemblyVersion(\"{0}\") stays in {1}: a wildcard version needs Deterministic false.", literal, Path.GetFileName(source)));
                         }
 
                         continue;
@@ -768,7 +770,7 @@ public static partial class SdkStyleConverter
             var remaining = lines.Where((_, i) => keep[i]).ToList();
             if (moved.Count > 0)
             {
-                _notes.Add($"{string.Join(", ", moved)} moved from {Path.GetFileName(source)} into the project's properties: the SDK generates them.");
+                _notes.Add(Localizer.Format("msg.sdkStyleConverter.attributesMoved", "{0} moved from {1} into the project's properties: the SDK generates them.", string.Join(", ", moved), Path.GetFileName(source)));
             }
 
             if (remaining.All(l => l.Trim().Length == 0 || l.TrimStart().StartsWith("//", StringComparison.Ordinal) || l.TrimStart().StartsWith("using ", StringComparison.Ordinal)))

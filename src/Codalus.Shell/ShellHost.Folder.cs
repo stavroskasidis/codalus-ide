@@ -109,7 +109,7 @@ public sealed partial class ShellHost
         {
             StatusBar.ClearMessage();
             BuildHostLog.AppendLine($"[open] {folder}: {ex}");
-            ReportError($"Could not open {Path.GetFileName(folder)}: {ex.Message}", BuildHostLog);
+            ReportError(Localizer.Format("msg.folder.couldNotOpen", "Could not open {0}: {1}", Path.GetFileName(folder), ex.Message), BuildHostLog);
         }
     }
 
@@ -198,7 +198,7 @@ public sealed partial class ShellHost
     /// <summary>Run Task: picks one of the workspace's tasks (or runs the one named) with its output in Output → Tasks.</summary>
     public async Task<int?> RunTaskAsync(string? label = null)
     {
-        if (!RequireTrustedSolution("Tasks"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.folder.tasksFeature", "Tasks")))
         {
             return null;
         }
@@ -313,7 +313,7 @@ public sealed partial class ShellHost
             return false;
         }
 
-        if (!RequireTrustedSolution("Launch configurations"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.folder.launchConfigurationsFeature", "Launch configurations")))
         {
             return true;
         }

@@ -8,6 +8,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Codalus.Terminal;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Terminal;
 using TerminalKey = Codalus.Terminal.TerminalKey;
 using TerminalMouseButton = Codalus.Terminal.MouseButton;
@@ -903,7 +904,9 @@ public sealed class TerminalControl : Control
     {
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Document;
 
-        protected override string GetNameCore() => "Terminal" + (owner._session is { } s ? ": " + s.Title : string.Empty);
+        protected override string GetNameCore() => owner._session is { } s
+            ? Localizer.Format("msg.terminalControl.nameWithTitle", "Terminal: {0}", s.Title)
+            : Localizer.Get("msg.terminalControl.name", "Terminal");
 
         public bool IsReadOnly => true;
 

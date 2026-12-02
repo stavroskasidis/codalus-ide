@@ -1391,7 +1391,7 @@ public sealed class PluginManager : IAsyncDisposable
                     }
                     else
                     {
-                        _manager.Fail(plugin, result.Error ?? "Re-activation failed.");
+                        _manager.Fail(plugin, result.Error ?? Localizer.Get("msg.pluginManager.reactivationFailed", "Re-activation failed."));
                     }
                 }
             }

@@ -1,4 +1,5 @@
 using System.Text;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Projects;
 
@@ -115,48 +116,51 @@ public static class ItemTemplates
     /// The templates Add New Item offers: the built-in ones, then the <c>dotnet new</c> ones whose short names aren't
     /// built in (a built-in template wins: it needs no trust, works offline and previews its content).
     /// </summary>
-    public static IReadOnlyList<ItemTemplate> Merge(IEnumerable<ItemTemplate> dotnetNew) =>
-        [.. BuiltIn, .. dotnetNew.Where(t => !BuiltIn.Any(b => b.ShortName.Equals(t.ShortName, StringComparison.OrdinalIgnoreCase)))];
+    public static IReadOnlyList<ItemTemplate> Merge(IEnumerable<ItemTemplate> dotnetNew)
+    {
+        var builtIn = BuiltIn;
+        return [.. builtIn, .. dotnetNew.Where(t => !builtIn.Any(b => b.ShortName.Equals(t.ShortName, StringComparison.OrdinalIgnoreCase)))];
+    }
 
-    public static IReadOnlyList<ItemTemplate> BuiltIn { get; } =
+    public static IReadOnlyList<ItemTemplate> BuiltIn =>
     [
-        Code("class", "Class", "An empty class.", "Class1", c => CSharp(c, $"internal class {c.Name}\n{{\n}}\n")),
-        Code("interface", "Interface", "An empty interface.", "IInterface1", c => CSharp(c, $"internal interface {c.Name}\n{{\n}}\n")),
-        Code("record", "Record", "A record class.", "Record1", c => CSharp(c, $"internal record {c.Name}();\n")),
-        Code("struct", "Struct", "A struct.", "Struct1", c => CSharp(c, $"internal struct {c.Name}\n{{\n}}\n")),
-        Code("enum", "Enum", "An enumeration.", "Enum1", c => CSharp(c, $"internal enum {c.Name}\n{{\n}}\n")),
-        Code("codefile", "Code File", "An empty C# file.", "CodeFile1", _ => string.Empty),
-        Code("globalusings", "Global Usings", "A file of global using directives.", "GlobalUsings", _ => "global using System;\n"),
+        Code("class", Localizer.Get("msg.itemTemplates.nameClass", "Class"), Localizer.Get("msg.itemTemplates.classDescription", "An empty class."), "Class1", c => CSharp(c, $"internal class {c.Name}\n{{\n}}\n")),
+        Code("interface", Localizer.Get("msg.itemTemplates.nameInterface", "Interface"), Localizer.Get("msg.itemTemplates.interfaceDescription", "An empty interface."), "IInterface1", c => CSharp(c, $"internal interface {c.Name}\n{{\n}}\n")),
+        Code("record", Localizer.Get("msg.itemTemplates.nameRecord", "Record"), Localizer.Get("msg.itemTemplates.recordDescription", "A record class."), "Record1", c => CSharp(c, $"internal record {c.Name}();\n")),
+        Code("struct", Localizer.Get("msg.itemTemplates.nameStruct", "Struct"), Localizer.Get("msg.itemTemplates.structDescription", "A struct."), "Struct1", c => CSharp(c, $"internal struct {c.Name}\n{{\n}}\n")),
+        Code("enum", Localizer.Get("msg.itemTemplates.nameEnum", "Enum"), Localizer.Get("msg.itemTemplates.enumDescription", "An enumeration."), "Enum1", c => CSharp(c, $"internal enum {c.Name}\n{{\n}}\n")),
+        Code("codefile", Localizer.Get("msg.itemTemplates.nameCodeFile", "Code File"), Localizer.Get("msg.itemTemplates.codefileDescription", "An empty C# file."), "CodeFile1", _ => string.Empty),
+        Code("globalusings", Localizer.Get("msg.itemTemplates.nameGlobalUsings", "Global Usings"), Localizer.Get("msg.itemTemplates.globalusingsDescription", "A file of global using directives."), "GlobalUsings", _ => "global using System;\n"),
 
         // Visual Basic (M35): in the project's root namespace, as VB's own templates write them.
-        VisualBasic("vbclass", "Class", "An empty class.", "Class1", c => $"Public Class {c.Name}\n\nEnd Class\n"),
-        VisualBasic("vbmodule", "Module", "A module: shared members without an instance.", "Module1", c => $"Public Module {c.Name}\n\nEnd Module\n"),
-        VisualBasic("vbinterface", "Interface", "An empty interface.", "IInterface1", c => $"Public Interface {c.Name}\n\nEnd Interface\n"),
-        VisualBasic("vbstructure", "Structure", "A structure.", "Structure1", c => $"Public Structure {c.Name}\n\nEnd Structure\n"),
-        VisualBasic("vbenum", "Enum", "An enumeration.", "Enum1", c => $"Public Enum {c.Name}\n\nEnd Enum\n"),
-        VisualBasic("vbcodefile", "Code File", "An empty Visual Basic file.", "CodeFile1", _ => string.Empty),
+        VisualBasic("vbclass", Localizer.Get("msg.itemTemplates.nameClass", "Class"), Localizer.Get("msg.itemTemplates.classDescription", "An empty class."), "Class1", c => $"Public Class {c.Name}\n\nEnd Class\n"),
+        VisualBasic("vbmodule", Localizer.Get("msg.itemTemplates.nameModule", "Module"), Localizer.Get("msg.itemTemplates.vbmoduleDescription", "A module: shared members without an instance."), "Module1", c => $"Public Module {c.Name}\n\nEnd Module\n"),
+        VisualBasic("vbinterface", Localizer.Get("msg.itemTemplates.nameInterface", "Interface"), Localizer.Get("msg.itemTemplates.interfaceDescription", "An empty interface."), "IInterface1", c => $"Public Interface {c.Name}\n\nEnd Interface\n"),
+        VisualBasic("vbstructure", Localizer.Get("msg.itemTemplates.nameStructure", "Structure"), Localizer.Get("msg.itemTemplates.vbstructureDescription", "A structure."), "Structure1", c => $"Public Structure {c.Name}\n\nEnd Structure\n"),
+        VisualBasic("vbenum", Localizer.Get("msg.itemTemplates.nameEnum", "Enum"), Localizer.Get("msg.itemTemplates.enumDescription", "An enumeration."), "Enum1", c => $"Public Enum {c.Name}\n\nEnd Enum\n"),
+        VisualBasic("vbcodefile", Localizer.Get("msg.itemTemplates.nameCodeFile", "Code File"), Localizer.Get("msg.itemTemplates.vbcodefileDescription", "An empty Visual Basic file."), "CodeFile1", _ => string.Empty),
         // F# (M36): Compile items, which F# projects list explicitly (their order is the compile order).
-        FSharp("fsmodule", "Source File", "A module in its own file.", "Module1", ".fs", c => $"module {c.Namespace}.{c.Name}\n\n"),
-        FSharp("fsclass", "Class", "A class.", "Class1", ".fs", c => $"namespace {c.Namespace}\n\ntype {c.Name}() =\n    member _.Name = \"{c.Name}\"\n"),
-        FSharp("fsinterface", "Interface", "An interface.", "IInterface1", ".fs", c => $"namespace {c.Namespace}\n\ntype {c.Name} =\n    abstract member Run: unit -> unit\n"),
-        FSharp("fsrecord", "Record", "A record type.", "Record1", ".fs", c => $"namespace {c.Namespace}\n\ntype {c.Name} = {{ Id: int; Name: string }}\n"),
-        FSharp("fssignature", "Signature File", "A signature file (.fsi): what the implementation file of the same name makes public.", "Module1", ".fsi", c => $"module {c.Namespace}.{c.Name}\n\n"),
-        new("Script File", "fsscript", "Code", "An F# script, run with dotnet fsi or sent to F# Interactive.", "Script1", ".fsx") { Languages = ["F#"], Content = _ => "printfn \"Hello from F#\"\n" },
-        General("text", "Text File", "An empty text file.", "TextFile1", ".txt", _ => string.Empty),
-        General("json", "JSON File", "An empty JSON file.", "JsonFile1", ".json", _ => "{\n}\n", "Data"),
-        General("appsettings", "App Settings File", "An appsettings.json file for configuration.", "appsettings", ".json", _ => "{\n  \"Logging\": {\n    \"LogLevel\": {\n      \"Default\": \"Information\"\n    }\n  }\n}\n", "General", metadata: new Dictionary<string, string> { ["CopyToOutputDirectory"] = "PreserveNewest" }),
-        General("xml", "XML File", "An XML file.", "XmlFile1", ".xml", _ => "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n", "Data"),
-        General("markdown", "Markdown File", "A Markdown document.", "README", ".md", c => $"# {c.Name}\n"),
-        General("resx", "Resources File", "Strings and other resources, with a strongly typed class generated from them.", "Resource1", ".resx", _ => Resx, "General",
+        FSharp("fsmodule", Localizer.Get("msg.itemTemplates.nameSourceFile", "Source File"), Localizer.Get("msg.itemTemplates.fsmoduleDescription", "A module in its own file."), "Module1", ".fs", c => $"module {c.Namespace}.{c.Name}\n\n"),
+        FSharp("fsclass", Localizer.Get("msg.itemTemplates.nameClass", "Class"), Localizer.Get("msg.itemTemplates.fsclassDescription", "A class."), "Class1", ".fs", c => $"namespace {c.Namespace}\n\ntype {c.Name}() =\n    member _.Name = \"{c.Name}\"\n"),
+        FSharp("fsinterface", Localizer.Get("msg.itemTemplates.nameInterface", "Interface"), Localizer.Get("msg.itemTemplates.fsinterfaceDescription", "An interface."), "IInterface1", ".fs", c => $"namespace {c.Namespace}\n\ntype {c.Name} =\n    abstract member Run: unit -> unit\n"),
+        FSharp("fsrecord", Localizer.Get("msg.itemTemplates.nameRecord", "Record"), Localizer.Get("msg.itemTemplates.fsrecordDescription", "A record type."), "Record1", ".fs", c => $"namespace {c.Namespace}\n\ntype {c.Name} = {{ Id: int; Name: string }}\n"),
+        FSharp("fssignature", Localizer.Get("msg.itemTemplates.nameSignatureFile", "Signature File"), Localizer.Get("msg.itemTemplates.fssignatureDescription", "A signature file (.fsi): what the implementation file of the same name makes public."), "Module1", ".fsi", c => $"module {c.Namespace}.{c.Name}\n\n"),
+        new(Localizer.Get("msg.itemTemplates.nameScriptFile", "Script File"), "fsscript", "Code", Localizer.Get("msg.itemTemplates.fsscriptDescription", "An F# script, run with dotnet fsi or sent to F# Interactive."), "Script1", ".fsx") { Languages = ["F#"], Content = _ => "printfn \"Hello from F#\"\n" },
+        General("text", Localizer.Get("msg.itemTemplates.nameTextFile", "Text File"), Localizer.Get("msg.itemTemplates.textDescription", "An empty text file."), "TextFile1", ".txt", _ => string.Empty),
+        General("json", Localizer.Get("msg.itemTemplates.nameJSONFile", "JSON File"), Localizer.Get("msg.itemTemplates.jsonDescription", "An empty JSON file."), "JsonFile1", ".json", _ => "{\n}\n", "Data"),
+        General("appsettings", Localizer.Get("msg.itemTemplates.nameAppSettingsFile", "App Settings File"), Localizer.Get("msg.itemTemplates.appsettingsDescription", "An appsettings.json file for configuration."), "appsettings", ".json", _ => "{\n  \"Logging\": {\n    \"LogLevel\": {\n      \"Default\": \"Information\"\n    }\n  }\n}\n", "General", metadata: new Dictionary<string, string> { ["CopyToOutputDirectory"] = "PreserveNewest" }),
+        General("xml", Localizer.Get("msg.itemTemplates.nameXMLFile", "XML File"), Localizer.Get("msg.itemTemplates.xmlDescription", "An XML file."), "XmlFile1", ".xml", _ => "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n", "Data"),
+        General("markdown", Localizer.Get("msg.itemTemplates.nameMarkdownFile", "Markdown File"), Localizer.Get("msg.itemTemplates.markdownDescription", "A Markdown document."), "README", ".md", c => $"# {c.Name}\n"),
+        General("resx", Localizer.Get("msg.itemTemplates.nameResourcesFile", "Resources File"), Localizer.Get("msg.itemTemplates.resxDescription", "Strings and other resources, with a strongly typed class generated from them."), "Resource1", ".resx", _ => Resx, "General",
             itemType: "EmbeddedResource", metadata: new Dictionary<string, string> { ["Generator"] = "ResXFileCodeGenerator", ["LastGenOutput"] = "{name}.Designer.cs" }),
-        General("t4", "Text Template", "A T4 text template that generates a file of the project.", "TextTemplate1", ".tt", _ => TextTemplate, "General",
+        General("t4", Localizer.Get("msg.itemTemplates.nameTextTemplate", "Text Template"), Localizer.Get("msg.itemTemplates.t4Description", "A T4 text template that generates a file of the project."), "TextTemplate1", ".tt", _ => TextTemplate, "General",
             metadata: new Dictionary<string, string> { ["Generator"] = "TextTemplatingFileGenerator", ["LastGenOutput"] = "{name}.cs" }),
-        General("html", "HTML Page", "An HTML page.", "HtmlPage1", ".html", c => $"<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"utf-8\" />\n    <title>{c.Name}</title>\n</head>\n<body>\n\n</body>\n</html>\n", "Web", tags: ["Web"]),
+        General("html", Localizer.Get("msg.itemTemplates.nameHTMLPage", "HTML Page"), Localizer.Get("msg.itemTemplates.htmlDescription", "An HTML page."), "HtmlPage1", ".html", c => $"<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"utf-8\" />\n    <title>{c.Name}</title>\n</head>\n<body>\n\n</body>\n</html>\n", "Web", tags: ["Web"]),
         // WPF (M40a): XAML with its code-behind; a resource dictionary alone.
-        Wpf("wpfwindow", "Window (WPF)", "A WPF window with its code-behind.", "Window1", "Window", "System.Windows", "Title=\"{0}\" Height=\"450\" Width=\"800\""),
-        Wpf("wpfpage", "Page (WPF)", "A WPF page, for navigation in a NavigationWindow or a Frame.", "Page1", "Page", "System.Windows.Controls", "Title=\"{0}\""),
-        Wpf("wpfusercontrol", "User Control (WPF)", "A WPF user control with its code-behind.", "UserControl1", "UserControl", "System.Windows.Controls", string.Empty),
-        new("Resource Dictionary (WPF)", "wpfresourcedictionary", "WPF", "Styles, templates and other resources to merge into App.xaml or a window.", "Dictionary1", ".xaml")
+        Wpf("wpfwindow", Localizer.Get("msg.itemTemplates.nameWindowWPF", "Window (WPF)"), Localizer.Get("msg.itemTemplates.wpfwindowDescription", "A WPF window with its code-behind."), "Window1", "Window", "System.Windows", "Title=\"{0}\" Height=\"450\" Width=\"800\""),
+        Wpf("wpfpage", Localizer.Get("msg.itemTemplates.namePageWPF", "Page (WPF)"), Localizer.Get("msg.itemTemplates.wpfpageDescription", "A WPF page, for navigation in a NavigationWindow or a Frame."), "Page1", "Page", "System.Windows.Controls", "Title=\"{0}\""),
+        Wpf("wpfusercontrol", Localizer.Get("msg.itemTemplates.nameUserControlWPF", "User Control (WPF)"), Localizer.Get("msg.itemTemplates.wpfusercontrolDescription", "A WPF user control with its code-behind."), "UserControl1", "UserControl", "System.Windows.Controls", string.Empty),
+        new(Localizer.Get("msg.itemTemplates.nameResourceDictionaryWPF", "Resource Dictionary (WPF)"), "wpfresourcedictionary", "WPF", Localizer.Get("msg.itemTemplates.wpfresourcedictionaryDescription", "Styles, templates and other resources to merge into App.xaml or a window."), "Dictionary1", ".xaml")
         {
             Languages = ["C#"],
             Tags = ["WPF"],
@@ -164,10 +168,10 @@ public static class ItemTemplates
         },
 
         // WinUI 3 (M44): XAML with its code-behind, as the Windows App SDK's own templates write them; a resource dictionary alone.
-        WinUI("winuiwindow", "Blank Window (WinUI 3)", "A WinUI 3 window with its code-behind.", "BlankWindow1", "Window", "Microsoft.UI.Xaml", "Title=\"{0}\""),
-        WinUI("winuipage", "Blank Page (WinUI 3)", "A WinUI 3 page, for navigation in a Frame, with its code-behind.", "BlankPage1", "Page", "Microsoft.UI.Xaml.Controls", string.Empty),
-        WinUI("winuiusercontrol", "User Control (WinUI 3)", "A WinUI 3 user control with its code-behind.", "UserControl1", "UserControl", "Microsoft.UI.Xaml.Controls", string.Empty),
-        new("Resource Dictionary (WinUI 3)", "winuiresourcedictionary", "WinUI 3", "Styles, templates and other resources to merge into App.xaml.", "Dictionary1", ".xaml")
+        WinUI("winuiwindow", Localizer.Get("msg.itemTemplates.nameBlankWindowWinUI3", "Blank Window (WinUI 3)"), Localizer.Get("msg.itemTemplates.winuiwindowDescription", "A WinUI 3 window with its code-behind."), "BlankWindow1", "Window", "Microsoft.UI.Xaml", "Title=\"{0}\""),
+        WinUI("winuipage", Localizer.Get("msg.itemTemplates.nameBlankPageWinUI3", "Blank Page (WinUI 3)"), Localizer.Get("msg.itemTemplates.winuipageDescription", "A WinUI 3 page, for navigation in a Frame, with its code-behind."), "BlankPage1", "Page", "Microsoft.UI.Xaml.Controls", string.Empty),
+        WinUI("winuiusercontrol", Localizer.Get("msg.itemTemplates.nameUserControlWinUI3", "User Control (WinUI 3)"), Localizer.Get("msg.itemTemplates.winuiusercontrolDescription", "A WinUI 3 user control with its code-behind."), "UserControl1", "UserControl", "Microsoft.UI.Xaml.Controls", string.Empty),
+        new(Localizer.Get("msg.itemTemplates.nameResourceDictionaryWinUI3", "Resource Dictionary (WinUI 3)"), "winuiresourcedictionary", "WinUI 3", Localizer.Get("msg.itemTemplates.winuiresourcedictionaryDescription", "Styles, templates and other resources to merge into App.xaml."), "Dictionary1", ".xaml")
         {
             Languages = ["C#"],
             Tags = ["WinUI 3"],
@@ -175,13 +179,13 @@ public static class ItemTemplates
         },
 
         // Windows Forms (M40a): the code with its Designer.cs, as the designer writes it.
-        WinForms("winformsform", "Form (Windows Forms)", "A Windows Forms form with its designer file.", "Form1", "Form", isForm: true),
-        WinForms("winformsusercontrol", "User Control (Windows Forms)", "A Windows Forms user control with its designer file.", "UserControl1", "UserControl", isForm: false),
-        VisualBasicWinForms("vbwinformsform", "Form (Windows Forms)", "A Windows Forms form with its designer file.", "Form1", "Form", isForm: true),
-        VisualBasicWinForms("vbwinformsusercontrol", "User Control (Windows Forms)", "A Windows Forms user control with its designer file.", "UserControl1", "UserControl", isForm: false),
-        General("css", "Style Sheet", "A CSS style sheet.", "StyleSheet1", ".css", _ => "body {\n}\n", "Web", tags: ["Web"]),
-        General("javascript", "JavaScript File", "A JavaScript file.", "JavaScript1", ".js", _ => string.Empty, "Web", tags: ["Web"]),
-        General("typescript", "TypeScript File", "A TypeScript file.", "TypeScript1", ".ts", _ => string.Empty, "Web", tags: ["Web"]),
+        WinForms("winformsform", Localizer.Get("msg.itemTemplates.nameFormWindowsForms", "Form (Windows Forms)"), Localizer.Get("msg.itemTemplates.winformsformDescription", "A Windows Forms form with its designer file."), "Form1", "Form", isForm: true),
+        WinForms("winformsusercontrol", Localizer.Get("msg.itemTemplates.nameUserControlWindowsForms", "User Control (Windows Forms)"), Localizer.Get("msg.itemTemplates.winformsusercontrolDescription", "A Windows Forms user control with its designer file."), "UserControl1", "UserControl", isForm: false),
+        VisualBasicWinForms("vbwinformsform", Localizer.Get("msg.itemTemplates.nameFormWindowsForms", "Form (Windows Forms)"), Localizer.Get("msg.itemTemplates.winformsformDescription", "A Windows Forms form with its designer file."), "Form1", "Form", isForm: true),
+        VisualBasicWinForms("vbwinformsusercontrol", Localizer.Get("msg.itemTemplates.nameUserControlWindowsForms", "User Control (Windows Forms)"), Localizer.Get("msg.itemTemplates.winformsusercontrolDescription", "A Windows Forms user control with its designer file."), "UserControl1", "UserControl", isForm: false),
+        General("css", Localizer.Get("msg.itemTemplates.nameStyleSheet", "Style Sheet"), Localizer.Get("msg.itemTemplates.cssDescription", "A CSS style sheet."), "StyleSheet1", ".css", _ => "body {\n}\n", "Web", tags: ["Web"]),
+        General("javascript", Localizer.Get("msg.itemTemplates.nameJavaScriptFile", "JavaScript File"), Localizer.Get("msg.itemTemplates.javascriptDescription", "A JavaScript file."), "JavaScript1", ".js", _ => string.Empty, "Web", tags: ["Web"]),
+        General("typescript", Localizer.Get("msg.itemTemplates.nameTypeScriptFile", "TypeScript File"), Localizer.Get("msg.itemTemplates.typescriptDescription", "A TypeScript file."), "TypeScript1", ".ts", _ => string.Empty, "Web", tags: ["Web"]),
     ];
 
     private static ItemTemplate Code(string shortName, string name, string description, string defaultName, Func<ItemTemplateContext, string> content) =>

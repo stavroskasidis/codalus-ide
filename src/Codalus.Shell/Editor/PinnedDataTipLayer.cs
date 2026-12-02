@@ -13,6 +13,7 @@ using Codalus.Shell.Controls;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.Views;
 using Codalus.Workbench.Debugging;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Editor;
 
@@ -257,7 +258,7 @@ public sealed class PinnedDataTipLayer : Canvas
             }
         }
 
-        AutomationProperties.SetName(panel, "Pinned data tips");
+        AutomationProperties.SetName(panel, Localizer.Get("msg.pinnedDataTips.name", "Pinned data tips"));
         return panel;
     }
 
@@ -272,21 +273,21 @@ public sealed class PinnedDataTipLayer : Canvas
 
         return
         [
-            Item(tip.Comment is null ? "Add Comment" : "Edit Comment", "comment", () => EditComment(tip, anchor)),
-            Item("Copy Value", "copy", () => _ = VariableActions.CopyText?.Invoke(tip.Value ?? string.Empty)),
-            Item("Copy Expression", "copy", () => _ = VariableActions.CopyText?.Invoke(tip.Expression)),
-            Item("Add Watch", "watch", () => _ = VariableActions.AddWatch?.Invoke(tip.Expression)),
+            Item(tip.Comment is null ? Localizer.Get("msg.pinnedDataTips.addComment", "Add Comment") : Localizer.Get("msg.pinnedDataTips.editComment", "Edit Comment"), "comment", () => EditComment(tip, anchor)),
+            Item(Localizer.Get("msg.pinnedDataTips.copyValue", "Copy Value"), "copy", () => _ = VariableActions.CopyText?.Invoke(tip.Value ?? string.Empty)),
+            Item(Localizer.Get("msg.pinnedDataTips.copyExpression", "Copy Expression"), "copy", () => _ = VariableActions.CopyText?.Invoke(tip.Expression)),
+            Item(Localizer.Get("msg.pinnedDataTips.addWatch", "Add Watch"), "watch", () => _ = VariableActions.AddWatch?.Invoke(tip.Expression)),
             new Separator(),
-            Item("Unpin", "pin", () => Store.Unpin(tip)),
-            Item("Clear All DataTips", "clear-all", () => _services.RunCommand("debug.clearDataTips")),
+            Item(Localizer.Get("msg.pinnedDataTips.unpin", "Unpin"), "pin", () => Store.Unpin(tip)),
+            Item(Localizer.Get("msg.pinnedDataTips.clearAll", "Clear All DataTips"), "clear-all", () => _services.RunCommand("debug.clearDataTips")),
         ];
     }
 
     /// <summary>The comment, typed in a flyout under the tip: Enter keeps it, Escape cancels.</summary>
     public void EditComment(PinnedDataTip tip, Control anchor)
     {
-        var box = new TextBox { Text = tip.Comment ?? string.Empty, Width = 280, PlaceholderText = "A comment for this data tip" };
-        AutomationProperties.SetName(box, "Comment on " + tip.Expression);
+        var box = new TextBox { Text = tip.Comment ?? string.Empty, Width = 280, PlaceholderText = Localizer.Get("msg.pinnedDataTips.commentPlaceholder", "A comment for this data tip") };
+        AutomationProperties.SetName(box, Localizer.Format("msg.pinnedDataTips.commentOn", "Comment on {0}", tip.Expression));
         var flyout = new Flyout { Content = box, Placement = PlacementMode.Bottom };
         var original = tip.Comment;
         box.KeyDown += (_, e) =>

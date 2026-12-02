@@ -50,4 +50,6 @@ A button whose chosen text the code compares is translated once into a variable,
 
 - **Status and progress lines built in code** (status bar items' text, tooltips and screen reader names, progress titles and reports, the status and message lines of tool windows) do the same.
 
-**Still in English**: labels that view models and pages build for display (rows, headings, choices such as "All threads", document titles), save dialogs' titles, the feature names in the trust messages, and log lines. The pseudo-languages show them.
+- **Labels built in code** (rows, headings, choices, tree nodes, document titles, tooltips, template and scaffolder names, save dialogs) do the same. A value the code writes or compares (an MSBuild value, a setting's value, a git verb) keeps its English and gets a separate label; code compares by an id, or by the same translated text it shows, never by English.
+
+**Still in English**: text sent to an AI model or a tool, log lines and output, exception text, product and technology names, the command line's own messages (read before the display language loads), and a few labels that are also values: Find in Files' Look in choices, Add New Item's categories, interactive rebase's verbs. The pseudo-languages show what's left.

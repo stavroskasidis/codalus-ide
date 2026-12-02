@@ -335,24 +335,24 @@ public sealed partial class ShellHost
     {
         var key = test.Key;
         var menu = new ContextMenu();
-        MenuItem Item(string header, string icon, Action action)
+        MenuItem Item(string header, string icon, Action action, bool whileRunning = false)
         {
             var item = Controls.MenuEntry.Create(header, icon, click: action);
-            item.IsEnabled = !Tests.IsRunning || header.StartsWith("Show", StringComparison.Ordinal);
+            item.IsEnabled = !Tests.IsRunning || whileRunning;
             return item;
         }
 
-        menu.Items.Add(Item("Run", "play", () => _ = RunTestsAsync(TestRunKind.Run, [key])));
-        menu.Items.Add(Item("Debug", "debug", () => _ = RunTestsAsync(TestRunKind.Debug, [key])));
-        menu.Items.Add(Item("Run with Coverage", "coverage", () => _ = RunTestsAsync(TestRunKind.Coverage, [key])));
+        menu.Items.Add(Item(Localizer.Get("msg.testing.run", "Run"), "play", () => _ = RunTestsAsync(TestRunKind.Run, [key])));
+        menu.Items.Add(Item(Localizer.Get("msg.testing.debug", "Debug"), "debug", () => _ = RunTestsAsync(TestRunKind.Debug, [key])));
+        menu.Items.Add(Item(Localizer.Get("msg.testing.runWithCoverage", "Run with Coverage"), "coverage", () => _ = RunTestsAsync(TestRunKind.Coverage, [key])));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Show in Test Explorer", "beaker", () =>
+        menu.Items.Add(Item(Localizer.Get("msg.testing.showInTestExplorer", "Show in Test Explorer"), "beaker", () =>
         {
             if (Tests.Find(key) is { } node)
             {
                 ShowInTestExplorer(node);
             }
-        }));
+        }, whileRunning: true));
         menu.Open(anchor);
     }
 
@@ -504,7 +504,7 @@ public sealed partial class ShellHost
         }
 
         var name = $"TestResults-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.trx";
-        if (await Window.SaveFileAsync("Export Test Results", name, "Test results", ["*.trx"]).ConfigureAwait(true) is not { } file)
+        if (await Window.SaveFileAsync(Localizer.Get("msg.testing.exportTestResults", "Export Test Results"), name, Localizer.Get("msg.testing.testResults", "Test results"), ["*.trx"]).ConfigureAwait(true) is not { } file)
         {
             return;
         }
@@ -536,7 +536,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        if (await Window.SaveFileAsync("Export Coverage", "coverage.cobertura.xml", "Cobertura coverage", ["*.xml"]).ConfigureAwait(true) is not { } file)
+        if (await Window.SaveFileAsync(Localizer.Get("coverageResults.exportCoverage", "Export Coverage"), "coverage.cobertura.xml", Localizer.Get("msg.testing.coberturaCoverage", "Cobertura coverage"), ["*.xml"]).ConfigureAwait(true) is not { } file)
         {
             return;
         }

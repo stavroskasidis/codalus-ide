@@ -443,7 +443,7 @@ public sealed class AiChat(AiService ai)
                     TurnChanged?.Invoke(this, turn);
                     var result = await tools.RunAsync(call, cancellationToken).ConfigureAwait(false);
                     Ai.LogToolCall(call.Name, target, result.Summary ?? (result.IsError ? "error" : "done"));
-                    turn.UpdateLastStep(step => step with { Outcome = result.Summary ?? (result.IsError ? "failed" : "done"), IsError = result.IsError, Diffs = result.Diff is { } diff ? [diff] : step.Diffs });
+                    turn.UpdateLastStep(step => step with { Outcome = result.Summary ?? (result.IsError ? Localizer.Get("msg.aiChat.stepFailed", "failed") : Localizer.Get("msg.aiChat.stepDone", "done")), IsError = result.IsError, Diffs = result.Diff is { } diff ? [diff] : step.Diffs });
                     TurnChanged?.Invoke(this, turn);
                     exchange.Add(new ChatMessageDto("tool", result.Text, null, call.Id, result.IsError));
                 }

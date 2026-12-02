@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Projects;
 
@@ -70,7 +71,13 @@ public static class DotnetFrameworks
     /// </summary>
     public static string? HotReloadUnsupportedReason(string? targetFramework, string? projectName = null) =>
         NetCoreVersion(targetFramework) is { Major: < 6 } || NetFrameworkProjects.IsMoniker(targetFramework)
-            ? $"Hot Reload needs .NET 6 or later: {(projectName is null ? "the project" : projectName)} targets {targetFramework}{(NetFrameworkProjects.IsMoniker(targetFramework) ? " (.NET Framework)" : string.Empty)}."
+            ? (projectName, NetFrameworkProjects.IsMoniker(targetFramework)) switch
+            {
+                (null, true) => Localizer.Format("msg.dotnetFrameworks.hotReloadNeedsNet6ProjectFramework", "Hot Reload needs .NET 6 or later: the project targets {0} (.NET Framework).", targetFramework),
+                (null, false) => Localizer.Format("msg.dotnetFrameworks.hotReloadNeedsNet6Project", "Hot Reload needs .NET 6 or later: the project targets {0}.", targetFramework),
+                (_, true) => Localizer.Format("msg.dotnetFrameworks.hotReloadNeedsNet6NamedFramework", "Hot Reload needs .NET 6 or later: {0} targets {1} (.NET Framework).", projectName, targetFramework),
+                (_, false) => Localizer.Format("msg.dotnetFrameworks.hotReloadNeedsNet6Named", "Hot Reload needs .NET 6 or later: {0} targets {1}.", projectName, targetFramework),
+            }
             : null;
 
     /// <summary>

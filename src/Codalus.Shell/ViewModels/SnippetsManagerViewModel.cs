@@ -16,8 +16,8 @@ public sealed record SnippetRowViewModel(Snippet Snippet)
     /// <summary>Where it comes from: built in, yours, or a plugin's id.</summary>
     public string Source => Snippet.Source switch
     {
-        "builtin" => "Built in",
-        "user" => "Yours",
+        "builtin" => Localizer.Get("msg.snippetsManager.sourceBuiltIn", "Built in"),
+        "user" => Localizer.Get("msg.snippetsManager.sourceYours", "Yours"),
         var plugin => plugin,
     };
 

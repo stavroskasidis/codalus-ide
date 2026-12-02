@@ -1302,7 +1302,7 @@ public sealed class BreakpointRow : ObservableObject
 
     public BreakpointState? State { get; }
 
-    public string Location => Spec is { } spec ? $"{System.IO.Path.GetFileName(spec.Path)}, line {spec.Line}" : $"Function {Function!.Name}";
+    public string Location => Spec is { } spec ? Localizer.Format("msg.debugViewModels.fileLine", "{0}, line {1}", System.IO.Path.GetFileName(spec.Path), spec.Line) : Localizer.Format("msg.debugViewModels.function", "Function {0}", Function!.Name);
 
     public string Labels => Spec?.Labels ?? Function?.Labels ?? string.Empty;
 
@@ -1310,12 +1310,12 @@ public sealed class BreakpointRow : ObservableObject
 
     public string Details => string.Join("; ", new[]
     {
-        (Spec?.Condition ?? Function?.Condition) is { } c ? "when " + c : null,
-        Spec?.HitCondition is { } h ? "hit count " + h : null,
-        Spec?.Filter is { } f ? "filter " + f : null,
-        Spec?.LogMessage is { } m ? "log \"" + m + "\"" : null,
-        Spec?.Temporary == true ? "temporary" : null,
-        Spec?.DependsOn is { } d ? $"after {System.IO.Path.GetFileName(d.Path)}, line {d.Line}" : null,
+        (Spec?.Condition ?? Function?.Condition) is { } c ? Localizer.Format("msg.debugViewModels.when", "when {0}", c) : null,
+        Spec?.HitCondition is { } h ? Localizer.Format("msg.debugViewModels.hitCount", "hit count {0}", h) : null,
+        Spec?.Filter is { } f ? Localizer.Format("msg.debugViewModels.filter", "filter {0}", f) : null,
+        Spec?.LogMessage is { } m ? Localizer.Format("msg.debugViewModels.log", "log \"{0}\"", m) : null,
+        Spec?.Temporary == true ? Localizer.Get("msg.debugViewModels.temporary", "temporary") : null,
+        Spec?.DependsOn is { } d ? Localizer.Format("msg.debugViewModels.afterFileLine", "after {0}, line {1}", System.IO.Path.GetFileName(d.Path), d.Line) : null,
         State is { Verified: false, Message: { } message } ? message : null,
     }.OfType<string>());
 
@@ -1341,7 +1341,24 @@ public sealed class BreakpointRow : ObservableObject
         || Details.Contains(filter, StringComparison.OrdinalIgnoreCase)
         || (Spec?.Path.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false);
 
-    public string AccessibleName => $"Breakpoint {Location}{(Enabled ? string.Empty : ", disabled")}{(HasLabels ? ", labels " + Labels : string.Empty)}{(Details.Length > 0 ? ", " + Details : string.Empty)}";
+    public string AccessibleName
+    {
+        get
+        {
+            var name = Localizer.Format("msg.debugViewModels.breakpointName", "Breakpoint {0}", Location);
+            if (!Enabled)
+            {
+                name = Localizer.Format("msg.debugViewModels.nameDisabled", "{0}, disabled", name);
+            }
+
+            if (HasLabels)
+            {
+                name = Localizer.Format("msg.debugViewModels.nameLabels", "{0}, labels {1}", name, Labels);
+            }
+
+            return Details.Length > 0 ? Localizer.Format("msg.debugViewModels.nameDetails", "{0}, {1}", name, Details) : name;
+        }
+    }
 }
 
 /// <summary>
@@ -1524,7 +1541,7 @@ internal static class VariableEditing
                 return null;
             }
 
-            return "This value can't be changed.";
+            return Localizer.Get("msg.debugViewModels.valueCantBeChanged", "This value can't be changed.");
         }
         catch (Exception ex) when (ex is DapException or DapConnectionLostException or InvalidOperationException)
         {

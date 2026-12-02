@@ -167,7 +167,7 @@ public sealed partial class ShellHost
 
         if (Data.DiscoveredConnections.Count > 0)
         {
-            var group = new DbNodeViewModel(DbNodeKinds.Group, "From the solution", "solution") { Tooltip = "Connection strings in the solution's appsettings files, user secrets and Aspire AppHost" };
+            var group = new DbNodeViewModel(DbNodeKinds.Group, Localizer.Get("msg.data.fromTheSolution", "From the solution"), "solution") { Tooltip = Localizer.Get("msg.data.fromTheSolutionTooltip", "Connection strings in the solution's appsettings files, user secrets and Aspire AppHost") };
             foreach (var connection in Data.DiscoveredConnections)
             {
                 group.Children.Add(ConnectionNode(connection));
@@ -208,7 +208,7 @@ public sealed partial class ShellHost
             {
                 ConnectionId = connection.Id,
                 Database = isCurrent ? null : database,
-                Description = isCurrent ? "current" : null,
+                Description = isCurrent ? Localizer.Get("msg.data.current", "current") : null,
             };
             node.Children.Add(child);
             if (isCurrent)
@@ -223,7 +223,7 @@ public sealed partial class ShellHost
     {
         var schema = await Data.SchemaAsync(id, database, refresh: false, CancellationToken.None).ConfigureAwait(true);
         node.Children.Clear();
-        foreach (var (kind, title, icon) in new[] { (DbObjectKinds.Table, "Tables", "table"), (DbObjectKinds.View, "Views", "view"), (DbObjectKinds.Procedure, "Procedures", "procedure"), (DbObjectKinds.Function, "Functions", "function") })
+        foreach (var (kind, title, icon) in new[] { (DbObjectKinds.Table, Localizer.Get("msg.data.tables", "Tables"), "table"), (DbObjectKinds.View, Localizer.Get("msg.data.views", "Views"), "view"), (DbObjectKinds.Procedure, Localizer.Get("msg.data.procedures", "Procedures"), "procedure"), (DbObjectKinds.Function, Localizer.Get("msg.data.functions", "Functions"), "function") })
         {
             var objects = schema.Objects.Where(o => o.Kind == kind).ToList();
             if (objects.Count == 0 && kind is DbObjectKinds.Procedure or DbObjectKinds.Function)
@@ -259,13 +259,13 @@ public sealed partial class ShellHost
             {
                 ConnectionId = id,
                 Database = database,
-                Description = column.Type + (column.Nullable ? ", null" : ", not null") + (column.IsIdentity ? ", identity" : string.Empty) + (foreign.Contains(column.Name) ? ", FK" : string.Empty),
+                Description = column.Type + (column.Nullable ? Localizer.Get("msg.data.columnNull", ", null") : Localizer.Get("msg.data.columnNotNull", ", not null")) + (column.IsIdentity ? Localizer.Get("msg.data.columnIdentity", ", identity") : string.Empty) + (foreign.Contains(column.Name) ? ", FK" : string.Empty),
             });
         }
 
         if (o.Keys.Length > 0)
         {
-            var keys = new DbNodeViewModel(DbNodeKinds.Folder, "Keys", "folder");
+            var keys = new DbNodeViewModel(DbNodeKinds.Folder, Localizer.Get("msg.data.keys", "Keys"), "folder");
             foreach (var key in o.Keys)
             {
                 keys.Children.Add(new DbNodeViewModel(DbNodeKinds.Key, key.Name, "key")
@@ -279,10 +279,10 @@ public sealed partial class ShellHost
 
         if (o.Indexes.Length > 0)
         {
-            var indexes = new DbNodeViewModel(DbNodeKinds.Folder, "Indexes", "folder");
+            var indexes = new DbNodeViewModel(DbNodeKinds.Folder, Localizer.Get("msg.data.indexes", "Indexes"), "folder");
             foreach (var index in o.Indexes)
             {
-                indexes.Children.Add(new DbNodeViewModel(DbNodeKinds.Index, index.Name, "list") { Description = (index.IsUnique ? "unique (" : "(") + string.Join(", ", index.Columns) + ")" });
+                indexes.Children.Add(new DbNodeViewModel(DbNodeKinds.Index, index.Name, "list") { Description = index.IsUnique ? Localizer.Format("msg.data.uniqueIndex", "unique ({0})", string.Join(", ", index.Columns)) : "(" + string.Join(", ", index.Columns) + ")" });
             }
 
             node.Children.Add(indexes);
@@ -535,7 +535,7 @@ public sealed partial class ShellHost
         {
             if (action == "export")
             {
-                if (await Window.SaveFileAsync("Export Table", table.Table.Name + ".csv", "CSV or JSON", ["*.csv", "*.json"]).ConfigureAwait(true) is not { } path)
+                if (await Window.SaveFileAsync(Localizer.Get("msg.data.exportTable", "Export Table"), table.Table.Name + ".csv", Localizer.Get("msg.data.csvOrJson", "CSV or JSON"), ["*.csv", "*.json"]).ConfigureAwait(true) is not { } path)
                 {
                     return;
                 }

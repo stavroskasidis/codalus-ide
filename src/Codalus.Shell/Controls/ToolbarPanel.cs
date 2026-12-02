@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Controls;
 
@@ -46,8 +47,8 @@ public sealed class ToolbarPanel : Panel
         };
         _overflow.Classes.Add("toolbar");
         _overflow.Classes.Add("overflow");
-        ToolTip.SetTip(_overflow, "More");
-        AutomationProperties.SetName(_overflow, "More toolbar commands");
+        ToolTip.SetTip(_overflow, Localizer.Get("msg.toolbarPanel.more", "More"));
+        AutomationProperties.SetName(_overflow, Localizer.Get("msg.toolbarPanel.moreCommands", "More toolbar commands"));
         _overflow.Click += (_, _) => ShowOverflow();
         // It is the panel's first child but sits at the right end: last in the tab order too, so focusing a tool window
         // doesn't land on it (its focus border showed in the gallery on the Mac).

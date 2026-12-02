@@ -9,6 +9,7 @@ using Codalus.Platform;
 using Codalus.Workbench.Build;
 using Codalus.Workbench.Containers;
 using Codalus.Workbench.Debugging.Remote;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Testing;
 
@@ -95,13 +96,13 @@ public static class TestEnvironments
             {
                 Problem = type switch
                 {
-                    TestEnvironment.Wsl when !OperatingSystem.IsWindows() => "WSL environments run from Windows only.",
+                    TestEnvironment.Wsl when !OperatingSystem.IsWindows() => Localizer.Get("msg.testEnvironments.wslWindowsOnly", "WSL environments run from Windows only."),
                     TestEnvironment.Wsl => null,
-                    TestEnvironment.Docker when environment.DockerImage is null && environment.DockerFile is null => "It names neither a dockerImage nor a dockerFile.",
+                    TestEnvironment.Docker when environment.DockerImage is null && environment.DockerFile is null => Localizer.Get("msg.testEnvironments.noDockerImageOrFile", "It names neither a dockerImage nor a dockerFile."),
                     TestEnvironment.Docker => null,
-                    TestEnvironment.Ssh when SshTarget.Parse(environment.RemoteUri) is null => "Its remoteUri isn't an ssh://user@host:port address.",
+                    TestEnvironment.Ssh when SshTarget.Parse(environment.RemoteUri) is null => Localizer.Get("msg.testEnvironments.badRemoteUri", "Its remoteUri isn't an ssh://user@host:port address."),
                     TestEnvironment.Ssh => null,
-                    _ => $"The type '{type}' isn't one of wsl, docker and ssh.",
+                    _ => Localizer.Format("msg.testEnvironments.unknownType", "The type '{0}' isn't one of wsl, docker and ssh.", type),
                 },
             });
         }

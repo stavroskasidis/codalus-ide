@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Aspire;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Output;
 
 namespace Codalus.Shell.ViewModels;
@@ -11,7 +12,7 @@ public sealed record AspireResourceRow(AspireResource Resource)
 {
     public string Name => Resource.DisplayName;
 
-    public string Detail => string.Join(" · ", new[] { Resource.Type, Resource.State ?? "Unknown", string.Join(", ", Resource.Urls.Where(u => !u.IsInternal).Select(u => u.Url)) }.Where(s => s.Length > 0));
+    public string Detail => string.Join(" · ", new[] { Resource.Type, Resource.State ?? Localizer.Get("msg.aspire.unknown", "Unknown"), string.Join(", ", Resource.Urls.Where(u => !u.IsInternal).Select(u => u.Url)) }.Where(s => s.Length > 0));
 
     /// <summary>● running, ◐ starting or waiting, ✕ failed, ○ otherwise.</summary>
     public string StateGlyph => Resource.State switch
@@ -22,7 +23,7 @@ public sealed record AspireResourceRow(AspireResource Resource)
         _ => "○",
     };
 
-    public string AccessibleName => $"{Resource.DisplayName}, {Resource.Type}, {Resource.State ?? "state unknown"}";
+    public string AccessibleName => Localizer.Format("msg.aspire.resourceAccessibleName", "{0}, {1}, {2}", Resource.DisplayName, Resource.Type, Resource.State ?? Localizer.Get("msg.aspire.stateUnknown", "state unknown"));
 }
 
 /// <summary>
@@ -36,7 +37,7 @@ public sealed class AspireViewModel(Action<Uri> browse, Func<AspireResource, Tas
 
     private AspireResourceClient? _client;
     private AspireResourceRow? _selected;
-    private string? _status = "No AppHost is running. Start an Aspire AppHost project (F5 or Ctrl+F5) to see its resources here.";
+    private string? _status = Localizer.Get("msg.aspire.noAppHostRunning", "No AppHost is running. Start an Aspire AppHost project (F5 or Ctrl+F5) to see its resources here.");
     private OutputChannel? _console;
     private string? _dashboard;
     private CancellationTokenSource? _logWatch;
@@ -139,11 +140,11 @@ public sealed class AspireViewModel(Action<Uri> browse, Func<AspireResource, Tas
         _logWatch?.Cancel();
         _client = null;
         OnPropertyChanged(nameof(IsRunning));
-        Status = AppHost is null ? Status : $"{AppHost} has stopped.";
+        Status = AppHost is null ? Status : Localizer.Format("msg.aspire.appHostHasStopped", "{0} has stopped.", AppHost);
     }
 
     private void UpdateStatus() =>
-        Status = _client is null ? Status : Resources.Count == 0 ? $"{AppHost} is starting…" : null;
+        Status = _client is null ? Status : Resources.Count == 0 ? Localizer.Format("msg.aspire.appHostIsStarting", "{0} is starting…", AppHost) : null;
 
     public void Dispose()
     {
@@ -252,7 +253,7 @@ public sealed class AspireViewModel(Action<Uri> browse, Func<AspireResource, Tas
 
         foreach (var url in row.Resource.Urls)
         {
-            Properties.Add(new ContainerPropertyRow("url " + url.Name, url.Url + (url.IsInternal ? " (internal)" : string.Empty)));
+            Properties.Add(new ContainerPropertyRow("url " + url.Name, url.IsInternal ? Localizer.Format("msg.aspire.internalUrl", "{0} (internal)", url.Url) : url.Url));
         }
 
         foreach (var (name, value) in row.Resource.Properties.Where(p => p.Value.Length > 0))
@@ -402,7 +403,7 @@ public sealed class AspireViewModel(Action<Uri> browse, Func<AspireResource, Tas
     {
         if (_selected is not { } row || _client is not { } client)
         {
-            return "No resource is selected.";
+            return Localizer.Get("msg.aspire.noResourceIsSelected", "No resource is selected.");
         }
 
         try

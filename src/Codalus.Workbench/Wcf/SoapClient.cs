@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Wcf;
 
@@ -29,7 +30,7 @@ public sealed record SoapResponse(
 {
     /// <summary>One line: "200 OK, 12 ms" or "Fault s:Client: Division by zero".</summary>
     public string Summary => IsFault
-        ? $"Fault {FaultCode}: {FaultReason} ({StatusCode}, {(int)Elapsed.TotalMilliseconds} ms)"
+        ? Localizer.Format("msg.soapClient.faultSummary", "Fault {0}: {1} ({2}, {3} ms)", FaultCode, FaultReason, StatusCode, (int)Elapsed.TotalMilliseconds)
         : $"{StatusCode}, {(int)Elapsed.TotalMilliseconds} ms";
 
     /// <summary>Reads a response body: a SOAP envelope (1.1 or 1.2), or anything else as text.</summary>

@@ -1,4 +1,5 @@
 using Codalus.Projects.Protocol;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Projects;
 
@@ -29,7 +30,7 @@ public static class WindowsDesktopProjects
 
     /// <summary>What the project is, for messages: "WPF", "Windows Forms", "WinUI 3", or null for another Windows project.</summary>
     public static string? Kind(ProjectInfo project) =>
-        project.UsesWpf && project.UsesWindowsForms ? "WPF and Windows Forms"
+        project.UsesWpf && project.UsesWindowsForms ? Localizer.Format("msg.windowsDesktopProjects.bothKinds", "{0} and {1}", "WPF", "Windows Forms")
         : project.UsesWpf ? "WPF"
         : project.UsesWindowsForms ? "Windows Forms"
         : project.UsesWinUI ? "WinUI 3"

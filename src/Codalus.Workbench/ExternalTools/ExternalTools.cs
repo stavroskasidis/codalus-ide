@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Output;
 
 namespace Codalus.Workbench.ExternalTools;
@@ -45,26 +46,26 @@ public static partial class ExternalToolStore
     public const string FileName = "externalTools.json";
 
     /// <summary>The macros the shell fills in (plugins add more, plugin API 0.2.8).</summary>
-    public static IReadOnlyList<ToolMacro> Macros { get; } =
+    public static IReadOnlyList<ToolMacro> Macros =>
     [
-        new("ItemPath", "The full path of the current file (the active document, or the Solution Explorer's selection)."),
-        new("ItemDir", "The folder of the current file, ending with a separator."),
-        new("ItemFileName", "The current file's name without its extension."),
-        new("ItemExt", "The current file's extension."),
-        new("ProjectDir", "The current project's folder, ending with a separator."),
-        new("ProjectFileName", "The current project's file name."),
-        new("ProjectPath", "The current project's full path."),
-        new("SolutionDir", "The solution's (or the open folder's) folder, ending with a separator."),
-        new("SolutionFileName", "The solution's file name."),
-        new("TargetPath", "The current project's build output (the assembly)."),
-        new("TargetDir", "The folder of the build output, ending with a separator."),
-        new("TargetName", "The build output's name without its extension."),
-        new("TargetExt", "The build output's extension."),
-        new("BinDir", "The current project's bin folder, ending with a separator."),
-        new("CurLine", "The caret's line in the active editor (1-based)."),
-        new("CurCol", "The caret's column in the active editor (1-based)."),
-        new("CurText", "The word at the caret."),
-        new("SelText", "The active editor's selected text."),
+        new("ItemPath", Localizer.Get("msg.externalTools.macroItemPath", "The full path of the current file (the active document, or the Solution Explorer's selection).")),
+        new("ItemDir", Localizer.Get("msg.externalTools.macroItemDir", "The folder of the current file, ending with a separator.")),
+        new("ItemFileName", Localizer.Get("msg.externalTools.macroItemFileName", "The current file's name without its extension.")),
+        new("ItemExt", Localizer.Get("msg.externalTools.macroItemExt", "The current file's extension.")),
+        new("ProjectDir", Localizer.Get("msg.externalTools.macroProjectDir", "The current project's folder, ending with a separator.")),
+        new("ProjectFileName", Localizer.Get("msg.externalTools.macroProjectFileName", "The current project's file name.")),
+        new("ProjectPath", Localizer.Get("msg.externalTools.macroProjectPath", "The current project's full path.")),
+        new("SolutionDir", Localizer.Get("msg.externalTools.macroSolutionDir", "The solution's (or the open folder's) folder, ending with a separator.")),
+        new("SolutionFileName", Localizer.Get("msg.externalTools.macroSolutionFileName", "The solution's file name.")),
+        new("TargetPath", Localizer.Get("msg.externalTools.macroTargetPath", "The current project's build output (the assembly).")),
+        new("TargetDir", Localizer.Get("msg.externalTools.macroTargetDir", "The folder of the build output, ending with a separator.")),
+        new("TargetName", Localizer.Get("msg.externalTools.macroTargetName", "The build output's name without its extension.")),
+        new("TargetExt", Localizer.Get("msg.externalTools.macroTargetExt", "The build output's extension.")),
+        new("BinDir", Localizer.Get("msg.externalTools.macroBinDir", "The current project's bin folder, ending with a separator.")),
+        new("CurLine", Localizer.Get("msg.externalTools.macroCurLine", "The caret's line in the active editor (1-based).")),
+        new("CurCol", Localizer.Get("msg.externalTools.macroCurCol", "The caret's column in the active editor (1-based).")),
+        new("CurText", Localizer.Get("msg.externalTools.macroCurText", "The word at the caret.")),
+        new("SelText", Localizer.Get("msg.externalTools.macroSelText", "The active editor's selected text.")),
     ];
 
     public static IReadOnlyList<ExternalTool> Load(string path)

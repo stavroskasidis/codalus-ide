@@ -1,4 +1,5 @@
 using System.Globalization;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Debugging;
 
@@ -68,15 +69,15 @@ public static class HotReloadDebugChoice
             // TODO(issue): widen once CI validates another band (SDK 9, 10.0.1xx-3xx): their dotnet watch words its
             // messages and treats the hosted app differently.
             return new(HotReloadDebugMode.Launched, sdkVersion is null
-                ? "Hot Reload while debugging a Blazor Web App needs the .NET SDK 10.0.400 or later, and the solution's SDK version couldn't be read: debugging without Hot Reload."
-                : $"Hot Reload while debugging a Blazor Web App needs the .NET SDK 10.0.400 or later; the solution uses {sdkVersion}: debugging without Hot Reload.");
+                ? Localizer.Get("msg.hotReloadDebugChoice.sdkVersionUnknown", "Hot Reload while debugging a Blazor Web App needs the .NET SDK 10.0.400 or later, and the solution's SDK version couldn't be read: debugging without Hot Reload.")
+                : Localizer.Format("msg.hotReloadDebugChoice.sdkTooOld", "Hot Reload while debugging a Blazor Web App needs the .NET SDK 10.0.400 or later; the solution uses {0}: debugging without Hot Reload.", sdkVersion));
         }
 
         // TODO(issue): debug the server's startup code in this mode too, once dotnet/sdk has a supported way to learn
         // the app's process and to add a startup hook beside its agent (`dotnet run -e` replaces DOTNET_STARTUP_HOOKS).
         if (startupBreakpoint is not null)
         {
-            return new(HotReloadDebugMode.Launched, $"{Path.GetFileName(startupBreakpoint)} has breakpoints, so the server starts under the debugger to stop in its startup code: debugging without Hot Reload (remove them, or Restart, to debug with Hot Reload).");
+            return new(HotReloadDebugMode.Launched, Localizer.Format("msg.hotReloadDebugChoice.startupBreakpoints", "{0} has breakpoints, so the server starts under the debugger to stop in its startup code: debugging without Hot Reload (remove them, or Restart, to debug with Hot Reload).", Path.GetFileName(startupBreakpoint)));
         }
 
         return platformFallback is not null ? new(HotReloadDebugMode.PageOnly, platformFallback) : new(HotReloadDebugMode.Watched);

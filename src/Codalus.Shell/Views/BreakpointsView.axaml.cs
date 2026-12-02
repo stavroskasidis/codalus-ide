@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Codalus.Shell.Controls;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
@@ -57,13 +58,13 @@ public sealed partial class BreakpointsView : UserControl, IPaneView
             var items = new List<Control>();
             if (row.Spec is not null)
             {
-                items.Add(Item("Go To Source", "go-to", () => _ = vm.OpenAsync(row)));
+                items.Add(Item(Localizer.Get("msg.breakpointsView.goToSource", "Go To Source"), "go-to", () => _ = vm.OpenAsync(row)));
             }
 
-            items.Add(Item(row.Enabled ? "Disable" : "Enable", row.Enabled ? "breakpoint-hollow" : "breakpoint-solid", () => row.Enabled = !row.Enabled));
-            items.Add(Item("Edit Labels…", "tag", () => _ = EditLabelsAsync(vm, row)));
+            items.Add(Item(row.Enabled ? Localizer.Get("msg.breakpointsView.disable", "Disable") : Localizer.Get("msg.breakpointsView.enable", "Enable"), row.Enabled ? "breakpoint-hollow" : "breakpoint-solid", () => row.Enabled = !row.Enabled));
+            items.Add(Item(Localizer.Get("msg.breakpointsView.editLabels", "Edit Labels…"), "tag", () => _ = EditLabelsAsync(vm, row)));
             items.Add(new Separator());
-            items.Add(Item("Delete", "trash", () => vm.Remove(row)));
+            items.Add(Item(Localizer.Get("msg.breakpointsView.delete", "Delete"), "trash", () => vm.Remove(row)));
             new ContextMenu { ItemsSource = items }.Open(List);
             e.Handled = true;
         };

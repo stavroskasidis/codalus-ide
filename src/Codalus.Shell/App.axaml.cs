@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Codalus.Shell.Views;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell;
 
@@ -91,7 +92,7 @@ public sealed class App : Application
         {
             shell.Workbench.Log.AppendLine($"[unhandled] {e.Exception}");
             Infrastructure.CrashReporter.Write("error", e.Exception.ToString());
-            shell.ReportError($"An unexpected error occurred: {e.Exception.Message}");
+            shell.ReportError(Localizer.Format("msg.app.unexpectedError", "An unexpected error occurred: {0}", e.Exception.Message));
             e.Handled = true;
         }
     }

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -9,7 +10,7 @@ public sealed record TaskRow(string Token, string Text, string Path, int Line)
 {
     public string File => System.IO.Path.GetFileName(Path);
 
-    public string AccessibleName => $"{Token}: {Text}, {File} line {Line}";
+    public string AccessibleName => Localizer.Format("msg.taskList.rowName", "{0}: {1}, {2} line {3}", Token, Text, File, Line);
 }
 
 /// <summary>
@@ -90,7 +91,7 @@ public sealed class TaskListViewModel(Func<CancellationToken, Task<FilesToSearch
 
             // Any of the tokens as a word: most files and lines have none, and are skipped without a string per line.
             var anyToken = new Regex("(" + string.Join('|', words) + @")\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-            Summary = "Listing the solution's files…";
+            Summary = Localizer.Get("msg.taskList.listingFiles", "Listing the solution's files…");
             var (all, texts) = await files(token).ConfigureAwait(true);
             var paths = await Task.Run(() => all.Where(f => s_textExtensions.Contains(System.IO.Path.GetExtension(f))).ToList(), token).ConfigureAwait(true);
             if (token.IsCancellationRequested)
@@ -98,7 +99,7 @@ public sealed class TaskListViewModel(Func<CancellationToken, Task<FilesToSearch
                 return; // a newer refresh shows its own
             }
 
-            Summary = $"Scanning {paths.Count} files…";
+            Summary = Localizer.Format("msg.taskList.scanningFiles", "Scanning {0} files…", paths.Count);
             var found = await Task.Run(() => Scan(paths, texts, regex, anyToken, token), token).ConfigureAwait(true);
             if (token.IsCancellationRequested)
             {
@@ -154,7 +155,7 @@ public sealed class TaskListViewModel(Func<CancellationToken, Task<FilesToSearch
                 {
                     var token = match.Groups[1].Value.ToUpperInvariant();
                     var description = match.Groups[2].Value.Replace("*/", string.Empty, StringComparison.Ordinal).Replace("-->", string.Empty, StringComparison.Ordinal).Trim();
-                    rows.Add(new TaskRow(token, description.Length == 0 ? "(no description)" : description, path, line));
+                    rows.Add(new TaskRow(token, description.Length == 0 ? Localizer.Get("msg.taskList.noDescription", "(no description)") : description, path, line));
                     if (rows.Count >= MaxTasks)
                     {
                         return rows;
@@ -170,7 +171,9 @@ public sealed class TaskListViewModel(Func<CancellationToken, Task<FilesToSearch
     {
         // One reset: a row at a time raised a change for each, up to 5,000 per keystroke in the filter.
         Rows.Reset(_all.Where(r => _filter.Length == 0 || r.Text.Contains(_filter, StringComparison.OrdinalIgnoreCase) || r.File.Contains(_filter, StringComparison.OrdinalIgnoreCase) || r.Token.Equals(_filter, StringComparison.OrdinalIgnoreCase)));
-        Summary = _all.Count == 0 ? "No tasks in the solution's files." : $"{_all.Count} task(s){(Rows.Count < _all.Count ? $", {Rows.Count} shown" : string.Empty)}.";
+        Summary = _all.Count == 0 ? Localizer.Get("msg.taskList.noTasks", "No tasks in the solution's files.")
+            : Rows.Count < _all.Count ? Localizer.Format("msg.taskList.tasksShown", "{0} task(s), {1} shown.", _all.Count, Rows.Count)
+            : Localizer.Format("msg.taskList.tasks", "{0} task(s).", _all.Count);
     }
 
     public Task OpenAsync(TaskRow row) => open(row.Path, new Position(row.Line - 1, 0));

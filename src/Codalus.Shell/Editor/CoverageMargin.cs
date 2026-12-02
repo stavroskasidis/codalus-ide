@@ -1,4 +1,3 @@
-using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -8,6 +7,7 @@ using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Testing;
 
 namespace Codalus.Shell.Editor;
@@ -129,14 +129,17 @@ public sealed class CoverageMargin : AbstractMargin, IBackgroundRenderer
     /// <summary>The hover text of a line.</summary>
     internal static string Describe(CoverageLine line)
     {
+        var hits = line.Hits == 1
+            ? Localizer.Format("msg.coverageMargin.hit", "{0} hit", line.Hits)
+            : Localizer.Format("msg.coverageMargin.hits", "{0} hits", line.Hits);
         var text = line.State switch
         {
-            LineCoverageState.Covered => string.Format(CultureInfo.CurrentCulture, "Covered ({0} {1})", line.Hits, line.Hits == 1 ? "hit" : "hits"),
-            LineCoverageState.Partial => string.Format(CultureInfo.CurrentCulture, "Partly covered ({0} {1})", line.Hits, line.Hits == 1 ? "hit" : "hits"),
-            _ => "Not covered",
+            LineCoverageState.Covered => Localizer.Format("msg.coverageMargin.covered", "Covered ({0})", hits),
+            LineCoverageState.Partial => Localizer.Format("msg.coverageMargin.partlyCovered", "Partly covered ({0})", hits),
+            _ => Localizer.Get("msg.coverageMargin.notCovered", "Not covered"),
         };
         return line.BranchesTotal > 0
-            ? text + string.Format(CultureInfo.CurrentCulture, ", {0} of {1} branches", line.BranchesCovered, line.BranchesTotal)
+            ? Localizer.Format("msg.coverageMargin.withBranches", "{0}, {1} of {2} branches", text, line.BranchesCovered, line.BranchesTotal)
             : text;
     }
 

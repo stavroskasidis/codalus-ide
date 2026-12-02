@@ -110,7 +110,7 @@ public sealed class PluginRowViewModel(PluginDescription plugin, bool turnedOff,
 
     public ICommand UninstallCommand => new RelayCommand(_ => actions?.Uninstall?.Invoke(plugin.Id));
 
-    public string ToggleTitle => turnedOff ? "Turn On" : "Turn Off";
+    public string ToggleTitle => turnedOff ? Localizer.Get("msg.toolViews.turnOn", "Turn On") : Localizer.Get("msg.toolViews.turnOff", "Turn Off");
 
     public bool CanToggle => setTurnedOff is not null && plugin.State is not (PluginState.Invalid or PluginState.Incompatible);
 

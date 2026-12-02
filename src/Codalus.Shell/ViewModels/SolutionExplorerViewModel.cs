@@ -169,8 +169,8 @@ public sealed class ExplorerRowViewModel(ExplorerNode node, int depth, bool expa
         get
         {
             var detail = _node.Detail is { } d ? " " + d : string.Empty;
-            var warning = _node.IsWarning ? ", warning" : string.Empty;
-            var excluded = _node.IsExcluded ? ", not in the project" : string.Empty;
+            var warning = _node.IsWarning ? ", " + Localizer.Get("msg.solutionExplorerViewModel.nameWarning", "warning") : string.Empty;
+            var excluded = _node.IsExcluded ? ", " + Localizer.Get("msg.solutionExplorerViewModel.nameNotInProject", "not in the project") : string.Empty;
             var git = GitDescription(_gitState) is { } state ? ", " + state : string.Empty;
             return $"{_node.Name}{detail}{warning}{excluded}{git}";
         }
@@ -1955,8 +1955,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             {
                 // The folder view: a folder the search's listing didn't go into (node_modules, or one past its limit) has
                 // nothing to show, and showed as an empty folder (M57).
-                rows.Add((new ExplorerNode(node.Id + "|unsearched", ExplorerNodeKind.Message, Localizer.Get("msg.solutionExplorerViewModel.notSearched",
-                    "Not searched. Clear the search box and expand the folder to see what is in it.")) { Icon = "dot", IsMuted = true }, depth + 1));
+                rows.Add((new ExplorerNode(node.Id + "|unsearched", ExplorerNodeKind.Message, Localizer.Get("msg.solutionExplorerViewModel.notSearched", "Not searched. Clear the search box and expand the folder to see what is in it.")) { Icon = "dot", IsMuted = true }, depth + 1));
             }
 
             return true;
@@ -2774,7 +2773,7 @@ public sealed class SolutionExplorerViewModel : ObservableObject
         }
     }
 
-    private static string TrashName => OperatingSystem.IsWindows() ? "Recycle Bin" : "Trash";
+    private static string TrashName => OperatingSystem.IsWindows() ? Localizer.Get("msg.solutionExplorerViewModel.recycleBin", "Recycle Bin") : Localizer.Get("msg.solutionExplorerViewModel.trash", "Trash");
 
     public void Cut() => _clipboard = Node is { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Folder, Path: { } path, IsLinked: false } ? ([path], true) : _clipboard;
 

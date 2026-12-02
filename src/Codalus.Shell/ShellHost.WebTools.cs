@@ -30,7 +30,7 @@ public sealed partial class ShellHost
     /// <summary>Add New Scaffolded Item, for the selected project (or folder), or <paramref name="project"/>.</summary>
     public ScaffoldViewModel? OpenAddScaffoldedItem(string? project = null, string? folder = null)
     {
-        if (!RequireTrustedSolution("Scaffolding"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.webTools.scaffoldingFeature", "Scaffolding")))
         {
             return null;
         }
@@ -48,7 +48,7 @@ public sealed partial class ShellHost
         }
 
         var viewModel = new ScaffoldViewModel(chosen.Item1, chosen.Item2, RunScaffolderAsync, InstallScaffoldingAsync);
-        Layout.OpenDocument(new SolutionManagementDocument("scaffold", "Add New Scaffolded Item", viewModel), focus: true);
+        Layout.OpenDocument(new SolutionManagementDocument("scaffold", Localizer.Get("msg.webTools.addNewScaffoldedItem", "Add New Scaffolded Item"), viewModel), focus: true);
         _ = LoadScaffoldStateAsync(viewModel);
         return viewModel;
     }
@@ -154,7 +154,7 @@ public sealed partial class ShellHost
     /// </summary>
     public ServiceReferencesViewModel? OpenServiceReferences(string? project = null, string? kind = null)
     {
-        if (!RequireTrustedSolution("Service references"))
+        if (!RequireTrustedSolution(Localizer.Get("serviceReferences.serviceReferences", "Service references")))
         {
             return null;
         }
@@ -183,7 +183,7 @@ public sealed partial class ShellHost
             viewModel.KindLabel = "WCF";
         }
 
-        Layout.OpenDocument(new SolutionManagementDocument(id, $"Service References ({Path.GetFileNameWithoutExtension(chosen)})", viewModel), focus: true);
+        Layout.OpenDocument(new SolutionManagementDocument(id, Localizer.Format("msg.webTools.serviceReferencesTitle", "Service References ({0})", Path.GetFileNameWithoutExtension(chosen)), viewModel), focus: true);
         _ = viewModel.RunAsync("reload");
         return viewModel;
     }

@@ -15,8 +15,25 @@ public sealed record ErrorListRow(string Icon, string Code, string Description, 
 {
     public string Source { get; init; } = ErrorListViewModel.IntelliSenseSource;
 
+    /// <summary>The <see cref="Source"/> as the Error List shows it (translated; the source itself is compared).</summary>
+    public string SourceLabel => ErrorListViewModel.SourceLabel(Source);
+
     /// <summary>"error CS0103: …, Program.cs line 4"; a diagnostic without a code (a project that can't build, M43a) reads "error: …".</summary>
-    public string AccessibleName => $"{Icon}{(Code.Length > 0 ? " " + Code : string.Empty)}: {Description}, {File} line {Line}";
+    public string AccessibleName
+    {
+        get
+        {
+            var severity = Icon switch
+            {
+                "error" => Localizer.Get("msg.errorList.severityError", "error"),
+                "warning" => Localizer.Get("msg.errorList.severityWarning", "warning"),
+                _ => Localizer.Get("msg.errorList.severityMessage", "message"),
+            };
+            return Code.Length > 0
+                ? Localizer.Format("msg.errorList.rowWithCodeAccessibleName", "{0} {1}: {2}, {3} line {4}", severity, Code, Description, File, Line)
+                : Localizer.Format("msg.errorList.rowAccessibleName", "{0}: {1}, {2} line {3}", severity, Description, File, Line);
+        }
+    }
 
     public string Location => $"{File}({Line},{Column})";
 
@@ -308,11 +325,20 @@ public sealed class ErrorListViewModel : ObservableObject
     /// <summary>Whether the rows shown are being built again (tests).</summary>
     internal bool IsRefreshing => _computing || _filterRefresh?.IsPending == true || _buildRefresh?.IsEnabled == true;
 
-    public string ErrorsLabel => _errors == 1 ? "1 Error" : $"{_errors} Errors";
+    public string ErrorsLabel => _errors == 1 ? Localizer.Get("msg.errorList.oneError", "1 Error") : Localizer.Format("msg.errorList.errors", "{0} Errors", _errors);
 
-    public string WarningsLabel => _warnings == 1 ? "1 Warning" : $"{_warnings} Warnings";
+    public string WarningsLabel => _warnings == 1 ? Localizer.Get("msg.errorList.oneWarning", "1 Warning") : Localizer.Format("msg.errorList.warnings", "{0} Warnings", _warnings);
 
-    public string MessagesLabel => _messages == 1 ? "1 Message" : $"{_messages} Messages";
+    public string MessagesLabel => _messages == 1 ? Localizer.Get("msg.errorList.oneMessage", "1 Message") : Localizer.Format("msg.errorList.messages", "{0} Messages", _messages);
+
+    /// <summary>A row's source as the Error List shows it: the sources are compared, their labels translated.</summary>
+    public static string SourceLabel(string source) => source switch
+    {
+        BuildSource => Localizer.Get("msg.errorList.sourceBuild", "Build"),
+        BothSources => Localizer.Get("errorList.buildIntellisense", "Build + IntelliSense"),
+        BindingSource => Localizer.Get("msg.errorList.sourceBinding", "Binding"),
+        _ => source, // IntelliSense, Hot Reload, XAML Hot Reload: names
+    };
 
     public bool IsEmpty => Rows.Count == 0;
 
@@ -631,6 +657,7 @@ public sealed class ErrorListViewModel : ObservableObject
                 _ => Localizer.Get("errorList.noCode", "(no code)"),
             },
             "file" => $"{first.File} — {Path.GetDirectoryName(key)}",
+            "source" => SourceLabel(key),
             _ => key,
         };
 
