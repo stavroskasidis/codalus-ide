@@ -33,6 +33,7 @@ internal sealed partial class UiStallMonitor : IDisposable
     private double _stalled;
     private long _firstSent;
     private long _waitingSince;
+    private long _posted;
     private long _waitingPausedTicks;
     private volatile Func<TimeSpan> _pauseDuration = GC.GetTotalPauseDuration;
     private long _resetAt;
@@ -135,6 +136,14 @@ internal sealed partial class UiStallMonitor : IDisposable
     internal long WaitingSince => Interlocked.Read(ref _waitingSince);
 
     /// <summary>
+    /// When the newest probe handed to the dispatcher was posted (its <see cref="WaitingSince"/>; 0 before the first). A probe
+    /// reads as waiting from just before it's posted, so a test that runs the UI thread's jobs once a probe reads as
+    /// waiting first waits for this: the monitor's thread can be held between the two, and the jobs ran without the
+    /// probe (Windows CI, PR 652's run 46788728245: "posted 0 ms ago still reads as waiting after the UI thread ran it").
+    /// </summary>
+    internal long ProbePosted => Interlocked.Read(ref _posted);
+
+    /// <summary>
     /// How long the probe on its way has waited so far, without the garbage collector's pauses since it was posted, as the
     /// monitor will record it (0 when none waits). A hold measured by the clock alone recorded less when a collection paused
     /// the process inside it: a 300 ms hold measured under a 100 ms budget (Linux CI, the 1.1.0 release run 46203534727,
@@ -213,6 +222,7 @@ internal sealed partial class UiStallMonitor : IDisposable
                 Interlocked.CompareExchange(ref _waitingSince, 0, sent);
                 answered.Set();
             }, DispatcherPriority.Input);
+            Interlocked.Exchange(ref _posted, sent);
             Interlocked.CompareExchange(ref _firstSent, sent, 0);
 
             jobs.Clear();
