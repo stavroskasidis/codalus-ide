@@ -11,8 +11,22 @@
 #   5. checks that the installed app is now N+1, then uninstalls it.
 # The app reads the feed from a folder (CODALUS_UPDATE_SOURCE) and trusts the throwaway key for that folder only
 # (CODALUS_UPDATE_TEST_KEY).
-# Usage: eng/test-update.sh [work folder]   (default: artifacts/update-test). Needs what eng/package.sh needs, and openssl.
+# Usage: eng/test-update.sh [--phase build-old|build-new|test] [work folder]   (default: artifacts/update-test). Needs what
+# eng/package.sh needs, and openssl. Without --phase it runs all three; CI runs each as a step of its own, so each has a
+# limit sized to its work (the two builds take 12 to 29 minutes each, the test under one), and a step that runs over
+# names its phase. A phase after the first reuses the work folder (the key, the builds) the ones before left.
 set -euo pipefail
+
+phase=all
+if [ "${1:-}" = --phase ]; then
+  phase="${2:-}"
+  shift 2 || true
+fi
+case "$phase" in
+  all | build-old | build-new | test) ;;
+  *) echo "error: --phase is build-old, build-new or test, not '$phase'" >&2; exit 2 ;;
+esac
+runs() { [ "$phase" = all ] || [ "$phase" = "$1" ]; }
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 work="${1:-$repo/artifacts/update-test}"
@@ -23,30 +37,43 @@ new="$base-test.2"
 fail() { echo "error: $*" >&2; exit 1; }
 native() { if command -v cygpath > /dev/null; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 
-[ "$(uname -s)" != Darwin ] || hdiutil detach -quiet -force "$work/home-volume" > /dev/null 2>&1 || true # a run that was stopped
-rm -rf "$work"
-mkdir -p "$work"
-echo "== A throwaway feed key"
-openssl ecparam -name prime256v1 -genkey -noout -out "$work/key.pem" 2> /dev/null
+if runs build-old; then
+  [ "$(uname -s)" != Darwin ] || hdiutil detach -quiet -force "$work/home-volume" > /dev/null 2>&1 || true # a run that was stopped
+  rm -rf "$work"
+  mkdir -p "$work"
+  echo "== A throwaway feed key"
+  openssl ecparam -name prime256v1 -genkey -noout -out "$work/key.pem" 2> /dev/null
+fi
+[ -f "$work/key.pem" ] || fail "$work has no feed key: run --phase build-old first"
 public_key="$(openssl pkey -in "$work/key.pem" -pubout -outform DER | openssl base64 -A)"
 CODALUS_FEED_KEY="$(cat "$work/key.pem")"
 export CODALUS_FEED_KEY
 # Its own output folder: the release packages in artifacts/packages stay as they are.
 export CODALUS_PACKAGES_OUT="$work/out"
 
-echo "== Building $old"
-bash "$repo/eng/package.sh" "$old" test > "$work/package-old.log" 2>&1 || { tail -40 "$work/package-old.log"; fail "packaging $old failed"; }
-cp -R "$work/out" "$work/old"
-echo "== Building $new (with a delta against $old)"
-CODALUS_PREVIOUS_RELEASE="$work/old/velopack" bash "$repo/eng/package.sh" "$new" test > "$work/package-new.log" 2>&1 \
-  || { tail -40 "$work/package-new.log"; fail "packaging $new failed"; }
-cp -R "$work/out" "$work/new"
+if runs build-old; then
+  echo "== Building $old"
+  bash "$repo/eng/package.sh" "$old" test > "$work/package-old.log" 2>&1 || { tail -40 "$work/package-old.log"; fail "packaging $old failed"; }
+  rm -rf "$work/old"
+  cp -R "$work/out" "$work/old"
+fi
+if runs build-new; then
+  [ -d "$work/old/velopack" ] || fail "$work has no build of $old: run --phase build-old first"
+  echo "== Building $new (with a delta against $old)"
+  CODALUS_PREVIOUS_RELEASE="$work/old/velopack" bash "$repo/eng/package.sh" "$new" test > "$work/package-new.log" 2>&1 \
+    || { tail -40 "$work/package-new.log"; fail "packaging $new failed"; }
+  rm -rf "$work/new"
+  cp -R "$work/out" "$work/new"
+fi
+runs test || exit 0
 feed="$work/new/velopack"
+[ -d "$feed" ] || fail "$work has no build of $new: run --phase build-new first"
 ls "$feed"
 ls "$feed"/*-delta.nupkg > /dev/null 2>&1 || echo "warning: no delta package was built" >&2
 
 # A copy of the feed whose JSON changed after it was signed.
 tampered="$work/tampered"
+rm -rf "$tampered"
 cp -R "$feed" "$tampered"
 for file in "$tampered"/releases.*.json; do
   sed -i.bak -e 's/"Size":/"Size":1/' "$file" && rm -f "$file.bak"
