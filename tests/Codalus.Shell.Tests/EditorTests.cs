@@ -256,6 +256,9 @@ public class EditorTests
         Assert.Contains("public double Size { get; }", shapes.Model.Text.Text, StringComparison.Ordinal);
         Assert.True(shapes.Model.IsModified);
 
+        // The focus is back in the editor, its caret live (#597).
+        await ShellFixture.PumpUntil(() => shapes.Editor.TextArea.IsKeyboardFocusWithin, describe: () => $"the focus is on {f.Window.FocusManager?.GetFocusedElement()}");
+
         // Find All References into the References window.
         MoveCaret(shapes, "class Circle", "class C".Length);
         await f.Shell.FindReferencesAsync();

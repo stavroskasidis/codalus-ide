@@ -88,8 +88,8 @@ public sealed class WinFormsDesignerService
     public const string DesignerVariable = "CODALUS_WINFORMS_DESIGNER";
 
     /// <summary>Off Windows, why a form opens as code (D31).</summary>
-    public const string WindowsOnlyMessage =
-        "The Windows Forms designer runs on Windows only: Windows Forms draws only there. On this OS the form opens as code, which edits, completes and builds.";
+    public static string WindowsOnlyMessage =>
+        Localizer.Get("msg.winFormsDesigner.windowsOnly", "The Windows Forms designer runs on Windows only: Windows Forms draws only there. On this OS the form opens as code, which edits, completes and builds.");
 
     private static readonly string[] s_properties = ["TargetPath", "OutputType", "ProjectAssetsFile"];
 

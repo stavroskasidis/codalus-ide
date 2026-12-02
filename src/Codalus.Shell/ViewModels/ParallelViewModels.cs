@@ -3,6 +3,7 @@ using System.Globalization;
 using Codalus.Debugging;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Debugging;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -12,8 +13,8 @@ public sealed class ParallelStackNodeViewModel(ParallelStackNode node, IReadOnly
     public ParallelStackNode Node { get; } = node;
 
     public string Header => Node.Threads.Count == 1
-        ? $"Thread {Label(Node.Threads[0])}"
-        : $"{Node.Threads.Count} threads: {string.Join(", ", Node.Threads.Take(8).Select(Label))}{(Node.Threads.Count > 8 ? ", …" : string.Empty)}";
+        ? Localizer.Format("msg.parallelViewModels.thread", "Thread {0}", Label(Node.Threads[0]))
+        : Localizer.Format("msg.parallelViewModels.threads", "{0} threads: {1}", Node.Threads.Count, string.Join(", ", Node.Threads.Take(8).Select(Label)) + (Node.Threads.Count > 8 ? ", …" : string.Empty));
 
     public bool HasCurrentThread => current is { } id && Node.Threads.Contains(id);
 
@@ -95,7 +96,7 @@ public sealed class ParallelStacksViewModel : ObservableObject, IShownAware
 
 public sealed record ParallelWatchRow(int ThreadId, string Thread, string Frame, string Value)
 {
-    public string AccessibleName => $"Thread {Thread}, {Frame}: {Value}";
+    public string AccessibleName => Localizer.Format("msg.parallelViewModels.watchRow", "Thread {0}, {1}: {2}", Thread, Frame, Value);
 }
 
 /// <summary>

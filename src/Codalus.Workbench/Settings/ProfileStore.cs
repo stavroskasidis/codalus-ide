@@ -1,4 +1,5 @@
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Settings;
 
@@ -59,15 +60,15 @@ public sealed class ProfileStore(AppPaths paths)
         name = name.Trim();
         if (name.Length == 0)
         {
-            return "A profile needs a name.";
+            return Localizer.Get("msg.profileStore.needsAName", "A profile needs a name.");
         }
 
         if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0 || name is "." or "..")
         {
-            return "A profile's name can't contain / \\ : * ? \" < > |.";
+            return Localizer.Get("msg.profileStore.invalidCharacters", "A profile's name can't contain / \\ : * ? \" < > |.");
         }
 
-        return Exists(name) ? $"There is already a profile called {name}." : null;
+        return Exists(name) ? Localizer.Format("msg.profileStore.alreadyExists", "There is already a profile called {0}.", name) : null;
     }
 
     /// <summary>

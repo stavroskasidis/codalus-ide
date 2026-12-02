@@ -1,5 +1,6 @@
 using Codalus.Platform;
 using Codalus.Projects.Protocol;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Mobile;
 
@@ -62,14 +63,16 @@ public sealed record MobileDevice(string Id, string Name, MobilePlatform Platfor
         {
             var kind = Kind switch
             {
-                MobileDeviceKind.Emulator => IsRunning ? "emulator" : "emulator, not running",
-                MobileDeviceKind.Simulator => IsRunning ? "simulator" : "simulator, shut down",
+                MobileDeviceKind.Emulator => IsRunning ? Localizer.Get("msg.mobileTargets.emulator", "emulator") : Localizer.Get("msg.mobileTargets.emulatorNotRunning", "emulator, not running"),
+                MobileDeviceKind.Simulator => IsRunning ? Localizer.Get("msg.mobileTargets.simulator", "simulator") : Localizer.Get("msg.mobileTargets.simulatorShutDown", "simulator, shut down"),
                 MobileDeviceKind.ThisMac => "Mac Catalyst",
                 MobileDeviceKind.ThisPc => "Windows",
-                _ => "device",
+                _ => Localizer.Get("msg.mobileTargets.device", "device"),
             };
             var os = OsVersion is null ? null : $"{MobileTargets.Title(Platform)} {OsVersion}";
-            return Kind is MobileDeviceKind.ThisMac or MobileDeviceKind.ThisPc ? Name : $"{Name} ({(os is null ? kind : os + ", " + kind)})";
+            return Kind is MobileDeviceKind.ThisMac or MobileDeviceKind.ThisPc ? Name
+                : os is null ? Localizer.Format("msg.mobileTargets.deviceLabel", "{0} ({1})", Name, kind)
+                : Localizer.Format("msg.mobileTargets.deviceLabelOs", "{0} ({1}, {2})", Name, os, kind);
         }
     }
 }
@@ -84,7 +87,7 @@ public static class MobileTargets
     public const string WindowsMachineId = "windows";
 
     /// <summary>This Windows machine as a target: MAUI's Windows framework runs here as a desktop app (M44).</summary>
-    public static MobileDevice WindowsMachine { get; } = new(WindowsMachineId, "Windows Machine", MobilePlatform.Windows, MobileDeviceKind.ThisPc, IsRunning: true);
+    public static MobileDevice WindowsMachine => new(WindowsMachineId, Localizer.Get("msg.mobileTargets.windowsMachine", "Windows Machine"), MobilePlatform.Windows, MobileDeviceKind.ThisPc, IsRunning: true);
 
     /// <summary>The platform of a target framework: its platform part (<c>net10.0-ios18.0</c> → iOS).</summary>
     public static MobilePlatform PlatformOf(string? framework)

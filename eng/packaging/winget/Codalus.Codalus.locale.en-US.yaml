@@ -3,10 +3,10 @@ PackageIdentifier: Codalus.Codalus
 PackageVersion: {{VERSION}}
 PackageLocale: en-US
 Publisher: Codalus IDE contributors
-PublisherUrl: https://github.com/stavroskasidis/codalus-ide
+PublisherUrl: https://github.com/codalus-dev/codalus-ide
 PackageName: Codalus IDE
 License: MIT
-LicenseUrl: https://github.com/stavroskasidis/codalus-ide/blob/master/LICENSE
+LicenseUrl: https://github.com/codalus-dev/codalus-ide/blob/master/LICENSE
 ShortDescription: A cross-platform, open-source IDE for .NET.
 Description: Codalus IDE is an MIT-licensed .NET IDE for Windows, macOS and Linux with solutions, C# language services, build and run, debugging on netcoredbg, and Git.
 Moniker: codalus

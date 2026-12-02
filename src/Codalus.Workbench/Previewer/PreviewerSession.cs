@@ -549,7 +549,9 @@ public sealed class PreviewerSession : IAsyncDisposable
     /// 2026-11-19). A viewport measure, of the size the last frame shows, changes nothing and is answered at once, and the
     /// answer sends what waited before it. It asks every second until a frame comes, for up to 20 s: a render that takes
     /// longer than a second under load is queued after the first answer, and then waits there as before (the 2× frame
-    /// again, with one ask after a second, in the stress run 44992968217 on Windows).
+    /// again, with one ask after a second, in the stress run 44992968217 on Windows). It asks until a frame at the session's
+    /// scale comes, not any frame: after Scale a frame rendered before the change (the theme's second render) can still
+    /// come at 1×, and the 2× frame then waited behind it (XamlShellTests on macOS, run 46639986326).
     /// </summary>
     private void FlushHeldFrameSoon()
     {
@@ -563,12 +565,18 @@ public sealed class PreviewerSession : IAsyncDisposable
                 while (asking.Elapsed < s_heldFrameFor)
                 {
                     await Task.Delay(s_heldFrameAfter, _stop.Token).ConfigureAwait(false);
-                    if (Interlocked.Read(ref _framesReceived) != frames || Interlocked.Read(ref _flushes) != flush || HasExited || LastFrame is not { Scale: > 0 } last)
+                    if (Interlocked.Read(ref _flushes) != flush || HasExited || LastFrame is not { Scale: > 0 } last
+                        || (Interlocked.Read(ref _framesReceived) != frames && Math.Abs(last.Scale - _scale) < 0.001))
                     {
                         return;
                     }
 
                     await SendAsync(new MeasureViewportMessage(last.Width / last.Scale, last.Height / last.Scale), _stop.Token).ConfigureAwait(false);
+                }
+
+                if (Interlocked.Read(ref _flushes) == flush && !HasExited)
+                {
+                    Output($"[previewer] asked for a frame at {Format(_scale)}× for {s_heldFrameFor.TotalSeconds:0} s; the last came at {Format(LastFrame?.Scale ?? 0)}×, {Interlocked.Read(ref _framesReceived) - frames} since the first ask");
                 }
             }
             catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or IOException or SocketException or InvalidOperationException)

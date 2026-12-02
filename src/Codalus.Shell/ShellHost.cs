@@ -10,6 +10,7 @@ using Codalus.Shell.ViewModels;
 using Codalus.Workbench;
 using Codalus.Workbench.Commands;
 using Codalus.Workbench.Menus;
+using Codalus.Workbench.Output;
 using Codalus.Workbench.Plugins;
 using Codalus.Workbench.Settings;
 using Codalus.Workbench.StatusBar;
@@ -120,7 +121,8 @@ public sealed partial class ShellHost : IAsyncDisposable
         Theme = new ThemeService(app, Workbench, () => Plugins?.Themes ?? []);
         UiFont = new UiFont(app, Workbench.Settings);
         TextRendering = new TextRendering(Workbench.Settings);
-        Workbench.Settings.Changed += OfferRestartForUiScale;
+        Workbench.Settings.Changed += OfferRestartForStartSettings;
+        Workbench.Settings.Changed += OfferRestartForLocale;
         Theme.Changed += (_, _) => UseFamilyDefaults();
         UseFamilyDefaults();
         ListenForOpenedFiles(app);
@@ -193,6 +195,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         InitializePluginFiles();
         HookAuthentication();
         InitializeSourceControlProviders();
+        InitializePluginToolbars();
         InitializePluginDevelopment();
         InitializePluginGallery();
         InitializePluginBisect();
@@ -333,13 +336,14 @@ public sealed partial class ShellHost : IAsyncDisposable
         {
         }
 
+        var openFolder = Localizer.Get("msg.shellHost.openFolder", "Open Folder");
         var notification = Workbench.Notifications.Warning(
             Localizer.Get("msg.shellHost.codalusStudioCrashedLastTimeA", "Codalus IDE crashed last time. A crash report was saved on this computer; attach it to an issue if you report the problem."),
-            "Open Folder");
+            openFolder);
         _ = notification.Result.ContinueWith(
             t =>
             {
-                if (t.Result == "Open Folder")
+                if (t.Result == openFolder)
                 {
                     OpenCrashReports();
                 }
@@ -523,7 +527,9 @@ public sealed partial class ShellHost : IAsyncDisposable
             }
             else
             {
-                Workbench.Notifications.Error($"'{remoteTarget}' isn't a remote target: use ssh:user@host[:port]{(OperatingSystem.IsWindows() ? " or wsl:<distribution>" : string.Empty)}.");
+                Workbench.Notifications.Error(OperatingSystem.IsWindows()
+                    ? Localizer.Format("msg.shellHost.notARemoteTargetSshOrWsl", "'{0}' isn't a remote target: use ssh:user@host[:port] or wsl:<distribution>.", remoteTarget)
+                    : Localizer.Format("msg.shellHost.notARemoteTargetSsh", "'{0}' isn't a remote target: use ssh:user@host[:port].", remoteTarget));
             }
         }
         else if (Options.Path is { } path)
@@ -671,7 +677,7 @@ public sealed partial class ShellHost : IAsyncDisposable
     {
         ToolWindowKind.Tree => new TreeToolViewModel(window.Id, Plugins, Run, () => TitleActions(window.Id)),
         ToolWindowKind.Markdown => new MarkdownToolViewModel(window.Id, Plugins, Run),
-        ToolWindowKind.View => new Views.DeclarativeToolViewModel(window.Id, Plugins),
+        ToolWindowKind.View => new Views.DeclarativeToolViewModel(window.Id, Plugins) { RowMenu = (table, rows) => PluginViewRowMenu(window.Id, window.Id, table, rows) },
         _ => window.Id switch
         {
             BuiltIns.OutputWindow => Output,
@@ -809,20 +815,24 @@ public sealed partial class ShellHost : IAsyncDisposable
         catch (Exception ex)
         {
             Workbench.Log.AppendLine($"[command] {commandId} failed: {ex}");
-            ReportError($"“{Title(commandId)}” failed: {ex.Message}");
+            ReportError(Localizer.Format("msg.shellHost.commandFailed", "“{0}” failed: {1}", Title(commandId), ex.Message));
         }
     }
 
-    /// <summary>An error notification whose "Show Logs" action opens the shell log.</summary>
-    public void ReportError(string message)
+    /// <summary>
+    /// An error notification whose "Show Logs" action opens <paramref name="log"/>, the channel that has the failure's
+    /// details (the shell log by default).
+    /// </summary>
+    public void ReportError(string message, OutputChannel? log = null)
     {
-        var notification = Workbench.Notifications.Error(message, "Show Logs");
+        var showLogs = Localizer.Get("msg.shellHost.showLogs", "Show Logs");
+        var notification = Workbench.Notifications.Error(message, showLogs);
         _ = notification.Result.ContinueWith(
             t =>
             {
-                if (t.Result == "Show Logs")
+                if (t.Result == showLogs)
                 {
-                    Ui.Post(ShowLogs);
+                    Ui.Post(() => ShowLogs(log));
                 }
             },
             CancellationToken.None,
@@ -850,13 +860,13 @@ public sealed partial class ShellHost : IAsyncDisposable
             .Select(x => new QuickPickItem(x.Descriptor.DisplayTitle)
             {
                 KeyLabel = Workbench.Keybindings.GetBinding(x.Descriptor.Id)?.ToLabel(Workbench.Platform),
-                Detail = x.Recent >= 0 ? "recently used" : null,
+                Detail = x.Recent >= 0 ? Localizer.Get("msg.shellHost.recentlyUsed", "recently used") : null,
                 Tag = x.Descriptor.Id,
             })
             .ToList();
 
         context.Set("inCommandPalette", true);
-        var picked = await Palette.ShowAsync(items, "Type the name of a command to run").ConfigureAwait(true);
+        var picked = await Palette.ShowAsync(items, Localizer.Get("msg.shellHost.typeTheNameOfACommand", "Type the name of a command to run")).ConfigureAwait(true);
         if (picked?.Tag is string id)
         {
             Workbench.Commands.MarkRecent(id);
@@ -872,10 +882,10 @@ public sealed partial class ShellHost : IAsyncDisposable
     {
         var current = ThemeService.Normalize(Theme.Setting);
         var choices = Theme.AllChoices;
-        var items = choices.Select(c => new QuickPickItem(c.Title) { Tag = c.Id, Detail = c.Id == current ? "current" : null }).ToList();
+        var items = choices.Select(c => new QuickPickItem(c.Title) { Tag = c.Id, Detail = c.Id == current ? Localizer.Get("msg.shellHost.current", "current") : null }).ToList();
         var active = Math.Max(0, choices.ToList().FindIndex(c => c.Id == current));
         Workbench.Context.Set("inCommandPalette", true);
-        var picked = await Palette.ShowAsync(items, "Select a color theme (Up/Down to preview)", active, item => Theme.Preview(item?.Tag as string)).ConfigureAwait(true);
+        var picked = await Palette.ShowAsync(items, Localizer.Get("msg.shellHost.selectAColorTheme", "Select a color theme (Up/Down to preview)"), active, item => Theme.Preview(item?.Tag as string)).ConfigureAwait(true);
         if (picked?.Tag is string id && id != current)
         {
             await Workbench.Settings.SetAsync(ThemeService.SettingKey, id, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
@@ -927,7 +937,7 @@ public sealed partial class ShellHost : IAsyncDisposable
             var active = ActiveEditor?.Model.LanguageId;
             var languages = Workbench.LanguageDefinitions.Languages.OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
             var items = languages
-                .Select(l => new QuickPickItem(l.Name) { Tag = l.Id, Detail = Workbench.Settings.OverriddenLanguages.Contains(l.Id) ? $"{l.Id} · configured" : l.Id })
+                .Select(l => new QuickPickItem(l.Name) { Tag = l.Id, Detail = Workbench.Settings.OverriddenLanguages.Contains(l.Id) ? Localizer.Format("msg.shellHost.languageConfigured", "{0} · configured", l.Id) : l.Id })
                 .ToList();
             var index = Math.Max(0, languages.FindIndex(l => l.Id == active));
             if (await Palette.ShowAsync(items, Localizer.Get("msg.settings.whichLanguage", "Configure the settings of which language?"), index).ConfigureAwait(true) is not { Tag: string picked })
@@ -958,9 +968,12 @@ public sealed partial class ShellHost : IAsyncDisposable
 
     private const string KeybindingsTemplate = "// Codalus IDE key bindings. Entries override the defaults; \"-command\" removes a default binding.\n[\n]\n";
 
-    public void ShowLogs()
+    public void ShowLogs() => ShowLogs(null);
+
+    /// <summary>Shows <paramref name="log"/> (the shell log when null) in the Output window.</summary>
+    public void ShowLogs(OutputChannel? log)
     {
-        Output.Selected = Workbench.Log;
+        Output.Selected = log ?? Workbench.Log;
         Layout.ShowToolWindow(BuiltIns.OutputWindow);
     }
 
@@ -1058,8 +1071,10 @@ public sealed partial class ShellHost : IAsyncDisposable
         var count = Notifications.Count;
         Workbench.StatusBar.Set(new StatusBarItem("codalus.notifications", count > 0 ? $"$(bell-dot) {count}" : "$(bell)", StatusBarAlignment.Right, int.MaxValue, ContributionSource.Shell.Id)
         {
-            Tooltip = count == 0 ? "No notifications" : count == 1 ? "1 notification" : $"{count} notifications",
-            AccessibleName = count == 0 ? "No notifications" : $"Notifications: {count}",
+            Tooltip = count == 0 ? Localizer.Get("msg.shellHost.noNotifications", "No notifications")
+                : count == 1 ? Localizer.Get("msg.shellHost.oneNotification", "1 notification")
+                : Localizer.Format("msg.shellHost.nNotifications", "{0} notifications", count),
+            AccessibleName = count == 0 ? Localizer.Get("msg.shellHost.noNotifications", "No notifications") : Localizer.Format("msg.shellHost.notificationsCount", "Notifications: {0}", count),
             Command = BuiltIns.ViewCommandPrefix + BuiltIns.NotificationsWindow,
         });
 
@@ -1133,6 +1148,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         }
 
         CodeSearch.RestoreState(state?.CodeSearch);
+        FindState.Restore(state?.Find);
         if (state?.MarkdownSplit is { } markdown)
         {
             MarkdownSplit.Set(markdown.Collapsed, markdown.Ratio);
@@ -1143,7 +1159,7 @@ public sealed partial class ShellHost : IAsyncDisposable
     public void SaveState(WindowPlacement? placement)
     {
         WriteJson(Paths.LayoutFile, Layout.Capture(placement), ShellJsonContext.Default.LayoutSnapshot);
-        WriteJson(StateFile, new ShellState { RecentCommands = Workbench.Commands.RecentCommandIds, CodeSearch = CodeSearch.CaptureState(), MarkdownSplit = MarkdownSplit }, ShellJsonContext.Default.ShellState);
+        WriteJson(StateFile, new ShellState { RecentCommands = Workbench.Commands.RecentCommandIds, CodeSearch = CodeSearch.CaptureState(), MarkdownSplit = MarkdownSplit, Find = FindState.Capture() }, ShellJsonContext.Default.ShellState);
         _ = SaveCodeSearchIndex(onlyIfChanged: true); // flushed in DisposeAsync
         SaveEditorSession(); // next to the solution, written in the background (flushed in DisposeAsync)
     }
@@ -1274,7 +1290,8 @@ public sealed partial class ShellHost : IAsyncDisposable
         Theme.Dispose();
         UiFont.Dispose();
         TextRendering.Dispose(); // its class handler for every top level held the shell
-        Workbench.Settings.Changed -= OfferRestartForUiScale;
+        Workbench.Settings.Changed -= OfferRestartForStartSettings;
+        Workbench.Settings.Changed -= OfferRestartForLocale;
         Editor.CodeColors.Release(Languages.LanguageIdOf);
         ReleaseViewCallbacks();
         Views.MenuBuilder.Release(this);

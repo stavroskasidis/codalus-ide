@@ -36,3 +36,7 @@ On Windows (PowerShell): `$env:DOTNET_CLI_TELEMETRY_OPTOUT=1; $env:AVALONIA_TELE
 ## Code style
 
 `.editorconfig` is authoritative, and builds treat warnings as errors. C# uses file-scoped namespaces, `_camelCase` private fields, `s_camelCase` private statics, and `CancellationToken` on every async API. The shell must stay Native-AOT clean: use compiled bindings and source-generated JSON.
+
+## Translating
+
+Translations need no build: [Translating Codalus IDE](docs/translating.md) explains the catalogues, how a translation comes as a pull request, and the checks it passes. When you change UI text, run the shell tests with `CODALUS_UPDATE_LOCALIZATION=1` and commit the regenerated `en.json`.

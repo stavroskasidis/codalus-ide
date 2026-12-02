@@ -42,7 +42,7 @@ public sealed class CodeEditorView : UserControl, IPaneView
     private MarkdownSplit? _markdown;
 
     /// <summary>One editor of the view (the primary, or the split above it) and its chrome.</summary>
-    private sealed record EditorParts(TextEditor Editor, CodeEditorController Controller, Minimap Minimap, StickyScroll Sticky, OverviewRuler Ruler);
+    private sealed record EditorParts(TextEditor Editor, CodeEditorController Controller, Minimap Minimap, StickyScroll Sticky, OverviewRuler Ruler, ChangePeek ChangePeek);
     private readonly Button _lightbulb = new()
     {
         Classes = { "toolbar" },
@@ -66,7 +66,7 @@ public sealed class CodeEditorView : UserControl, IPaneView
             Child = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
-                Children = { new TextBlock { Text = "Project context:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) }, _context },
+                Children = { new TextBlock { Text = Localizer.Get("msg.editor.projectContextLabel", "Project context:"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) }, _context },
             },
             IsVisible = false,
         };
@@ -87,10 +87,10 @@ public sealed class CodeEditorView : UserControl, IPaneView
         };
         _largeFileBar.Bind(Border.BorderBrushProperty, this.GetResourceObservable("Shell.Border"));
         _lightbulb.Click += (_, _) => _ = _services.ShowCodeActionsAsync();
-        AutomationProperties.SetName(_lightbulb, "Show quick actions (Ctrl+.)");
-        ToolTip.SetTip(_lightbulb, "Quick actions (Ctrl+.)");
+        AutomationProperties.SetName(_lightbulb, Localizer.Get("msg.editor.showQuickActions", "Show quick actions (Ctrl+.)"));
+        ToolTip.SetTip(_lightbulb, Localizer.Get("msg.editor.quickActions", "Quick actions (Ctrl+.)"));
         _context.SelectionChanged += OnContextSelected;
-        AutomationProperties.SetName(_context, "Project context");
+        AutomationProperties.SetName(_context, Localizer.Get("msg.editor.projectContext", "Project context"));
 
         // The editors fill the dock panel; popups sit beside it in a plain panel. (They used to be the dock panel's
         // last children: the last one took the fill, and the editors were docked left at their content's width, so the
@@ -167,6 +167,27 @@ public sealed class CodeEditorView : UserControl, IPaneView
 
     /// <summary>The Peek Definition popup, once shown (tests).</summary>
     public PeekPresenter? Peek => _peek;
+
+    /// <summary>The primary editor's change peek (ADR 0008).</summary>
+    public ChangePeek ChangePeek => _primary?.ChangePeek ?? throw new InvalidOperationException("The view is not attached.");
+
+    /// <summary>
+    /// Peek Change: the change peek of the editor with the focus (the split one, or the primary) at its caret's change,
+    /// opened or closed. False when the caret's line has no change.
+    /// </summary>
+    public bool ToggleChangePeek()
+    {
+        var parts = _split is { } split && (split.Editor.IsKeyboardFocusWithin || split.ChangePeek.Frame?.IsKeyboardFocusWithin == true) ? split : _primary;
+        return parts is not null && (parts.ChangePeek.IsOpen && parts.ChangePeek.Frame?.IsKeyboardFocusWithin == true
+            ? Close(parts.ChangePeek)
+            : parts.ChangePeek.ToggleAtCaret());
+
+        static bool Close(ChangePeek peek)
+        {
+            peek.Close();
+            return true;
+        }
+    }
 
     /// <summary>Shows a definition in a popup under the caret's line (Peek Definition, Alt+F12).</summary>
     public void ShowPeek(Location location, string title, string text, string? languageId)
@@ -299,6 +320,8 @@ public sealed class CodeEditorView : UserControl, IPaneView
         _markdown?.Release();
         _navigationBar.Detach();
         primary.Controller.LightbulbChanged -= OnLightbulbChanged;
+        primary.ChangePeek.Release();
+        _split?.ChangePeek.Release();
         primary.Controller.Dispose();
         _split?.Controller.Dispose();
         _peek?.Release();
@@ -351,7 +374,7 @@ public sealed class CodeEditorView : UserControl, IPaneView
         controller.ZoomChanged += (_, _) =>
         {
             editor.FontSize = _font.Size * controller.Zoom;
-            _services.ShowMessage($"Zoom {controller.Zoom:P0}");
+            _services.ShowMessage(Localizer.Format("msg.editor.zoom", "Zoom {0:P0}", controller.Zoom));
         };
         var minimap = new Minimap(editor, controller.Colorizer) { IsVisible = Options.Minimap };
         minimap.Bind(Minimap.ForegroundProperty, this.GetResourceObservable("Shell.Editor.Foreground"));
@@ -360,7 +383,7 @@ public sealed class CodeEditorView : UserControl, IPaneView
         sticky.LinesPinned += (_, lines) => controller.KeepTokens(lines);
         var ruler = new OverviewRuler(editor, _services, () => _document.Model.Path, () => controller.GitChanges, () => controller.Search) { IsVisible = Options.OverviewRuler };
         controller.Search.ResultsChanged += (_, _) => ruler.Invalidate();
-        return new EditorParts(editor, controller, minimap, sticky, ruler);
+        return new EditorParts(editor, controller, minimap, sticky, ruler, new ChangePeek(editor, controller, _services, _font));
     }
 
     private static Grid Row(EditorParts parts, int row, Control? overlay = null)
@@ -369,6 +392,7 @@ public sealed class CodeEditorView : UserControl, IPaneView
         Grid.SetRow(grid, row);
         grid.Children.Add(parts.Editor);
         grid.Children.Add(parts.Controller.PinLayer);
+        grid.Children.Add(parts.ChangePeek.Layer); // over the room the editor keeps under the change's line
         if (overlay is not null)
         {
             grid.Children.Add(new Canvas { Children = { overlay }, IsHitTestVisible = true, ClipToBounds = true, Background = null });
@@ -396,6 +420,7 @@ public sealed class CodeEditorView : UserControl, IPaneView
         {
             _editors.Children.RemoveRange(1, _editors.Children.Count - 1);
             _editors.RowDefinitions = new RowDefinitions("0,0,*");
+            split.ChangePeek.Release();
             split.Controller.Dispose();
             _split = null;
             primary.Editor.TextArea.Focus();

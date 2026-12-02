@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Codalus.Projects.Protocol;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
 
 namespace Codalus.Shell.ViewModels;
@@ -18,7 +19,7 @@ public sealed class ItemTemplateRowViewModel(ItemTemplate template)
     public string Category => Template.Category;
 
     public string Detail => Template.Source == ItemTemplateSource.BuiltIn
-        ? "Built in" + (Template.Languages.Count > 0 ? " · " + string.Join(", ", Template.Languages) : string.Empty)
+        ? (Template.Languages.Count > 0 ? Localizer.Format("msg.addNewItem.builtInLanguages", "Built in · {0}", string.Join(", ", Template.Languages)) : Localizer.Get("msg.addNewItem.builtIn", "Built in"))
         : "dotnet new " + Template.ShortName + (Template.Languages.Count > 0 ? " · " + string.Join(", ", Template.Languages) : string.Empty);
 
     public string Icon => Template.Extension switch
@@ -38,7 +39,8 @@ public sealed class ItemTemplateRowViewModel(ItemTemplate template)
 /// </summary>
 public sealed class AddNewItemViewModel : ObservableObject, ILoadable
 {
-    public const string AllCategories = "All";
+    /// <summary>The category that shows every template (the translated text, shown and compared).</summary>
+    public static string AllCategories => Localizer.Get("msg.addNewItem.all", "All");
 
     private readonly ShellHost _shell;
     private readonly List<ItemTemplate> _all = [];
@@ -74,7 +76,7 @@ public sealed class AddNewItemViewModel : ObservableObject, ILoadable
     /// <summary>The folder the new item goes into.</summary>
     public string Folder { get; }
 
-    public string Title => "Add New Item: " + Path.GetFileNameWithoutExtension(Project);
+    public string Title => Localizer.Format("msg.addNewItem.title", "Add New Item: {0}", Path.GetFileNameWithoutExtension(Project));
 
     public string Location => Path.GetRelativePath(Path.GetDirectoryName(Project)!, Folder) is "." ? Path.GetFileNameWithoutExtension(Project) : Path.GetFileNameWithoutExtension(Project) + Path.DirectorySeparatorChar + Path.GetRelativePath(Path.GetDirectoryName(Project)!, Folder);
 
@@ -197,8 +199,13 @@ public sealed class AddNewItemViewModel : ObservableObject, ILoadable
                 return string.Concat(template.Companions.Zip(template.CompanionNames(file)).Select(c => $"\n// {c.Second}\n\n{c.First.Content(context)}").Prepend(content(context)));
             }
 
-            return $"{template.Description}\n\nRuns: dotnet new {template.ShortName} --name {Path.GetFileNameWithoutExtension(_name.Trim())} --output {Location}\n\n"
-                   + $"Languages: {(template.Languages.Count > 0 ? string.Join(", ", template.Languages) : "any")}\nTags: {string.Join(", ", template.Tags)}";
+            return Localizer.Format("msg.addNewItem.dotnetNewPreview", "{0}\n\nRuns: dotnet new {1} --name {2} --output {3}\n\nLanguages: {4}\nTags: {5}",
+                template.Description,
+                template.ShortName,
+                Path.GetFileNameWithoutExtension(_name.Trim()),
+                Location,
+                template.Languages.Count > 0 ? string.Join(", ", template.Languages) : Localizer.Get("msg.addNewItem.anyLanguage", "any"),
+                string.Join(", ", template.Tags));
         }
     }
 
@@ -320,11 +327,11 @@ public sealed class AddNewItemViewModel : ObservableObject, ILoadable
     {
         var name = _name.Trim();
         Error = _selected is null ? null
-            : name.Length == 0 ? "Enter a name."
-            : name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.IndexOfAny(['/', '\\']) >= 0 ? "The name contains characters that aren't allowed in file names."
-            : File.Exists(Path.Combine(Folder, _selected.Template.FileName(name))) ? $"'{_selected.Template.FileName(name)}' already exists here."
-            : _selected.Template.CompanionNames(_selected.Template.FileName(name)).FirstOrDefault(c => File.Exists(Path.Combine(Folder, c))) is { } companion ? $"'{companion}' already exists here."
-            : _selected.Template.Source == ItemTemplateSource.DotnetNew && _shell.Solutions.Solution is not { Trusted: true } ? "dotnet new templates run only in trusted folders."
+            : name.Length == 0 ? Localizer.Get("msg.addNewItem.enterAName", "Enter a name.")
+            : name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.IndexOfAny(['/', '\\']) >= 0 ? Localizer.Get("msg.addNewItem.invalidCharacters", "The name contains characters that aren't allowed in file names.")
+            : File.Exists(Path.Combine(Folder, _selected.Template.FileName(name))) ? Localizer.Format("msg.addNewItem.alreadyExists", "'{0}' already exists here.", _selected.Template.FileName(name))
+            : _selected.Template.CompanionNames(_selected.Template.FileName(name)).FirstOrDefault(c => File.Exists(Path.Combine(Folder, c))) is { } companion ? Localizer.Format("msg.addNewItem.alreadyExists", "'{0}' already exists here.", companion)
+            : _selected.Template.Source == ItemTemplateSource.DotnetNew && _shell.Solutions.Solution is not { Trusted: true } ? Localizer.Get("msg.addNewItem.dotnetNewTrustedOnly", "dotnet new templates run only in trusted folders.")
             : null;
     }
 
@@ -370,7 +377,7 @@ public sealed class AddNewItemViewModel : ObservableObject, ILoadable
                 created = result.CreatedPaths.FirstOrDefault(p => Path.GetFileNameWithoutExtension(p).Equals(stem, StringComparison.OrdinalIgnoreCase)) ?? result.CreatedPaths.FirstOrDefault();
                 if (created is null)
                 {
-                    Error = $"dotnet new {template.ShortName} created no file.";
+                    Error = Localizer.Format("msg.addNewItem.createdNoFile", "dotnet new {0} created no file.", template.ShortName);
                     return null;
                 }
             }

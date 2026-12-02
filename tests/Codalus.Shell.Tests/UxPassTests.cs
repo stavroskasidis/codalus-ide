@@ -616,8 +616,10 @@ public class UxPassTests
         // The setup window's settings step, and Code Search's floating window over the main window (Feature Search).
         await f.RunAsync("help.setUp");
         await ShellFixture.PumpUntil(() => f.Shell.IsSetupOpen);
-        await f.Shell.SetupModel!.NextAsync();
+        await f.Shell.SetupModel!.NextAsync(); // the welcome page, Appearance and Keyboard
         await f.Shell.SetupModel.NextAsync();
+        await f.Shell.SetupModel.NextAsync();
+        Assert.True(f.Shell.SetupModel.IsSettings);
         ShellFixture.Pump();
         problems.AddRange(Unreached(f.Shell.SetupWindowView!).Select(p => $"setup (settings): {p}"));
 

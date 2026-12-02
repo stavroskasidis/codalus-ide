@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 using Codalus.Projects.Protocol;
 
 namespace Codalus.Workbench.Mobile;
@@ -71,9 +72,9 @@ public sealed class ArchiveService(
     /// <summary>Why <paramref name="target"/>'s archives can't be made on this machine, or null.</summary>
     public string? CannotArchive(MobilePlatform target) =>
         MobileTargets.RunsOn(target, platform) ? null
-        : target is MobilePlatform.iOS or MobilePlatform.MacCatalyst ? $"{MobileTargets.Title(target)} apps are archived on a Mac (Xcode signs them)."
-        : target == MobilePlatform.Windows ? "Windows apps are archived on Windows."
-        : $"{MobileTargets.Title(target)} apps can't be archived.";
+        : target is MobilePlatform.iOS or MobilePlatform.MacCatalyst ? Localizer.Format("msg.archiveService.archivedOnAMac", "{0} apps are archived on a Mac (Xcode signs them).", MobileTargets.Title(target))
+        : target == MobilePlatform.Windows ? Localizer.Get("msg.archiveService.archivedOnWindows", "Windows apps are archived on Windows.")
+        : Localizer.Format("msg.archiveService.cantBeArchived", "{0} apps can't be archived.", MobileTargets.Title(target));
 
     /// <summary>
     /// The global properties of an archive's publish: the framework, Release, <c>_IsPublishing</c>, and the platform's
@@ -143,21 +144,21 @@ public sealed class ArchiveService(
         if (result.Canceled)
         {
             DeleteQuietly(folder);
-            return new ArchiveResult(null, "The archive was cancelled.", Canceled: true);
+            return new ArchiveResult(null, Localizer.Get("msg.archiveService.archiveCancelled", "The archive was cancelled."), Canceled: true);
         }
 
         if (!result.Succeeded)
         {
             DeleteQuietly(folder);
-            return new ArchiveResult(null, $"The archive failed: {result.Errors} error(s), see the Error List and Output → Build.");
+            return new ArchiveResult(null, Localizer.Format("msg.archiveService.archiveFailed", "The archive failed: {0} error(s), see the Error List and Output → Build.", result.Errors));
         }
 
         if (request.Platform is MobilePlatform.iOS or MobilePlatform.MacCatalyst)
         {
             DeleteQuietly(folder);
             return archives.NewestXcodeArchive(started, request.ApplicationId) is { } xcode
-                ? new ArchiveResult(xcode with { Project = request.Project, Framework = request.Framework }, $"Archived {name} {xcode.VersionLabel} in Xcode's archives.")
-                : new ArchiveResult(null, "The build succeeded but made no Xcode archive (see Output → Build).");
+                ? new ArchiveResult(xcode with { Project = request.Project, Framework = request.Framework }, Localizer.Format("msg.archiveService.archivedInXcode", "Archived {0} {1} in Xcode's archives.", name, xcode.VersionLabel))
+                : new ArchiveResult(null, Localizer.Get("msg.archiveService.noXcodeArchive", "The build succeeded but made no Xcode archive (see Output → Build)."));
         }
 
         var packaged = request.Platform == MobilePlatform.Windows && string.Equals(request.WindowsPackageType, "MSIX", StringComparison.OrdinalIgnoreCase);
@@ -171,7 +172,7 @@ public sealed class ArchiveService(
         if (made.Count == 0)
         {
             DeleteQuietly(folder);
-            return new ArchiveResult(null, "The build succeeded but made no package (see Output → Build).");
+            return new ArchiveResult(null, Localizer.Get("msg.archiveService.noPackage", "The build succeeded but made no package (see Output → Build)."));
         }
 
         var archive = new AppArchive(folder, request.Platform, name, started)
@@ -186,7 +187,7 @@ public sealed class ArchiveService(
             Publisher = packaged ? Distribution.ManifestPublisher(Path.Combine(Path.GetDirectoryName(request.Project)!, "Platforms", "Windows", "Package.appxmanifest")) : null,
         };
         AppArchives.Save(archive);
-        return new ArchiveResult(archive, $"Archived {name} {archive.VersionLabel} for {MobileTargets.Title(request.Platform)}.");
+        return new ArchiveResult(archive, Localizer.Format("msg.archiveService.archivedFor", "Archived {0} {1} for {2}.", name, archive.VersionLabel, MobileTargets.Title(request.Platform)));
     }
 
     // ------------------------------------------------------------------ signing identities
@@ -221,7 +222,7 @@ public sealed class ArchiveService(
 
     /// <summary>The JDK's folder, or why there is none.</summary>
     private (string? Jdk, string? Problem) Jdk() =>
-        android().Jdk is { } jdk ? (jdk, null) : (null, "Signing Android apps needs a JDK (keytool, jarsigner): install it from the Devices window or set Mobile → Java Development Kit Location.");
+        android().Jdk is { } jdk ? (jdk, null) : (null, Localizer.Get("msg.archiveService.needsAJdk", "Signing Android apps needs a JDK (keytool, jarsigner): install it from the Devices window or set Mobile → Java Development Kit Location."));
 
     /// <summary>Creates a keystore with a new upload key (<c>keytool</c>) and adds it to the user's identities.</summary>
     public async Task<(AndroidKeystore? Keystore, string Message)> CreateKeystoreAsync(string name, string path, string alias, string password, string distinguishedName, int years, Action<string>? onLine, CancellationToken cancellationToken)
@@ -233,12 +234,12 @@ public sealed class ArchiveService(
 
         if (File.Exists(path))
         {
-            return (null, $"{path} already exists: import it instead.");
+            return (null, Localizer.Format("msg.archiveService.alreadyExistsImportIt", "{0} already exists: import it instead.", path));
         }
 
         if (password.Length < 6)
         {
-            return (null, "A keystore's password needs at least 6 characters.");
+            return (null, Localizer.Get("msg.archiveService.passwordTooShort", "A keystore's password needs at least 6 characters."));
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
@@ -247,11 +248,11 @@ public sealed class ArchiveService(
         var exit = await run(command, onLine, cancellationToken).ConfigureAwait(false);
         if (exit != 0 || !File.Exists(path))
         {
-            return (null, $"keytool couldn't create the keystore (exit code {exit}; see the output).");
+            return (null, Localizer.Format("msg.archiveService.keytoolCouldntCreate", "keytool couldn't create the keystore (exit code {0}; see the output).", exit));
         }
 
         var keystore = await identities.AddKeystoreAsync(name, path, alias, password, null, cancellationToken).ConfigureAwait(false);
-        return (keystore, $"Created {Path.GetFileName(path)} with the key {alias}. Keep it and its password safe: Google Play needs the same upload key for every update.");
+        return (keystore, Localizer.Format("msg.archiveService.createdKeystore", "Created {0} with the key {1}. Keep it and its password safe: Google Play needs the same upload key for every update.", Path.GetFileName(path), alias));
     }
 
     /// <summary>Adds an existing keystore once <c>keytool</c> opens it with the password and finds the alias.</summary>
@@ -264,7 +265,7 @@ public sealed class ArchiveService(
 
         if (!File.Exists(path))
         {
-            return (null, $"{path} doesn't exist.");
+            return (null, Localizer.Format("msg.archiveService.doesntExist", "{0} doesn't exist.", path));
         }
 
         var output = new System.Text.StringBuilder();
@@ -272,13 +273,13 @@ public sealed class ArchiveService(
         if (exit != 0)
         {
             var text = output.ToString();
-            return (null, text.Contains("password", StringComparison.OrdinalIgnoreCase) ? "The keystore's password is wrong."
-                : text.Contains("does not exist", StringComparison.OrdinalIgnoreCase) ? $"The keystore has no key {alias}."
-                : $"keytool couldn't open the keystore: {text.Trim()}");
+            return (null, text.Contains("password", StringComparison.OrdinalIgnoreCase) ? Localizer.Get("msg.archiveService.wrongPassword", "The keystore's password is wrong.")
+                : text.Contains("does not exist", StringComparison.OrdinalIgnoreCase) ? Localizer.Format("msg.archiveService.noKey", "The keystore has no key {0}.", alias)
+                : Localizer.Format("msg.archiveService.keytoolCouldntOpen", "keytool couldn't open the keystore: {0}", text.Trim()));
         }
 
         var keystore = await identities.AddKeystoreAsync(name, path, alias, storePassword, string.IsNullOrEmpty(keyPassword) ? null : keyPassword, cancellationToken).ConfigureAwait(false);
-        return (keystore, $"Added {name}.");
+        return (keystore, Localizer.Format("msg.archiveService.added", "Added {0}.", name));
     }
 
     /// <summary>Creates a self-signed test certificate for a Windows archive's publisher; its thumbprint, or why not.</summary>
@@ -286,12 +287,12 @@ public sealed class ArchiveService(
     {
         if (platform != PlatformKind.Windows)
         {
-            return (null, null, "Test certificates are made on Windows.");
+            return (null, null, Localizer.Get("msg.archiveService.testCertificatesOnWindows", "Test certificates are made on Windows."));
         }
 
         if (archive.Publisher is not { Length: > 0 } publisher)
         {
-            return (null, null, "The package's manifest names no publisher (Identity/@Publisher in Package.appxmanifest).");
+            return (null, null, Localizer.Get("msg.archiveService.noPublisher", "The package's manifest names no publisher (Identity/@Publisher in Package.appxmanifest)."));
         }
 
         var cer = Path.Combine(archive.Path, Safe(archive.Name) + " test certificate.cer");
@@ -299,8 +300,8 @@ public sealed class ArchiveService(
         var exit = await run(Distribution.CreateTestCertificateCommand(publisher, archive.Name + " test certificate", cer), line => { output.Add(line); onLine?.Invoke(line); }, cancellationToken).ConfigureAwait(false);
         var thumbprint = output.Select(l => l.Trim()).LastOrDefault(l => l.Length == 40 && l.All(char.IsAsciiHexDigit));
         return exit == 0 && thumbprint is not null
-            ? (new StoreCertificate(thumbprint, publisher, _time.GetUtcNow().AddYears(1)), cer, $"Created a test certificate for {publisher}. Machines that install the package need its .cer in Trusted People.")
-            : (null, null, "PowerShell couldn't create the certificate (see the output).");
+            ? (new StoreCertificate(thumbprint, publisher, _time.GetUtcNow().AddYears(1)), cer, Localizer.Format("msg.archiveService.createdTestCertificate", "Created a test certificate for {0}. Machines that install the package need its .cer in Trusted People.", publisher))
+            : (null, null, Localizer.Get("msg.archiveService.powerShellCouldntCreate", "PowerShell couldn't create the certificate (see the output)."));
     }
 
     // ------------------------------------------------------------------ distributing
@@ -308,14 +309,14 @@ public sealed class ArchiveService(
     /// <summary>What's missing to distribute <paramref name="archive"/> to <paramref name="channel"/> with <paramref name="signing"/>, or null.</summary>
     public string? Missing(AppArchive archive, DistributionChannel channel, DistributionSigning signing) => (archive.Platform, channel) switch
     {
-        (MobilePlatform.Android, _) when signing.Keystore is null => "Choose a signing key, or create one.",
-        (MobilePlatform.Android, _) when Distribution.AndroidPackage(archive, channel) is null => channel == DistributionChannel.GooglePlay ? "The archive has no App Bundle (.aab)." : "The archive has no .apk.",
-        (MobilePlatform.iOS or MobilePlatform.MacCatalyst, _) when platform != PlatformKind.MacOS => "Apple apps are distributed on a Mac.",
-        (MobilePlatform.iOS or MobilePlatform.MacCatalyst, _) when signing.AppleIdentity is null => "Choose a signing certificate: none in the keychain fits this channel.",
-        (MobilePlatform.iOS or MobilePlatform.MacCatalyst, _) when signing.Profile is null => $"Choose a provisioning profile: install a {Distribution.ProfileKind(channel)} profile for {archive.ApplicationId} (the Apple Developer site, or Xcode → Settings → Accounts).",
-        (MobilePlatform.MacCatalyst, DistributionChannel.AppStore) when signing.Installer is null => "Choose an installer certificate (Mac Installer Distribution).",
-        (MobilePlatform.Windows, DistributionChannel.Sideload) when platform != PlatformKind.Windows && archive.IsPackaged => "MSIX packages are signed on Windows.",
-        (MobilePlatform.Windows, DistributionChannel.Sideload) when archive.IsPackaged && signing.StoreCertificate is null && signing.CertificateFile is null => "Choose a certificate, or create a test certificate.",
+        (MobilePlatform.Android, _) when signing.Keystore is null => Localizer.Get("msg.archiveService.chooseASigningKey", "Choose a signing key, or create one."),
+        (MobilePlatform.Android, _) when Distribution.AndroidPackage(archive, channel) is null => channel == DistributionChannel.GooglePlay ? Localizer.Get("msg.archiveService.noAppBundle", "The archive has no App Bundle (.aab).") : Localizer.Get("msg.archiveService.noApk", "The archive has no .apk."),
+        (MobilePlatform.iOS or MobilePlatform.MacCatalyst, _) when platform != PlatformKind.MacOS => Localizer.Get("msg.archiveService.appleOnAMac", "Apple apps are distributed on a Mac."),
+        (MobilePlatform.iOS or MobilePlatform.MacCatalyst, _) when signing.AppleIdentity is null => Localizer.Get("msg.archiveService.chooseASigningCertificate", "Choose a signing certificate: none in the keychain fits this channel."),
+        (MobilePlatform.iOS or MobilePlatform.MacCatalyst, _) when signing.Profile is null => Localizer.Format("msg.archiveService.chooseAProfile", "Choose a provisioning profile: install a {0} profile for {1} (the Apple Developer site, or Xcode → Settings → Accounts).", Distribution.ProfileKind(channel), archive.ApplicationId),
+        (MobilePlatform.MacCatalyst, DistributionChannel.AppStore) when signing.Installer is null => Localizer.Get("msg.archiveService.chooseAnInstallerCertificate", "Choose an installer certificate (Mac Installer Distribution)."),
+        (MobilePlatform.Windows, DistributionChannel.Sideload) when platform != PlatformKind.Windows && archive.IsPackaged => Localizer.Get("msg.archiveService.msixOnWindows", "MSIX packages are signed on Windows."),
+        (MobilePlatform.Windows, DistributionChannel.Sideload) when archive.IsPackaged && signing.StoreCertificate is null && signing.CertificateFile is null => Localizer.Get("msg.archiveService.chooseACertificate", "Choose a certificate, or create a test certificate."),
         _ => null,
     };
 
@@ -336,7 +337,7 @@ public sealed class ArchiveService(
                 MobilePlatform.Android => await DistributeAndroidAsync(archive, channel, signing.Keystore!, folder, onLine, cancellationToken).ConfigureAwait(false),
                 MobilePlatform.iOS or MobilePlatform.MacCatalyst => await DistributeAppleAsync(archive, channel, signing, folder, onLine, cancellationToken).ConfigureAwait(false),
                 MobilePlatform.Windows => await DistributeWindowsAsync(archive, channel, signing, folder, onLine, cancellationToken).ConfigureAwait(false),
-                _ => new DistributionResult(false, folder, [], $"{MobileTargets.Title(archive.Platform)} apps can't be distributed."),
+                _ => new DistributionResult(false, folder, [], Localizer.Format("msg.archiveService.cantBeDistributed", "{0} apps can't be distributed.", MobileTargets.Title(archive.Platform))),
             };
             if (!result.Succeeded)
             {
@@ -348,7 +349,7 @@ public sealed class ArchiveService(
         catch (OperationCanceledException)
         {
             DeleteQuietly(folder);
-            return new DistributionResult(false, folder, [], "The distribution was cancelled.");
+            return new DistributionResult(false, folder, [], Localizer.Get("msg.archiveService.distributionCancelled", "The distribution was cancelled."));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception)
         {
@@ -362,7 +363,7 @@ public sealed class ArchiveService(
         var (store, key) = await identities.KeystorePasswordsAsync(keystore, cancellationToken).ConfigureAwait(false);
         if (store is null)
         {
-            return new DistributionResult(false, folder, [], $"The credential store has no password for {keystore.Name}: remove the key and import it again.");
+            return new DistributionResult(false, folder, [], Localizer.Format("msg.archiveService.noPasswordStored", "The credential store has no password for {0}: remove the key and import it again.", keystore.Name));
         }
 
         if (Jdk() is (null, var problem))
@@ -384,7 +385,7 @@ public sealed class ArchiveService(
         {
             if (android().Sdk is not { } sdk || Distribution.ApkSigner(sdk, platform) is not { } apksigner)
             {
-                return new DistributionResult(false, folder, [], "Signing an .apk needs the Android SDK's build-tools (apksigner): install them in the Android SDK Manager.");
+                return new DistributionResult(false, folder, [], Localizer.Get("msg.archiveService.needsApksigner", "Signing an .apk needs the Android SDK's build-tools (apksigner): install them in the Android SDK Manager."));
             }
 
             command = Distribution.SignApkCommand(apksigner, keystore, input, output, store, key ?? store, jdk);
@@ -393,8 +394,8 @@ public sealed class ArchiveService(
         onLine?.Invoke("> " + command.Display);
         var exit = await run(command, onLine, cancellationToken).ConfigureAwait(false);
         return exit == 0 && File.Exists(output)
-            ? new DistributionResult(true, folder, [output], $"Signed {Path.GetFileName(output)} with {keystore.Name}.")
-            : new DistributionResult(false, folder, [], $"Signing failed (exit code {exit}; see the output).");
+            ? new DistributionResult(true, folder, [output], Localizer.Format("msg.archiveService.signedWith", "Signed {0} with {1}.", Path.GetFileName(output), keystore.Name))
+            : new DistributionResult(false, folder, [], Localizer.Format("msg.archiveService.signingFailed", "Signing failed (exit code {0}; see the output).", exit));
     }
 
     private async Task<DistributionResult> DistributeAppleAsync(AppArchive archive, DistributionChannel channel, DistributionSigning signing, string folder, Action<string>? onLine, CancellationToken cancellationToken)
@@ -406,8 +407,8 @@ public sealed class ArchiveService(
         var exit = await run(command, onLine, cancellationToken).ConfigureAwait(false);
         var files = Directory.GetFiles(folder).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".ipa" or ".pkg").Concat(Directory.GetDirectories(folder, "*.app")).ToList();
         return exit == 0 && files.Count > 0
-            ? new DistributionResult(true, folder, files, $"Exported {string.Join(", ", files.Select(Path.GetFileName))} for {Distribution.Title(channel)}.")
-            : new DistributionResult(false, folder, [], $"xcodebuild couldn't export the archive (exit code {exit}; see the output).");
+            ? new DistributionResult(true, folder, files, Localizer.Format("msg.archiveService.exportedFor", "Exported {0} for {1}.", string.Join(", ", files.Select(Path.GetFileName)), Distribution.Title(channel)))
+            : new DistributionResult(false, folder, [], Localizer.Format("msg.archiveService.xcodebuildCouldntExport", "xcodebuild couldn't export the archive (exit code {0}; see the output).", exit));
     }
 
     private async Task<DistributionResult> DistributeWindowsAsync(AppArchive archive, DistributionChannel channel, DistributionSigning signing, string folder, Action<string>? onLine, CancellationToken cancellationToken)
@@ -417,7 +418,7 @@ public sealed class ArchiveService(
             var app = archive.Packages[0];
             var zip = Path.Combine(folder, $"{Safe(archive.Name)}-{archive.Version ?? "app"}-{Path.GetFileName(archive.Framework) ?? "windows"}.zip");
             await Task.Run(() => System.IO.Compression.ZipFile.CreateFromDirectory(app, zip), cancellationToken).ConfigureAwait(false);
-            return new DistributionResult(true, folder, [zip], $"Wrote {Path.GetFileName(zip)}.");
+            return new DistributionResult(true, folder, [zip], Localizer.Format("msg.archiveService.wrote", "Wrote {0}.", Path.GetFileName(zip)));
         }
 
         var package = archive.Packages[0];
@@ -425,13 +426,13 @@ public sealed class ArchiveService(
         {
             var upload = Path.Combine(folder, Path.GetFileNameWithoutExtension(package) + ".msixupload");
             await Task.Run(() => Distribution.WriteMsixUpload(package, upload), cancellationToken).ConfigureAwait(false);
-            return new DistributionResult(true, folder, [upload], $"Wrote {Path.GetFileName(upload)} for Partner Center.");
+            return new DistributionResult(true, folder, [upload], Localizer.Format("msg.archiveService.wroteForPartnerCenter", "Wrote {0} for Partner Center.", Path.GetFileName(upload)));
         }
 
         var signtool = Distribution.SignTool(environment("ProgramFiles(x86)"), environment("NUGET_PACKAGES") ?? Path.Combine(home, ".nuget", "packages"), RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64");
         if (signtool is null)
         {
-            return new DistributionResult(false, folder, [], "Signing an MSIX needs signtool.exe: install the Windows SDK (or build the app once, which restores Microsoft.Windows.SDK.BuildTools).");
+            return new DistributionResult(false, folder, [], Localizer.Get("msg.archiveService.needsSigntool", "Signing an MSIX needs signtool.exe: install the Windows SDK (or build the app once, which restores Microsoft.Windows.SDK.BuildTools)."));
         }
 
         var password = signing.CertificateFile is { } file ? await identities.CertificatePasswordAsync(file, cancellationToken).ConfigureAwait(false) : null;
@@ -442,7 +443,7 @@ public sealed class ArchiveService(
         var exit = await run(command, onLine, cancellationToken).ConfigureAwait(false);
         if (exit != 0)
         {
-            return new DistributionResult(false, folder, [], $"signtool couldn't sign the package (exit code {exit}; see the output). The certificate's subject must be the manifest's publisher, {archive.Publisher}.");
+            return new DistributionResult(false, folder, [], Localizer.Format("msg.archiveService.signtoolCouldntSign", "signtool couldn't sign the package (exit code {0}; see the output). The certificate's subject must be the manifest's publisher, {1}.", exit, archive.Publisher));
         }
 
         var files = new List<string> { signed };
@@ -453,7 +454,7 @@ public sealed class ArchiveService(
             files.Add(copy);
         }
 
-        return new DistributionResult(true, folder, files, $"Signed {Path.GetFileName(signed)}.");
+        return new DistributionResult(true, folder, files, Localizer.Format("msg.archiveService.signed", "Signed {0}.", Path.GetFileName(signed)));
     }
 
     private static string Safe(string name) => string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));

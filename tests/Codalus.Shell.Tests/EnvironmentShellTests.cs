@@ -343,6 +343,54 @@ public sealed class EnvironmentShellTests
     }
 
     /// <summary>
+    /// Issue #596: a build host the runtime refuses (<c>BadImageFormatException</c>, as a Windows install's ReadyToRun
+    /// host did in a Linux dev container) fails the open, and the error's Show Logs opens the Build Host channel, which
+    /// has the whole exception, not the shell log, which hasn't.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task Show_logs_on_a_failed_open_shows_the_build_hosts_channel_with_the_failure()
+    {
+        await using var f = ShellFixture.Create();
+        var dir = TempFolder("codalus-596-");
+        try
+        {
+            var folder = Path.Combine(dir, "App");
+            Directory.CreateDirectory(folder);
+            var solution = Path.Combine(folder, "App.slnx");
+            File.WriteAllText(solution, "<Solution />\n");
+            var host = Path.Combine(dir, "buildhost", "codalus-buildhost.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(host)!);
+            File.WriteAllText(host, "not an assembly");
+            File.WriteAllText(Path.ChangeExtension(host, ".runtimeconfig.json"), $$"""{ "runtimeOptions": { "rollForward": "Major", "framework": { "name": "Microsoft.NETCore.App", "version": "{{Environment.Version.Major}}.0.0" } } }""");
+            f.Shell.BuildHostOverride = () => host;
+            f.Shell.Trust.Trust(dir);
+            bool IsError(Workbench.Notifications.Notification n) => n.Severity == Workbench.Notifications.NotificationSeverity.Error && n.Message.StartsWith("Could not open App.slnx", StringComparison.Ordinal);
+
+            await Within(f, f.Shell.OpenSolutionAsync(solution), 60, "opening the solution whose build host isn't a program");
+            await ShellFixture.PumpUntil(() => f.Shell.Workbench.Notifications.Items.Any(IsError), seconds: 60);
+            var error = f.Shell.Workbench.Notifications.Items.First(IsError);
+            Assert.Contains("BadImageFormatException", error.Message, StringComparison.Ordinal);
+            Assert.Contains("Show Logs", error.Actions);
+
+            f.Shell.Workbench.Notifications.Choose(error, "Show Logs");
+            await ShellFixture.PumpUntil(() => f.Shell.Output.Selected?.Id == "codalus.buildhost");
+            Assert.Contains("BadImageFormatException", f.Shell.Output.Selected!.GetText(), StringComparison.Ordinal);
+            Assert.Contains($"[open] {solution}", f.Shell.Output.Selected.GetText(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            f.Shell.BuildHostOverride = null;
+            try
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
     /// A solution whose build host lacks its runtime opens once the runtime is installed: the one notification instead
     /// of an error, then RestartHostsAsync opens it again (here a stand-in build host, which then fails as a program,
     /// which shows the open was tried again). Hermetic: a fake .NET root (runtime 10.0.9, a <c>dotnet</c> that isn't a

@@ -1,0 +1,7 @@
+{
+  "description": "Pull request, σχόλια αναθεώρησης, έλεγχοι, ζητήματα και δημοσίευση για GitHub και GitHub Enterprise Server. Ανενεργό μέχρι να συνδεθείτε.",
+  "setting.github.serverUrl.title": "Διακομιστής",
+  "setting.github.serverUrl.description": "Ο διακομιστής GitHub: https://github.com ή η διεύθυνση ενός GitHub Enterprise Server.",
+  "setting.github.oauthClientId.title": "Αναγνωριστικό πελάτη OAuth",
+  "setting.github.oauthClientId.description": "Το αναγνωριστικό πελάτη της εφαρμογής OAuth που χρησιμοποιείται για σύνδεση με κωδικό συσκευής. Η προεπιλογή είναι η εφαρμογή του Codalus IDE στο github.com· ένας GitHub Enterprise Server χρειάζεται τη δική του. Κενό: σύνδεση με προσωπικό διακριτικό πρόσβασης."
+}

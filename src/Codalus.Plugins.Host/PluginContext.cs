@@ -263,8 +263,15 @@ internal sealed class PluginContext : IPluginContext, ICommands, IWindow, IPlugi
         Options = node.Options is { } options ? [.. options] : null,
         Columns = node.Columns is { } columns ? [.. columns] : null,
         Rows = node.Rows is { } rows ? [.. rows.Select(r => r.ToArray())] : null,
+        RowIds = node.RowIds is { } ids ? [.. ids] : null,
+        RowContexts = node.RowContexts is { } contexts ? [.. contexts] : null,
+        MultiSelect = node.MultiSelect,
         Children = node.Children is { } children ? [.. children.Select(ToDto)] : null,
         Orientation = node.Orientation,
+        Description = node.Description,
+        Icon = node.Icon,
+        Context = node.Context,
+        Expanded = node.Expanded,
     };
 
     public IStatusBarItem CreateStatusBarItem(string id, StatusBarAlignment alignment = StatusBarAlignment.Left, int priority = 0) =>
@@ -285,6 +292,20 @@ internal sealed class PluginContext : IPluginContext, ICommands, IWindow, IPlugi
 
     public void SetMarkdown(string viewId, string markdown) =>
         _server.Post(PluginMethods.MarkdownViewSet, new MarkdownViewSetParams(viewId, markdown), PluginJsonContext.Default.MarkdownViewSetParams);
+
+    public void SetToolbarItem(string id, ToolbarItemState state) =>
+        _server.Post(
+            PluginMethods.ToolbarItemSet,
+            new ToolbarItemSetParams(Id, id)
+            {
+                Text = state.Text,
+                Value = state.Value,
+                Options = state.Options is { } options ? [.. options] : null,
+                Checked = state.Checked,
+                Enabled = state.Enabled,
+                Tooltip = state.Tooltip,
+            },
+            PluginJsonContext.Default.ToolbarItemSetParams);
 
     // ------------------------------------------------------------------ log
 

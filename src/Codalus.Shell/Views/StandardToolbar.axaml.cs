@@ -183,6 +183,28 @@ public sealed partial class StandardToolbar : UserControl
             }
         }
 
+        // Plugins' controls (plugin API 1.5.0): the standard toolbar's, then each plugin toolbar's, each after a separator.
+        foreach (var (toolbar, controls) in _model?.PluginGroups ?? [])
+        {
+            if (controls.Count == 0)
+            {
+                continue;
+            }
+
+            var separator = new Border { Classes = { "toolbarSeparator" } };
+            if (toolbar is not null)
+            {
+                ToolTip.SetTip(separator, toolbar);
+            }
+
+            Panel.Children.Add(separator);
+            foreach (var control in controls)
+            {
+                (control.Parent as Panel)?.Children.Remove(control);
+                Panel.Children.Add(control);
+            }
+        }
+
         UpdateTips();
     }
 

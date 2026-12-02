@@ -333,11 +333,13 @@ public static class SolutionTree
         }
 
         var count = solution.Projects.Length;
-        var root = new ExplorerNode("solution", ExplorerNodeKind.Solution, solution.IsFolder ? $"Folder '{solution.Name}'" : $"Solution '{solution.Name}'")
+        var root = new ExplorerNode("solution", ExplorerNodeKind.Solution, solution.IsFolder ? Localization.Localizer.Format("msg.solutionTree.folderRoot", "Folder '{0}'", solution.Name) : Localization.Localizer.Format("msg.solutionTree.solutionRoot", "Solution '{0}'", solution.Name))
         {
             Path = solution.Path,
             Icon = solution.IsFolder ? "folder" : "solution",
-            Detail = solution.IsFolder ? (count == 1 ? "(1 project loaded)" : $"({count} projects loaded)") : count == 1 ? "(1 project)" : $"({count} projects)",
+            Detail = solution.IsFolder
+                ? (count == 1 ? Localization.Localizer.Get("msg.solutionTree.oneProjectLoaded", "(1 project loaded)") : Localization.Localizer.Format("msg.solutionTree.projectsLoaded", "({0} projects loaded)", count))
+                : count == 1 ? Localization.Localizer.Get("msg.solutionTree.oneProject", "(1 project)") : Localization.Localizer.Format("msg.solutionTree.projects", "({0} projects)", count),
             Children = ChildrenOf(null),
         };
         cache?.End();
@@ -405,7 +407,7 @@ public static class SolutionTree
                         Path = e.Path,
                         ProjectPath = isProject && loaded.Contains(e.Path) ? e.Path : owner?.Path,
                         Icon = isProject ? "project" : FileIcon(name),
-                        Detail = isProject && !loaded.Contains(e.Path) ? "(not loaded)" : null,
+                        Detail = isProject && !loaded.Contains(e.Path) ? Localization.Localizer.Get("msg.solutionTree.notLoaded", "(not loaded)") : null,
                         IsMuted = muted,
                     };
                 }),
@@ -414,11 +416,11 @@ public static class SolutionTree
 
         var count = solution.Projects.Length;
         var rootListing = listings.GetValueOrDefault(root);
-        return new ExplorerNode("solution", ExplorerNodeKind.Solution, $"Folder '{solution.Name}'")
+        return new ExplorerNode("solution", ExplorerNodeKind.Solution, Localization.Localizer.Format("msg.solutionTree.folderRoot", "Folder '{0}'", solution.Name))
         {
             Path = solution.Path,
             Icon = "folder",
-            Detail = count == 1 ? "(1 project loaded)" : $"({count} projects loaded)",
+            Detail = count == 1 ? Localization.Localizer.Get("msg.solutionTree.oneProjectLoaded", "(1 project loaded)") : Localization.Localizer.Format("msg.solutionTree.projectsLoaded", "({0} projects loaded)", count),
             IsUnlisted = rootListing is null,
             Children = rootListing is null ? [] : NodesOf("solution", rootListing, rootOwner, muted: false),
         };
@@ -429,8 +431,7 @@ public static class SolutionTree
     /// folder looked complete, or empty below (M57).
     /// </summary>
     private static ExplorerNode CutRow(string id, int entries) =>
-        new(id + CutSuffix, ExplorerNodeKind.Message, Localization.Localizer.Format("msg.solutionTree.listingCut",
-            "Only the first {0} entries are shown. Find the others with Find in Files or the terminal.", entries.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)))
+        new(id + CutSuffix, ExplorerNodeKind.Message, Localization.Localizer.Format("msg.solutionTree.listingCut", "Only the first {0} entries are shown. Find the others with Find in Files or the terminal.", entries.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)))
         {
             Icon = "dot",
             IsMuted = true,
@@ -464,22 +465,22 @@ public static class SolutionTree
 
         if (info is null)
         {
-            return node with { Detail = trusted ? "(loading…)" : "(not loaded: untrusted folder)" };
+            return node with { Detail = trusted ? Localization.Localizer.Get("msg.solutionTree.loading", "(loading…)") : Localization.Localizer.Get("msg.solutionTree.notLoadedUntrusted", "(not loaded: untrusted folder)") };
         }
 
         if (info.State == ProjectStates.Unloaded)
         {
-            return node with { Detail = "(unloaded)", IsUnloaded = true };
+            return node with { Detail = Localization.Localizer.Get("msg.solutionTree.unloaded", "(unloaded)"), IsUnloaded = true };
         }
 
         if (info.State != ProjectStates.Loaded)
         {
             var detail = info.State switch
             {
-                ProjectStates.Missing => "(missing)",
-                ProjectStates.Unsupported => "(unsupported)",
-                ProjectStates.Untrusted => "(not loaded: untrusted folder)",
-                _ => "(load failed)",
+                ProjectStates.Missing => Localization.Localizer.Get("msg.solutionTree.missing", "(missing)"),
+                ProjectStates.Unsupported => Localization.Localizer.Get("msg.solutionTree.unsupported", "(unsupported)"),
+                ProjectStates.Untrusted => Localization.Localizer.Get("msg.solutionTree.notLoadedUntrusted", "(not loaded: untrusted folder)"),
+                _ => Localization.Localizer.Get("msg.solutionTree.loadFailed", "(load failed)"),
             };
             return node with
             {
@@ -880,11 +881,11 @@ public static class SolutionTree
             var groups = new List<ExplorerNode>();
             foreach (var (kind, title, icon) in new[]
                      {
-                         (ReferenceKinds.Framework, "Frameworks", "layout"),
-                         (ReferenceKinds.Package, "Packages", "package"),
-                         (ReferenceKinds.Project, "Projects", "project"),
-                         (ReferenceKinds.Assembly, "Assemblies", "link"),
-                         (ReferenceKinds.Analyzer, "Analyzers", "file-code"),
+                         (ReferenceKinds.Framework, Localization.Localizer.Get("msg.solutionTree.frameworks", "Frameworks"), "layout"),
+                         (ReferenceKinds.Package, Localization.Localizer.Get("msg.solutionTree.packages", "Packages"), "package"),
+                         (ReferenceKinds.Project, Localization.Localizer.Get("msg.solutionTree.projectsGroup", "Projects"), "project"),
+                         (ReferenceKinds.Assembly, Localization.Localizer.Get("msg.solutionTree.assemblies", "Assemblies"), "link"),
+                         (ReferenceKinds.Analyzer, Localization.Localizer.Get("msg.solutionTree.analyzers", "Analyzers"), "file-code"),
                      })
             {
                 var members = list.Where(r => r.Kind == kind).OrderBy(r => r.Name, s_names).ToList();
@@ -923,12 +924,12 @@ public static class SolutionTree
                 Children = Groups($"{id}|{tfm}", info.References.Where(r => r.TargetFramework == tfm), string.Equals(inputs?.TargetFramework, tfm, StringComparison.OrdinalIgnoreCase)),
             })]
             : Groups(id, info.References, withAnalyzers: true);
-        return new ExplorerNode(id, ExplorerNodeKind.Dependencies, "Dependencies")
+        return new ExplorerNode(id, ExplorerNodeKind.Dependencies, Localization.Localizer.Get("msg.solutionTree.dependencies", "Dependencies"))
         {
             ProjectPath = projectPath,
             Icon = "link",
             IsWarning = notRestored || info.References.Any(r => !r.Resolved),
-            Detail = notRestored ? "(not restored)" : null,
+            Detail = notRestored ? Localization.Localizer.Get("msg.solutionTree.notRestored", "(not restored)") : null,
             Children = children,
         };
     }

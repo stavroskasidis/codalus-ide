@@ -503,6 +503,27 @@ public sealed class RemoteServerTests
         Assert.Null(RemoteServerBundle.Platform("FreeBSD", "amd64"));
     }
 
+    /// <summary>
+    /// Issue #596: a remote machine of another platform gets the install's portable hosts, not its ReadyToRun ones,
+    /// which .NET refuses there; the same platform keeps the ReadyToRun hosts, and a host without a portable build
+    /// (a development build, a plugin's folder) goes as it is.
+    /// </summary>
+    [Fact]
+    public void A_remote_machine_of_another_platform_gets_the_portable_hosts()
+    {
+        BundlePart[] hosts = [new("buildhost", "/app/buildhost"), new("lshost", "/app/lshost"), new("plugins/acme", "/plugins/acme")];
+        string? Portable(string name) => name is "buildhost" or "lshost" ? "/app/remote/hosts/" + name : null;
+
+        Assert.Equal(hosts, RemoteServerBundle.HostsFor(hosts, "linux-x64", "linux-x64", Portable));
+        BundlePart[] portable = [new("buildhost", "/app/remote/hosts/buildhost"), new("lshost", "/app/remote/hosts/lshost"), new("plugins/acme", "/plugins/acme")];
+        Assert.Equal(portable, RemoteServerBundle.HostsFor(hosts, "linux-x64", null, Portable)); // a Windows client
+        Assert.Equal(portable, RemoteServerBundle.HostsFor(hosts, "linux-arm64", "linux-x64", Portable));
+        Assert.Equal(portable, RemoteServerBundle.HostsFor(hosts, "linux-x64", "osx-arm64", Portable));
+        Assert.Equal(portable, RemoteServerBundle.HostsFor(hosts, null, "linux-x64", Portable)); // a platform it doesn't know
+        Assert.Equal(hosts, RemoteServerBundle.HostsFor(hosts, "linux-arm64", "linux-x64", _ => null)); // a development build
+        Assert.Equal(OperatingSystem.IsWindows(), RemoteServerBundle.LocalPlatform is null);
+    }
+
     // ------------------------------------------------------------------ budgets
 
     /// <summary>
@@ -522,16 +543,28 @@ public sealed class RemoteServerTests
         // runs on the Mac (docs/ci-flakes.md) and, under load that comes and goes on Windows, in 15 of 20 runs measured
         // one after the other and 15 of 20 in alternating rounds; compared by the fastest, 0 of 20. Every sample pays the
         // round trips the protocol makes, so one more shows in the fastest too. Each comes with its samples.
+        //
+        // Each sample leaves out the simulation's own lateness (RemoteConnection.SimulationLateness): its wait is a timer,
+        // and with every core busy for minutes (the whole solution beside a WSL run on the same PC, 2026-11-30) a timer
+        // fires late and its thread waits for a core, which a real network doesn't do: the fastest of nine went over too,
+        // 79 ms at 50 ms against 2.7 ms with none. Reproduced with 40 busy threads on 20 cores: 8 of 8 over, a request
+        // taking about 35 ms with no latency, 120 at 50 ms and 225 at 150 ms. A round trip more is still 50 or 150 ms
+        // the simulation waits on time, and stays in the sample.
         int[] rtts = [0, 50, 150];
         var times = rtts.ToDictionary(rtt => rtt, _ => new List<double>());
+        var late = rtts.ToDictionary(rtt => rtt, _ => new List<double>());
         for (var round = 0; round < 9; round++)
         {
             foreach (var rtt in rtts)
             {
                 connection.SimulatedLatency = TimeSpan.FromMilliseconds(rtt);
+                var lateness = connection.SimulationLateness;
                 var watch = Stopwatch.StartNew();
                 await fs.StatAsync(folder, Timeout());
-                times[rtt].Add(watch.Elapsed.TotalMilliseconds);
+                var elapsed = watch.Elapsed;
+                var simulation = connection.SimulationLateness - lateness;
+                times[rtt].Add((elapsed - simulation).TotalMilliseconds);
+                late[rtt].Add(simulation.TotalMilliseconds);
             }
         }
 
@@ -541,7 +574,7 @@ public sealed class RemoteServerTests
         var report = new StringBuilder(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"stat round trip: {local:F1} ms with no latency [{Samples(0)}]"));
         foreach (var rtt in rtts.Skip(1))
         {
-            report.Append(System.Globalization.CultureInfo.InvariantCulture, $"; {Fastest(rtt):F1} ms at {rtt} ms [{Samples(rtt)}]");
+            report.Append(System.Globalization.CultureInfo.InvariantCulture, $"; {Fastest(rtt):F1} ms at {rtt} ms [{Samples(rtt)}], the simulation late by [{string.Join(", ", late[rtt].Select(t => t.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))}]");
         }
 
         if (Environment.GetEnvironmentVariable("CI") != "true")

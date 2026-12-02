@@ -50,6 +50,10 @@ public sealed class TestExplorerTests
         Assert.Contains(explorer.Rows, r => r.Label == "CalculatorTests" && r.Depth == 2);
         Assert.Contains("0 passed", explorer.Summary, StringComparison.Ordinal);
 
+        // The projects show first and each one's sources are read after, so a CalculatorTests row can be another project's
+        // (six have one) while XunitV2Tests' tests aren't there yet: the filter below found nothing in a full local run.
+        await ShellFixture.PumpUntil(() => f.Shell.Tests.Read(roots => roots.SingleOrDefault(r => r.Label == "XunitV2Tests")?.Leaves().Any(l => l.Label == "Fails") == true), seconds: 180);
+
         // Filtering keeps the matching tests and their ancestors.
         explorer.FilterText = "project:XunitV2Tests Fails";
         explorer.ApplyFilter();

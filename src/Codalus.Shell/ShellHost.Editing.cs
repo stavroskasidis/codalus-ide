@@ -1,5 +1,6 @@
 using Codalus.Shell.Editor;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Snippets;
 
 namespace Codalus.Shell;
@@ -68,7 +69,7 @@ public sealed partial class ShellHost
         var snippets = Workbench.Snippets.For(editor.Model.LanguageId).Where(s => !surround || s.IsSurround).ToList();
         if (snippets.Count == 0)
         {
-            ShowMessage(surround ? "No Surround With snippets for this language." : "No snippets for this language.");
+            ShowMessage(surround ? Localizer.Get("msg.editing.noSurroundWithSnippets", "No Surround With snippets for this language.") : Localizer.Get("msg.editing.noSnippetsForThisLanguage", "No snippets for this language."));
             return;
         }
 
@@ -77,7 +78,7 @@ public sealed partial class ShellHost
             Detail = string.Join(", ", s.Prefixes) + (s.Description is { Length: > 0 } d ? " — " + d : string.Empty),
             Tag = s,
         }).ToList();
-        if (await Palette.ShowAsync(items, surround ? "Surround With" : "Insert Snippet").ConfigureAwait(true) is not { Tag: Snippet snippet })
+        if (await Palette.ShowAsync(items, surround ? Localizer.Get("msg.editing.surroundWith", "Surround With") : Localizer.Get("msg.editing.insertSnippet", "Insert Snippet")).ConfigureAwait(true) is not { Tag: Snippet snippet })
         {
             return;
         }
@@ -112,7 +113,7 @@ public sealed partial class ShellHost
     /// <summary>Imports the classic IDE's <c>.snippet</c> files into the user's snippets (by language).</summary>
     public async Task ImportVisualStudioSnippetsAsync()
     {
-        if (Window is null || await Window.PickFileAsync("Import Snippets", "Code snippets (.snippet)", ["*.snippet"]).ConfigureAwait(true) is not { } path)
+        if (Window is null || await Window.PickFileAsync(Localizer.Get("msg.editing.importSnippets", "Import Snippets"), Localizer.Get("msg.editing.codeSnippets", "Code snippets (.snippet)"), ["*.snippet"]).ConfigureAwait(true) is not { } path)
         {
             return;
         }
@@ -124,12 +125,12 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Xml.XmlException)
         {
-            ShowMessage("Could not read the snippet file: " + ex.Message);
+            ShowMessage(Localizer.Format("msg.editing.couldNotReadTheSnippetFile", "Could not read the snippet file: {0}", ex.Message));
             return;
         }
 
         ImportSnippets(imported);
-        ShowMessage(imported.Count == 1 ? $"Imported the snippet '{imported[0].Name}'." : $"Imported {imported.Count} snippets.");
+        ShowMessage(imported.Count == 1 ? Localizer.Format("msg.editing.importedTheSnippet", "Imported the snippet '{0}'.", imported[0].Name) : Localizer.Format("msg.editing.importedSnippets", "Imported {0} snippets.", imported.Count));
     }
 
     /// <summary>Tools → Code Snippets Manager: every language's snippets, on the active document's language.</summary>
@@ -142,7 +143,7 @@ public sealed partial class ShellHost
         }
 
         var viewModel = new SnippetsManagerViewModel(this, ActiveEditor?.Model.LanguageId);
-        Layout.OpenDocument(new PageDocument("snippets", "Code Snippets Manager", "snippets", viewModel), focus: true);
+        Layout.OpenDocument(new PageDocument("snippets", Localizer.Get("msg.editing.codeSnippetsManagerTitle", "Code Snippets Manager"), "snippets", viewModel), focus: true);
         return viewModel;
     }
 

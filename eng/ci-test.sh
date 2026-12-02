@@ -156,11 +156,18 @@ elif [[ "${CI:-}" == "true" && "${RUNNER_OS:-}" == "Windows" ]]; then
         now="$(date -u +%H:%M:%S)"
         load="$(typeperf '\Processor(_Total)\% Processor Time' '\Memory\Available MBytes' '\System\Processor Queue Length' \
           '\PhysicalDisk(_Total)\Current Disk Queue Length' -sc 1 2> /dev/null | tr -d '\r' | awk -F'","' '/^"[0-9]/ { sub(/"$/, ""); printf "cpu=%d%% free=%dM cpu-queue=%d disk-queue=%d", $2, $3, $4, $5 }')"
-        busiest="$(typeperf '\Process(*)\% Processor Time' -sc 1 2> /dev/null | tr -d '\r' | awk -F'","' '
+        processes="$(typeperf '\Process(*)\% Processor Time' -sc 1 2> /dev/null | tr -d '\r')"
+        busiest="$(awk -F'","' '
           /PDH-CSV/ { for (i = 2; i <= NF; i++) { n = $i; sub(/.*Process\(/, "", n); sub(/\).*/, "", n); name[i] = n } }
-          /^"[0-9]/ { for (i = 2; i <= NF; i++) { v = $i; gsub(/"/, "", v); if (name[i] !~ /^(_Total|Idle|)$/ && v + 0 >= 5) printf "%d %s\n", v, name[i] } }' | sort -nr | head -5 | awk '{ printf " %d%% %s", $1, $2 }')"
-        echo "$now $load busiest:$busiest" >> "$results/load.txt"
-        echo "[load] $now $load busiest:$busiest"
+          /^"[0-9]/ { for (i = 2; i <= NF; i++) { v = $i; gsub(/"/, "", v); if (name[i] !~ /^(_Total|Idle|)$/ && v + 0 >= 5) printf "%d %s\n", v, name[i] } }' <<< "$processes" | sort -nr | head -5 | awk '{ printf " %d%% %s", $1, $2 }')"
+        # How many processes are alive, and the programs with the most of them: git failed to start with 0xC0000142
+        # (STATUS_DLL_INIT_FAILED) in Windows shell-2 and the runner went silent two minutes later, with 12 GB free
+        # (develop's dry run 46172021141). A desktop heap filled by processes or consoles left alive would do both.
+        alive="$(awk -F'","' '
+          /PDH-CSV/ { for (i = 2; i <= NF; i++) { n = $i; sub(/.*Process\(/, "", n); sub(/\).*/, "", n); sub(/#[0-9]+$/, "", n); if (n !~ /^(_Total|Idle|)$/) { count[n]++; total++ } }
+                      printf "%d", total; for (n in count) if (count[n] >= 3) printf "\n%d %s", count[n], n }' <<< "$processes" | { read -r total; echo -n "processes=$total"; sort -nr | head -4 | awk '{ printf " %d %s", $1, $2 }'; })"
+        echo "$now $load busiest:$busiest alive: $alive" >> "$results/load.txt"
+        echo "[load] $now $load busiest:$busiest alive: $alive"
       } 2> /dev/null || true
       # A second at a time: the report ends this loop with kill, and a sleep it leaves behind holds the step's log open
       # until it ends (the report then waits 2 s).

@@ -1,3 +1,5 @@
+using Codalus.Workbench.Localization;
+
 namespace Codalus.Workbench.Web;
 
 /// <summary>What runs a scaffolder (ADR 0041).</summary>
@@ -90,56 +92,56 @@ public static class Scaffolders
     /// <summary>The <c>-dbProvider</c> values the code generator knows.</summary>
     public static IReadOnlyList<string> DbProviders { get; } = ["sqlserver", "sqlite", "postgres", "cosmos"];
 
-    private static ScaffoldParameter Model(bool required = true) => new("model", "Model class", ScaffoldParameterKind.Model, Required: required, Option: "-m", Description: "The entity type the pages or actions work on.");
+    private static ScaffoldParameter Model(bool required = true) => new("model", Localizer.Get("msg.scaffolders.modelClass", "Model class"), ScaffoldParameterKind.Model, Required: required, Option: "-m", Description: Localizer.Get("msg.scaffolders.modelDescription", "The entity type the pages or actions work on."));
 
-    private static ScaffoldParameter Context(string? defaultName = null) => new("dbContext", "DbContext class", ScaffoldParameterKind.DbContext, defaultName, Required: true, Option: "-dc", Description: "An existing context, or a new name to create one.");
+    private static ScaffoldParameter Context(string? defaultName = null) => new("dbContext", Localizer.Get("msg.scaffolders.dbContextClass", "DbContext class"), ScaffoldParameterKind.DbContext, defaultName, Required: true, Option: "-dc", Description: Localizer.Get("msg.scaffolders.dbContextDescription", "An existing context, or a new name to create one."));
 
-    private static ScaffoldParameter Provider() => new("dbProvider", "Database provider", ScaffoldParameterKind.DbProvider, Option: "-dbProvider", Choices: DbProviders, Description: "The provider of a context the generator creates, and of the existing one.");
+    private static ScaffoldParameter Provider() => new("dbProvider", Localizer.Get("msg.scaffolders.databaseProvider", "Database provider"), ScaffoldParameterKind.DbProvider, Option: "-dbProvider", Choices: DbProviders, Description: Localizer.Get("msg.scaffolders.dbProviderDescription", "The provider of a context the generator creates, and of the existing one."));
 
-    private static ScaffoldParameter Folder(string folder, string option = "-outDir") => new("folder", "Folder", ScaffoldParameterKind.Folder, folder, Option: option);
+    private static ScaffoldParameter Folder(string folder, string option = "-outDir") => new("folder", Localizer.Get("msg.scaffolders.folder", "Folder"), ScaffoldParameterKind.Folder, folder, Option: option);
 
-    private static ScaffoldParameter Layout() => new("defaultLayout", "Use the default layout", ScaffoldParameterKind.Bool, "true", Option: "-udl");
+    private static ScaffoldParameter Layout() => new("defaultLayout", Localizer.Get("msg.scaffolders.useTheDefaultLayout", "Use the default layout"), ScaffoldParameterKind.Bool, "true", Option: "-udl");
 
-    private static ScaffoldParameter Scripts() => new("scripts", "Reference script libraries", ScaffoldParameterKind.Bool, "false", Option: "-scripts");
+    private static ScaffoldParameter Scripts() => new("scripts", Localizer.Get("msg.scaffolders.referenceScriptLibraries", "Reference script libraries"), ScaffoldParameterKind.Bool, "false", Option: "-scripts");
 
     public static IReadOnlyList<Scaffolder> All { get; } =
     [
         // API
-        new("api.empty", Api, "API Controller - Empty", "An empty API controller.", ScaffoldEngine.DotnetNew, "apicontroller",
-            [new("name", "Controller name", ScaffoldParameterKind.Name, "ValuesController", Required: true), Folder("Controllers")]),
-        new("api.actions", Api, "API Controller with read/write actions", "An API controller with GET, POST, PUT and DELETE actions to fill in.", ScaffoldEngine.DotnetNew, "apicontroller",
-            [new("name", "Controller name", ScaffoldParameterKind.Name, "ValuesController", Required: true), Folder("Controllers")], ["--actions"]),
-        new("api.ef", Api, "API Controller with actions, using Entity Framework", "An API controller whose actions read and write a model through a DbContext.", ScaffoldEngine.CodeGenerator, "controller",
-            [Model(), Context(), new("name", "Controller name", ScaffoldParameterKind.Name, Option: "-name", Description: "Default: the model's name in the plural + Controller."), Folder("Controllers"), Provider()], ["-api"]),
+        new("api.empty", Api, Localizer.Get("msg.scaffolders.apiEmpty.name", "API Controller - Empty"), Localizer.Get("msg.scaffolders.apiEmpty.description", "An empty API controller."), ScaffoldEngine.DotnetNew, "apicontroller",
+            [new("name", Localizer.Get("msg.scaffolders.controllerName", "Controller name"), ScaffoldParameterKind.Name, "ValuesController", Required: true), Folder("Controllers")]),
+        new("api.actions", Api, Localizer.Get("msg.scaffolders.apiActions.name", "API Controller with read/write actions"), Localizer.Get("msg.scaffolders.apiActions.description", "An API controller with GET, POST, PUT and DELETE actions to fill in."), ScaffoldEngine.DotnetNew, "apicontroller",
+            [new("name", Localizer.Get("msg.scaffolders.controllerName", "Controller name"), ScaffoldParameterKind.Name, "ValuesController", Required: true), Folder("Controllers")], ["--actions"]),
+        new("api.ef", Api, Localizer.Get("msg.scaffolders.apiEf.name", "API Controller with actions, using Entity Framework"), Localizer.Get("msg.scaffolders.apiEf.description", "An API controller whose actions read and write a model through a DbContext."), ScaffoldEngine.CodeGenerator, "controller",
+            [Model(), Context(), new("name", Localizer.Get("msg.scaffolders.controllerName", "Controller name"), ScaffoldParameterKind.Name, Option: "-name", Description: Localizer.Get("msg.scaffolders.controllerNameDescription", "Default: the model's name in the plural + Controller.")), Folder("Controllers"), Provider()], ["-api"]),
 
         // MVC
-        new("mvc.empty", Mvc, "MVC Controller - Empty", "An empty MVC controller.", ScaffoldEngine.DotnetNew, "mvccontroller",
-            [new("name", "Controller name", ScaffoldParameterKind.Name, "HomeController", Required: true), Folder("Controllers")]),
-        new("mvc.actions", Mvc, "MVC Controller with read/write actions", "An MVC controller with Index, Details, Create, Edit and Delete actions to fill in.", ScaffoldEngine.DotnetNew, "mvccontroller",
-            [new("name", "Controller name", ScaffoldParameterKind.Name, "HomeController", Required: true), Folder("Controllers")], ["--actions"]),
-        new("mvc.ef", Mvc, "MVC Controller with views, using Entity Framework", "A controller and its Index, Details, Create, Edit and Delete views for a model.", ScaffoldEngine.CodeGenerator, "controller",
-            [Model(), Context(), new("name", "Controller name", ScaffoldParameterKind.Name, Option: "-name", Description: "Default: the model's name in the plural + Controller."), Folder("Controllers"), Layout(), Scripts(), Provider()]),
-        new("mvc.view.empty", Mvc, "Razor View - Empty", "An empty Razor view.", ScaffoldEngine.DotnetNew, "view",
-            [new("name", "View name", ScaffoldParameterKind.Name, "Index", Required: true), Folder("Views/Home")]),
-        new("mvc.view", Mvc, "Razor View", "A view from a template (Create, Edit, Delete, Details, List) for a model.", ScaffoldEngine.CodeGenerator, "view",
+        new("mvc.empty", Mvc, Localizer.Get("msg.scaffolders.mvcEmpty.name", "MVC Controller - Empty"), Localizer.Get("msg.scaffolders.mvcEmpty.description", "An empty MVC controller."), ScaffoldEngine.DotnetNew, "mvccontroller",
+            [new("name", Localizer.Get("msg.scaffolders.controllerName", "Controller name"), ScaffoldParameterKind.Name, "HomeController", Required: true), Folder("Controllers")]),
+        new("mvc.actions", Mvc, Localizer.Get("msg.scaffolders.mvcActions.name", "MVC Controller with read/write actions"), Localizer.Get("msg.scaffolders.mvcActions.description", "An MVC controller with Index, Details, Create, Edit and Delete actions to fill in."), ScaffoldEngine.DotnetNew, "mvccontroller",
+            [new("name", Localizer.Get("msg.scaffolders.controllerName", "Controller name"), ScaffoldParameterKind.Name, "HomeController", Required: true), Folder("Controllers")], ["--actions"]),
+        new("mvc.ef", Mvc, Localizer.Get("msg.scaffolders.mvcEf.name", "MVC Controller with views, using Entity Framework"), Localizer.Get("msg.scaffolders.mvcEf.description", "A controller and its Index, Details, Create, Edit and Delete views for a model."), ScaffoldEngine.CodeGenerator, "controller",
+            [Model(), Context(), new("name", Localizer.Get("msg.scaffolders.controllerName", "Controller name"), ScaffoldParameterKind.Name, Option: "-name", Description: Localizer.Get("msg.scaffolders.controllerNameDescription", "Default: the model's name in the plural + Controller.")), Folder("Controllers"), Layout(), Scripts(), Provider()]),
+        new("mvc.view.empty", Mvc, Localizer.Get("msg.scaffolders.mvcViewEmpty.name", "Razor View - Empty"), Localizer.Get("msg.scaffolders.mvcViewEmpty.description", "An empty Razor view."), ScaffoldEngine.DotnetNew, "view",
+            [new("name", Localizer.Get("msg.scaffolders.viewName", "View name"), ScaffoldParameterKind.Name, "Index", Required: true), Folder("Views/Home")]),
+        new("mvc.view", Mvc, Localizer.Get("msg.scaffolders.mvcView.name", "Razor View"), Localizer.Get("msg.scaffolders.mvcView.description", "A view from a template (Create, Edit, Delete, Details, List) for a model."), ScaffoldEngine.CodeGenerator, "view",
             [
-                new("name", "View name", ScaffoldParameterKind.Name, "Index", Required: true, Positional: true),
-                new("template", "Template", ScaffoldParameterKind.Choice, "List", Required: true, Choices: ["Empty", "Create", "Edit", "Delete", "Details", "List"], Positional: true),
+                new("name", Localizer.Get("msg.scaffolders.viewName", "View name"), ScaffoldParameterKind.Name, "Index", Required: true, Positional: true),
+                new("template", Localizer.Get("msg.scaffolders.template", "Template"), ScaffoldParameterKind.Choice, "List", Required: true, Choices: ["Empty", "Create", "Edit", "Delete", "Details", "List"], Positional: true),
                 Model(required: false),
-                new("dbContext", "DbContext class", ScaffoldParameterKind.DbContext, Option: "-dc"),
+                new("dbContext", Localizer.Get("msg.scaffolders.dbContextClass", "DbContext class"), ScaffoldParameterKind.DbContext, Option: "-dc"),
                 Folder("Views/Home"),
                 Layout(),
-                new("partial", "Create as a partial view", ScaffoldParameterKind.Bool, "false", Option: "-partial"),
+                new("partial", Localizer.Get("msg.scaffolders.createAsAPartialView", "Create as a partial view"), ScaffoldParameterKind.Bool, "false", Option: "-partial"),
                 Scripts(),
             ]),
 
         // Razor Pages
-        new("pages.empty", RazorPages, "Razor Page - Empty", "An empty Razor Page with its page model.", ScaffoldEngine.DotnetNew, "page",
-            [new("name", "Page name", ScaffoldParameterKind.Name, "Index", Required: true), Folder("Pages"), new("noPageModel", "Without a page model", ScaffoldParameterKind.Bool, "false", Option: "--no-pagemodel")]),
-        new("pages.ef", RazorPages, "Razor Pages using Entity Framework (CRUD)", "Create, Delete, Details, Edit and List pages for a model, or one of them.", ScaffoldEngine.CodeGenerator, "razorpage",
+        new("pages.empty", RazorPages, Localizer.Get("msg.scaffolders.pagesEmpty.name", "Razor Page - Empty"), Localizer.Get("msg.scaffolders.pagesEmpty.description", "An empty Razor Page with its page model."), ScaffoldEngine.DotnetNew, "page",
+            [new("name", Localizer.Get("msg.scaffolders.pageName", "Page name"), ScaffoldParameterKind.Name, "Index", Required: true), Folder("Pages"), new("noPageModel", Localizer.Get("msg.scaffolders.withoutAPageModel", "Without a page model"), ScaffoldParameterKind.Bool, "false", Option: "--no-pagemodel")]),
+        new("pages.ef", RazorPages, Localizer.Get("msg.scaffolders.pagesEf.name", "Razor Pages using Entity Framework (CRUD)"), Localizer.Get("msg.scaffolders.pagesEf.description", "Create, Delete, Details, Edit and List pages for a model, or one of them."), ScaffoldEngine.CodeGenerator, "razorpage",
             [
-                new("name", "Page name", ScaffoldParameterKind.Name, "Index", Positional: true, Description: "For a single page."),
-                new("template", "Template", ScaffoldParameterKind.Choice, "CRUD", Required: true, Choices: ["CRUD", "Create", "Edit", "Delete", "Details", "List", "Empty"], Positional: true),
+                new("name", Localizer.Get("msg.scaffolders.pageName", "Page name"), ScaffoldParameterKind.Name, "Index", Positional: true, Description: Localizer.Get("msg.scaffolders.forASinglePage", "For a single page.")),
+                new("template", Localizer.Get("msg.scaffolders.template", "Template"), ScaffoldParameterKind.Choice, "CRUD", Required: true, Choices: ["CRUD", "Create", "Edit", "Delete", "Details", "List", "Empty"], Positional: true),
                 Model(),
                 Context(),
                 Folder("Pages"),
@@ -149,11 +151,11 @@ public static class Scaffolders
             ]),
 
         // Blazor
-        new("blazor.component", Blazor, "Razor Component", "An empty Razor component.", ScaffoldEngine.DotnetNew, "razorcomponent",
-            [new("name", "Component name", ScaffoldParameterKind.Name, "Component", Required: true), Folder("Components/Pages")]),
-        new("blazor.crud", Blazor, "Razor Components using Entity Framework (CRUD)", "Blazor Create, Delete, Details, Edit and Index pages for a model, or one of them.", ScaffoldEngine.CodeGenerator, "blazor",
+        new("blazor.component", Blazor, Localizer.Get("msg.scaffolders.blazorComponent.name", "Razor Component"), Localizer.Get("msg.scaffolders.blazorComponent.description", "An empty Razor component."), ScaffoldEngine.DotnetNew, "razorcomponent",
+            [new("name", Localizer.Get("msg.scaffolders.componentName", "Component name"), ScaffoldParameterKind.Name, "Component", Required: true), Folder("Components/Pages")]),
+        new("blazor.crud", Blazor, Localizer.Get("msg.scaffolders.blazorCrud.name", "Razor Components using Entity Framework (CRUD)"), Localizer.Get("msg.scaffolders.blazorCrud.description", "Blazor Create, Delete, Details, Edit and Index pages for a model, or one of them."), ScaffoldEngine.CodeGenerator, "blazor",
             [
-                new("template", "Template", ScaffoldParameterKind.Choice, "CRUD", Required: true, Choices: ["CRUD", "Create", "Delete", "Details", "Edit", "Index"], Positional: true),
+                new("template", Localizer.Get("msg.scaffolders.template", "Template"), ScaffoldParameterKind.Choice, "CRUD", Required: true, Choices: ["CRUD", "Create", "Delete", "Details", "Edit", "Index"], Positional: true),
                 Model(),
                 Context(),
                 Folder("Components/Pages"),
@@ -161,27 +163,27 @@ public static class Scaffolders
             ]),
 
         // Minimal API
-        new("minimal.empty", MinimalApi, "Minimal API Endpoints - Empty", "A static class that maps a group of endpoints, to call from Program.cs.", ScaffoldEngine.BuiltIn, "endpoints",
-            [new("name", "Class name", ScaffoldParameterKind.Name, "TodoEndpoints", Required: true), new("route", "Route prefix", ScaffoldParameterKind.Text, "/api/todos", Required: true), Folder("Endpoints")]),
-        new("minimal.ef", MinimalApi, "Minimal API Endpoints using Entity Framework", "CRUD endpoints for a model, mapped in Program.cs.", ScaffoldEngine.CodeGenerator, "minimalapi",
+        new("minimal.empty", MinimalApi, Localizer.Get("msg.scaffolders.minimalEmpty.name", "Minimal API Endpoints - Empty"), Localizer.Get("msg.scaffolders.minimalEmpty.description", "A static class that maps a group of endpoints, to call from Program.cs."), ScaffoldEngine.BuiltIn, "endpoints",
+            [new("name", Localizer.Get("msg.scaffolders.className", "Class name"), ScaffoldParameterKind.Name, "TodoEndpoints", Required: true), new("route", Localizer.Get("msg.scaffolders.routePrefix", "Route prefix"), ScaffoldParameterKind.Text, "/api/todos", Required: true), Folder("Endpoints")]),
+        new("minimal.ef", MinimalApi, Localizer.Get("msg.scaffolders.minimalEf.name", "Minimal API Endpoints using Entity Framework"), Localizer.Get("msg.scaffolders.minimalEf.description", "CRUD endpoints for a model, mapped in Program.cs."), ScaffoldEngine.CodeGenerator, "minimalapi",
             [
                 Model(),
                 Context(),
-                new("name", "Endpoints class", ScaffoldParameterKind.Name, Option: "-e", Description: "Default: the model's name + Endpoints."),
+                new("name", Localizer.Get("msg.scaffolders.endpointsClass", "Endpoints class"), ScaffoldParameterKind.Name, Option: "-e", Description: Localizer.Get("msg.scaffolders.endpointsClassDescription", "Default: the model's name + Endpoints.")),
                 Folder("Endpoints"),
-                new("openApi", "Enable OpenAPI (needs Microsoft.AspNetCore.OpenApi)", ScaffoldParameterKind.Bool, "false", Option: "-o"),
-                new("noTypedResults", "Don't use TypedResults", ScaffoldParameterKind.Bool, "false", Option: "-ntr"),
+                new("openApi", Localizer.Get("msg.scaffolders.enableOpenApi", "Enable OpenAPI (needs Microsoft.AspNetCore.OpenApi)"), ScaffoldParameterKind.Bool, "false", Option: "-o"),
+                new("noTypedResults", Localizer.Get("msg.scaffolders.dontUseTypedResults", "Don't use TypedResults"), ScaffoldParameterKind.Bool, "false", Option: "-ntr"),
                 Provider(),
             ]),
 
         // Identity
-        new("identity", Identity, "Identity", "ASP.NET Core Identity's pages (all, or a list), its DbContext and user class.", ScaffoldEngine.CodeGenerator, "identity",
+        new("identity", Identity, "Identity", Localizer.Get("msg.scaffolders.identity.description", "ASP.NET Core Identity's pages (all, or a list), its DbContext and user class."), ScaffoldEngine.CodeGenerator, "identity",
             [
                 Context("ApplicationDbContext"),
-                new("user", "User class", ScaffoldParameterKind.Name, Option: "-u", Description: "A class deriving from IdentityUser; empty: IdentityUser."),
-                new("files", "Files to override", ScaffoldParameterKind.Text, Option: "-fi", Description: "Semicolon-separated (Account.Login;Account.Register); empty: all of them."),
-                new("defaultUi", "Use the default UI (no pages; only the context and the user)", ScaffoldParameterKind.Bool, "false", Option: "-udui"),
-                new("force", "Overwrite existing files", ScaffoldParameterKind.Bool, "false", Option: "-f"),
+                new("user", Localizer.Get("msg.scaffolders.userClass", "User class"), ScaffoldParameterKind.Name, Option: "-u", Description: Localizer.Get("msg.scaffolders.userClassDescription", "A class deriving from IdentityUser; empty: IdentityUser.")),
+                new("files", Localizer.Get("msg.scaffolders.filesToOverride", "Files to override"), ScaffoldParameterKind.Text, Option: "-fi", Description: Localizer.Get("msg.scaffolders.filesToOverrideDescription", "Semicolon-separated (Account.Login;Account.Register); empty: all of them.")),
+                new("defaultUi", Localizer.Get("msg.scaffolders.useTheDefaultUi", "Use the default UI (no pages; only the context and the user)"), ScaffoldParameterKind.Bool, "false", Option: "-udui"),
+                new("force", Localizer.Get("msg.scaffolders.overwriteExistingFiles", "Overwrite existing files"), ScaffoldParameterKind.Bool, "false", Option: "-f"),
                 Provider(),
             ]),
     ];
@@ -213,28 +215,28 @@ public static class Scaffolders
             var value = Value(values, parameter);
             if (parameter.Required && value.Length == 0 && !SkippedPositional(scaffolder, parameter, values))
             {
-                return $"{parameter.Label} is required.";
+                return Localizer.Format("msg.scaffolders.isRequired", "{0} is required.", parameter.Label);
             }
 
             if (value.Length > 0 && parameter.Kind is ScaffoldParameterKind.Name or ScaffoldParameterKind.Model or ScaffoldParameterKind.DbContext && !IsTypeName(value))
             {
-                return $"{parameter.Label}: '{value}' isn't a C# type name.";
+                return Localizer.Format("msg.scaffolders.notATypeName", "{0}: '{1}' isn't a C# type name.", parameter.Label, value);
             }
 
             if (value.Length > 0 && parameter.Kind == ScaffoldParameterKind.Folder && (Path.IsPathRooted(value) || value.Split('/', '\\').Contains("..")))
             {
-                return $"{parameter.Label} must be a folder inside the project.";
+                return Localizer.Format("msg.scaffolders.mustBeAFolderInsideTheProject", "{0} must be a folder inside the project.", parameter.Label);
             }
 
             if (value.Length > 0 && parameter.Choices is { } choices && parameter.Kind != ScaffoldParameterKind.Text && !choices.Contains(value, StringComparer.Ordinal))
             {
-                return $"{parameter.Label} is one of {string.Join(", ", choices)}.";
+                return Localizer.Format("msg.scaffolders.isOneOf", "{0} is one of {1}.", parameter.Label, string.Join(", ", choices));
             }
         }
 
         if (scaffolder.Id == "mvc.view" && Value(values, scaffolder.Parameters.First(p => p.Id == "template")) != "Empty" && Value(values, "model").Length == 0)
         {
-            return "A view from a template needs a model class.";
+            return Localizer.Get("msg.scaffolders.viewNeedsAModelClass", "A view from a template needs a model class.");
         }
 
         return null;

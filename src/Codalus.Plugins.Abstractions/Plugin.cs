@@ -10,7 +10,7 @@ public static class PluginApi
     /// only add to the API and a member goes away only after a major version, deprecated first with the
     /// <see cref="DeprecationDiagnostic"/> warning (ADR 0003, docs/plugins.md#changelog).
     /// </summary>
-    public const string Version = "1.2.0";
+    public const string Version = "1.5.0";
 
     /// <summary>The diagnostic id of deprecated API members (<c>[Obsolete(..., DiagnosticId = "CODALUS0001")]</c>).</summary>
     public const string DeprecationDiagnostic = "CODALUS0001";
@@ -192,6 +192,12 @@ public interface IWindow
 
     /// <summary>Sets the content of a tool window declared with <c>"kind": "markdown"</c>.</summary>
     void SetMarkdown(string viewId, string markdown);
+
+    /// <summary>
+    /// Sets a toolbar or status bar control's state (since API 1.5.0): one the manifest's <c>contributes.toolbarItems</c>
+    /// declares, by its id. The state's nulls keep what the control has.
+    /// </summary>
+    void SetToolbarItem(string id, ToolbarItemState state) => throw new NotSupportedException("This window has no toolbar items.");
 }
 
 /// <summary>A text channel in the Output window.</summary>

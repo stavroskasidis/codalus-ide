@@ -25,7 +25,7 @@ public sealed class PluginLocalizationTests
         var before = Environment.GetEnvironmentVariable(PluginLocalization.LocaleVariable);
         try
         {
-            File.WriteAllText(Path.Combine(folder, "codalus-plugin.nls.de.json"), """{ "start.title": "Startseite", "saved": "{0} gespeichert" }""");
+            File.WriteAllText(Path.Combine(folder, "codalus-plugin.nls.de.json"), """{ "start.title": "Startseite", "saved": "{0} gespeichert", "broken": "{1} gespeichert", "empty": "" }""");
             var context = new Context(folder);
 
             Environment.SetEnvironmentVariable(PluginLocalization.LocaleVariable, "en");
@@ -35,6 +35,8 @@ public sealed class PluginLocalizationTests
             Assert.Equal("Startseite", context.Localize("start.title", "Start Page"));
             Assert.Equal("3 gespeichert", context.Localize("saved", "{0} saved", 3));
             Assert.Equal("Untranslated", context.Localize("other", "Untranslated"));
+            Assert.Equal("3 saved", context.Localize("broken", "{0} saved", 3)); // a lost placeholder: English
+            Assert.Equal("Untranslated", context.Localize("empty", "Untranslated"));
 
             Environment.SetEnvironmentVariable(PluginLocalization.LocaleVariable, "qps-ploc");
             var pseudo = context.Localize("saved", "{0} saved");

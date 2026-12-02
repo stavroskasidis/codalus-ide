@@ -69,6 +69,22 @@ public sealed class ProductNameTests
 
     private const string ImportName = "the UI's one mention, where users look for their old IDE by name";
 
+    /// <summary>
+    /// The keys of that one mention in the catalogues (<c>SweepFindingsTests</c> lists them): a translation words them its
+    /// own way, so its lines are allowed by key, not by text.
+    /// </summary>
+    private static readonly string[] s_importNameKeys =
+    [
+        "command.workbench.importVsSettings", "msg.firstRun.originClassic", "msg.firstRun.pickVsSettings", "msg.firstRun.vsSettingsFiles",
+        "setupWindow.fontsColorsEditorOptionsAndShortcuts", "setupWindow.fromAVssettingsFile",
+    ];
+
+    /// <summary>A translation's line holding one of <see cref="s_importNameKeys"/>.</summary>
+    private static bool IsTranslatedImportName(string file, string line) =>
+        file.StartsWith("src/Codalus.Shell/Localization/", StringComparison.Ordinal) && file.EndsWith(".json", StringComparison.Ordinal)
+        && file != "src/Codalus.Shell/Localization/en.json"
+        && s_importNameKeys.Any(key => line.TrimStart().StartsWith($"\"{key}\":", StringComparison.Ordinal));
+
     [Fact]
     public void No_current_file_names_the_classic_IDE()
     {
@@ -95,6 +111,11 @@ public sealed class ProductNameTests
             var lines = Encoding.UTF8.GetString(bytes).Split('\n');
             for (var i = 0; i < lines.Length; i++)
             {
+                if (IsTranslatedImportName(file, lines[i]))
+                {
+                    continue;
+                }
+
                 var line = s_slnFormat.Replace(lines[i], "");
                 for (var a = 0; a < s_allowed.Length; a++)
                 {

@@ -161,4 +161,47 @@ public sealed class DiffPatchTests : IAsyncLifetime
         await ApplyAsync([], text, rows => [rows.Select((r, i) => (r, i)).Single(x => x.r.NewLine == 2).i], cached: true, reverse: false, oldExists: false, path: "b.txt");
         Assert.Equal("second\n", Encoding.UTF8.GetString(await IndexAsync("b.txt")));
     }
+
+    /// <summary>
+    /// Undo Lines in the editor's change peek edits the buffer instead of the file: for every choice of rows, its edits give
+    /// the text that discarding the same rows with git gives.
+    /// </summary>
+    [Theory]
+    [InlineData("one\nTWO\nthree\nfour\nFIVE\nsix\nseven\neight\nnine\nten\n")] // two changes in one git hunk
+    [InlineData("one\ntwo\nadded 1\nadded 2\nTHREE\nfour\nfive\nsix\nseven\neight\nnine\nten\n")] // added and changed in one run
+    [InlineData("one\ntwo\nfive\nsix\nseven\neight\nnine\nten\n")] // removed lines
+    [InlineData("zero\none\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\n")] // added at the top, removed at the end
+    [InlineData("one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\ntwelve")] // added at the end, without a newline
+    [InlineData("ONE\nTWO\nthree\nfour\nfive\nsix\nseven\neight\nNINE\nTEN\nELEVEN\n")] // the first and last lines, more than were there
+    public async Task Undoing_rows_in_the_buffer_gives_what_discarding_them_gives(string edited)
+    {
+        var original = string.Join('\n', s_lines) + "\n";
+        var oldLines = LineDiff.Lines(original);
+        var newLines = LineDiff.Lines(edited);
+        var rows = DiffRows.Align(LineDiff.Diff(oldLines, newLines));
+        var changed = Enumerable.Range(0, rows.Count).Where(i => rows[i].IsChange).ToList();
+        int[][] choices =
+        [
+            [.. changed],
+            [changed[0]],
+            [changed[^1]],
+            [.. DiffRows.Changes(rows).Select(c => c.FirstRow)],
+            [.. changed.Where((_, i) => i % 2 == 1)],
+        ];
+
+        foreach (var chosen in choices.Where(c => c.Length > 0))
+        {
+            await File.WriteAllTextAsync(File1, edited, Ct);
+            var patch = DiffPatch.Build("a.txt", "a.txt", true, Encoding.UTF8.GetBytes(original), Encoding.UTF8.GetBytes(edited), rows, chosen.ToHashSet(), reverse: true);
+            Assert.NotNull(patch);
+            await _git.ApplyPatchAsync(patch, cached: false, reverse: true, Ct);
+            var discarded = LineDiff.Lines(await File.ReadAllTextAsync(File1, Ct));
+
+            var undone = DiffRevert.Apply(newLines, DiffRevert.Edits(rows, chosen.ToHashSet(), oldLines, newLines));
+            Assert.True(discarded.SequenceEqual(undone), $"Rows {string.Join(',', chosen)}: discarding gave [{string.Join('|', discarded)}], undoing gave [{string.Join('|', undone)}]");
+        }
+
+        // Every row undone: the old text's lines.
+        Assert.Equal(oldLines, DiffRevert.Apply(newLines, DiffRevert.Edits(rows, changed.ToHashSet(), oldLines, newLines)));
+    }
 }

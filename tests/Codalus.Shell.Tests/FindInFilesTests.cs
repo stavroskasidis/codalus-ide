@@ -274,6 +274,66 @@ public class FindInFilesTests
     }
 
     [AvaloniaFact]
+    public async Task A_regular_expression_finds_and_replaces_across_lines_in_either_line_ending()
+    {
+        // #650: \[Obsolete\]\n found nothing, as each line was matched alone, so the attribute and its line couldn't be removed.
+        await using var f = ShellFixture.Create();
+        var folder = Directory.CreateTempSubdirectory("codalus-find-").FullName;
+        try
+        {
+            const string Code = "[Obsolete]\npublic class A\n{\n}\n\n[Obsolete]\npublic class B { }\n";
+            const string Expected = "public class A\n{\n}\n\npublic class B { }\n";
+            var unix = Path.Combine(folder, "Unix.cs");
+            var windows = Path.Combine(folder, "Windows.cs");
+            await File.WriteAllTextAsync(unix, Code, TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(windows, Code.Replace("\n", "\r\n", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(folder, "Notes.txt"), Code, TestContext.Current.CancellationToken);
+
+            var find = f.Shell.FindReplace;
+            var results = f.Shell.FindResults;
+            f.Shell.ReplaceInFiles();
+            find.Query = @"\[Obsolete\]\n";
+            find.UseRegex = true;
+            find.LookIn = folder;
+            find.FileTypes = "*.cs";
+            await find.FindAllAsync();
+            Assert.Equal([1, 6], results.Rows.Where(r => !r.IsHeader && r.Path == unix).Select(r => r.Line));
+            Assert.Equal([1, 6], results.Rows.Where(r => !r.IsHeader && r.Path == windows).Select(r => r.Line));
+            Assert.Equal("[Obsolete]", results.Rows.First(r => !r.IsHeader).Code);
+
+            // Replace, one at a time: the attribute and its line go, and the file's later result moves up with its line.
+            var first = results.Rows.First(r => !r.IsHeader).Path;
+            find.ReplaceWith = string.Empty;
+            await find.ReplaceAsync(); // goes to the first match
+            await ShellFixture.PumpUntil(() => f.Shell.ActiveEditor?.Controller is { } c && c.Model.Path == first && c.Editor.SelectedText.Length > 0);
+            Assert.Equal(first == windows ? "[Obsolete]\r\n" : "[Obsolete]\n", f.Shell.ActiveEditor!.Controller!.Editor.SelectedText); // the line break selected too
+            await find.ReplaceAsync();
+            Assert.Equal(5, results.Rows.Single(r => !r.IsHeader && r.Path == first && !r.IsReplaced).Line);
+            await find.ReplaceAsync(); // and goes on to the other file
+            Assert.Equal(first == windows ? Expected.Replace("\n", "\r\n", StringComparison.Ordinal) : Expected, (await f.Shell.OpenFileAsync(first))!.Model.Text.Text);
+
+            // Replace All: the other file in its editor (Replace opened it), one that isn't open on disk, each keeping its
+            // line endings; Notes.txt isn't a *.cs file.
+            var closed = Path.Combine(folder, "Closed.cs");
+            await File.WriteAllTextAsync(closed, Code.Replace("\n", "\r\n", StringComparison.Ordinal), TestContext.Current.CancellationToken);
+            var replacing = find.ReplaceAllAsync();
+            await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
+            f.Shell.Dialogs.Accept();
+            await replacing;
+            var other = first == windows ? unix : windows;
+            Assert.Equal(other == windows ? Expected.Replace("\n", "\r\n", StringComparison.Ordinal) : Expected, (await f.Shell.OpenFileAsync(other))!.Model.Text.Text);
+            Assert.Equal(Expected.Replace("\n", "\r\n", StringComparison.Ordinal), await File.ReadAllTextAsync(closed, TestContext.Current.CancellationToken));
+            Assert.Contains("Occurrences replaced: 4", results.Summary, StringComparison.Ordinal);
+            Assert.Equal([(1, "public class A"), (5, "public class B { }")], results.Rows.Where(r => !r.IsHeader && r.Path == closed).Select(r => (r.Line, r.Code)));
+            Assert.Equal(Code, await File.ReadAllTextAsync(Path.Combine(folder, "Notes.txt"), TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task Find_and_replaces_combo_boxes_center_their_text_and_hover_as_one_field()
     {
         // The maintainer's report: Find what's placeholder, Look in's "Entire solution" and File types' patterns sat at

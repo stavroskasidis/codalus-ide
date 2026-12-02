@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.ExternalTools;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.ViewModels;
 
@@ -209,7 +210,7 @@ public sealed class ExternalToolsViewModel : ObservableObject
         if (Tools.FirstOrDefault(t => string.IsNullOrWhiteSpace(t.Title) || string.IsNullOrWhiteSpace(t.Command)) is { } incomplete)
         {
             Selected = incomplete;
-            Error = "Every tool needs a title and a command.";
+            Error = Localizer.Get("msg.externalTools.everyToolNeedsTitleAndCommand", "Every tool needs a title and a command.");
             return;
         }
 

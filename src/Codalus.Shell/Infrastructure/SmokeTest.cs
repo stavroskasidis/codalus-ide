@@ -478,6 +478,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
 
         await StepAsync("navigation.codeSearch", "M47", "Code Search: the index saved next to the solution, a type found with its container and project, the editable preview on its file, prefixes, Enter, and Feature Search", CodeSearchStepAsync, "language.ready").ConfigureAwait(true);
 
+        // ADR 0091 (2026-11-30): the Plugins page on its Installed tab, in the main document group, with the solution open
+        // and the references below it as in the other pictures (the website's picture).
+        await StepAsync("plugins.page", "ADR 0091", "The Plugins page opens in the main document group on Installed: the built-in plugins under their heading, the selected one's details with what it contributes and Turn Off", PluginsPageStepAsync, "plugins.host").ConfigureAwait(true);
+
         await StepAsync("editor.intelliSense", "0.5.0", "IntelliSense: signature help in the editor's colors with the overloads' chevrons, completion below it with kind icons, filters and the description, and Quick Info with a diagnostic's link and Fix", IntelliSenseStepAsync, "language.ready").ConfigureAwait(true);
 
         await StepAsync("editor.insights", "M12", "Inlay hints, CodeLens and its usages popup, Peek Definition, the Document Outline and the navigation bar", async () =>
@@ -687,7 +691,7 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         await StepAsync("debug.dataTip.netcoredbg", "M58", "Under netcoredbg, the fallback: the data tip, its elements in a child tip, and the same rows in Locals", () => UnderNetcoredbgAsync(DebugDataTipStepAsync), "debug.session.netcoredbg").ConfigureAwait(true);
 
         // M6: Git.
-        await StepAsync("git.changes", "M6", "Git status, diff, stage, commit, blame and branches", async () =>
+        await StepAsync("git.changes", "M6", "Git status, diff, the change peek, stage, commit, blame and branches", async () =>
         {
             await shell.Git.RefreshAsync().ConfigureAwait(true);
             await WaitAsync(() => shell.Git.Status is { Branch: Branch } s && s.Files.Any(f => f.Path == Greeter) && s.Files.Any(f => f.Path == Program), "Git lists the edited files on main", 60).ConfigureAwait(true);
@@ -699,6 +703,19 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await WaitAsync(() => diffView.IsColored(Codalus.Workbench.Git.DiffPaneSide.Old) && diffView.IsColored(Codalus.Workbench.Git.DiffPaneSide.New), "both sides of the diff are in the editor's colors (#86)").ConfigureAwait(true);
             await WaitAsync(() => diffView.ViewModel.Insights is not null, "the diff's working-tree side is the file's document, for Quick Info and CodeLens").ConfigureAwait(true);
             Screenshot("smoke-test-git-diff.png");
+
+            // The change peek (ADR 0008): a change marker's click opens the file's diff between the editor's lines.
+            var edited = await OpenAsync(Greeter).ConfigureAwait(true);
+            await WaitAsync(() => edited.GitMargin.Changes.Count > 0, "Greeter.cs shows its change markers", 60).ConfigureAwait(true);
+            Check(edited.GitMargin.Click(edited.GitMargin.Changes[0].Line), "a change marker takes a click");
+            var changePeek = shell.ActiveEditor!.View!.ChangePeek;
+            await WaitAsync(() => changePeek.View is { ViewModel.IsLoaded: true } peekView && peekView.PeekRows().Count > 0 && changePeek.Frame is { IsVisible: true, Bounds.Height: > 100 },
+                "the change peek opens between the lines, at the change", 60).ConfigureAwait(true);
+            Check(changePeek.View!.ToolbarNames.Any(n => n.StartsWith("Stage Lines", StringComparison.Ordinal)) && changePeek.View.ToolbarNames.Any(n => n.StartsWith("Undo Lines", StringComparison.Ordinal)),
+                "the change peek offers Stage Lines and Undo Lines: " + string.Join(", ", changePeek.View.ToolbarNames));
+            Screenshot("smoke-test-git-change-peek.png");
+            changePeek.Close();
+            Check(!changePeek.IsOpen, "the change peek closes");
 
             await shell.Git.StageAsync([Greeter, Program]).ConfigureAwait(true);
             await shell.Git.RefreshAsync().ConfigureAwait(true);

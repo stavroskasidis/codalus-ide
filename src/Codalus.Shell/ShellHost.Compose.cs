@@ -603,7 +603,7 @@ public sealed partial class ShellHost
         if (picked is null && containers.Count > 0)
         {
             var items = containers.Select(c => new QuickPickItem(c.Name) { Tag = c, Detail = c.Image }).ToList();
-            picked = (await Palette.ShowAsync(items, "Debug which service?").ConfigureAwait(true))?.Tag as ContainerSummary;
+            picked = (await Palette.ShowAsync(items, Localizer.Get("msg.compose.debugWhichService", "Debug which service?")).ConfigureAwait(true))?.Tag as ContainerSummary;
         }
 
         if (picked is null)

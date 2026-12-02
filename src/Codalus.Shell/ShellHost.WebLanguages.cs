@@ -125,16 +125,18 @@ public sealed partial class ShellHost
             }
 
             _webLanguagesOffered = true;
+            var install = Localizer.Get("msg.webLanguages.install", "Install");
+            var never = Localizer.Get("msg.webLanguages.never", "Never");
             var choice = await Workbench.Notifications.Show(NotificationSeverity.Info,
-                "Completion, errors and navigation in HTML, CSS, JavaScript and TypeScript need Node.js and the web language servers, which Codalus IDE downloads once (about 70 MB, into its cache folder).",
-                ["Install", "Not Now", "Never"]).Result.ConfigureAwait(true);
-            if (choice == "Never")
+                Localizer.Get("msg.webLanguages.completionErrorsAndNavigationNeedNode", "Completion, errors and navigation in HTML, CSS, JavaScript and TypeScript need Node.js and the web language servers, which Codalus IDE downloads once (about 70 MB, into its cache folder)."),
+                [install, Localizer.Get("msg.webLanguages.notNow", "Not Now"), never]).Result.ConfigureAwait(true);
+            if (choice == never)
             {
                 await Workbench.Settings.SetAsync(WebLanguageServersSetting, "off", Codalus.Workbench.Settings.SettingScope.User, CancellationToken.None).ConfigureAwait(true);
                 return;
             }
 
-            if (choice != "Install")
+            if (choice != install)
             {
                 return;
             }
@@ -170,7 +172,7 @@ public sealed partial class ShellHost
         {
             StatusBar.ClearMessage();
             LanguageLog.AppendLine("[web] The install failed: " + ex);
-            Workbench.Notifications.Error("The web language servers could not be installed: " + ex.Message);
+            Workbench.Notifications.Error(Localizer.Format("msg.webLanguages.theWebLanguageServersCouldNotBeInstalled", "The web language servers could not be installed: {0}", ex.Message));
         }
         finally
         {

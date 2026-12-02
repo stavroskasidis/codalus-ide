@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Publishing;
 
 namespace Codalus.Shell.ViewModels;
@@ -45,7 +46,7 @@ public sealed class PublishViewModel : ObservableObject
 
     public IReadOnlyList<string> Configurations { get; } = ["Release", "Debug"];
 
-    public IReadOnlyList<string> Targets { get; } = ["Folder", "Container image"];
+    public IReadOnlyList<string> Targets { get; } = [Localizer.Get("msg.publish.targetFolder", "Folder"), Localizer.Get("msg.publish.targetContainerImage", "Container image")];
 
     /// <summary>Common runtime identifiers; any other can be typed.</summary>
     public IReadOnlyList<string> Runtimes { get; } = ["", "win-x64", "win-arm64", "linux-x64", "linux-arm64", "linux-musl-x64", "osx-arm64", "osx-x64"];
@@ -278,7 +279,7 @@ public sealed class PublishViewModel : ObservableObject
         }
 
         var file = PublishProfiles.Save(Project, _profile);
-        Status = $"Saved {Path.GetFileName(file)}.";
+        Status = Localizer.Format("msg.publish.savedProfile", "Saved {0}.", Path.GetFileName(file));
         return file;
     }
 
@@ -298,7 +299,7 @@ public sealed class PublishViewModel : ObservableObject
 
         Save();
         IsBusy = true;
-        Status = $"Publishing {ProjectName} with {_profile.Name}…";
+        Status = Localizer.Format("msg.publish.publishingWith", "Publishing {0} with {1}…", ProjectName, _profile.Name);
         try
         {
             Status = await _publish(_profile).ConfigureAwait(true);

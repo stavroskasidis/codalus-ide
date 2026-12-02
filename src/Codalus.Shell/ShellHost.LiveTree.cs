@@ -157,7 +157,7 @@ public sealed partial class ShellHost
         }
         catch (Exception ex) when (ex is PreviewerException or OperationCanceledException)
         {
-            StatusBar.ShowMessage("Go to XAML: " + ex.Message, TimeSpan.FromSeconds(6));
+            StatusBar.ShowMessage(Localizer.Format("msg.liveTree.goToXamlFailed", "Go to XAML: {0}", ex.Message), TimeSpan.FromSeconds(6));
         }
     }
 

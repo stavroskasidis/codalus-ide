@@ -30,7 +30,7 @@
     -->
     <!--
       The document well as one card holding its tab strip (rounded corners, D46 question 7): Dock's DocumentDockControl
-      template (Dock.Avalonia.Themes.Fluent 12.1.5, MIT) inside a Border with the card's radius, outline and fill, the
+      template (Dock.Avalonia.Themes.Fluent 12.2.0, MIT; unchanged from 12.1.5) inside a Border with the card's radius, outline and fill, the
       tab strip's (transparent in Classic, so the card's corners round it). It doesn't clip: DocumentControl's frame
       paints over its sides and bottom, and the frame clips the document to the card's bottom corners. In the families
       the card has no radius, outline or fill (Shell.Card.*), so the well looks as before.
@@ -1341,6 +1341,21 @@
   <Style Selector="WindowDrawnDecorations:not(:fullscreen) /template/ Panel#PART_TitleTextPanel">
     <Setter Property="IsVisible" Value="False" />
   </Style>
+  <!-- Its minimize, maximize and close buttons (Windows, and Linux's merged title bar, #619) take the title bar's text and
+       hover colors, as the menu's items do; close turns red under the pointer, as in the classic IDE. Fluent fills their
+       glyphs from a resource of its own, so the glyphs are set here. -->
+  <Style Selector="WindowDrawnDecorations /template/ Button Path">
+    <Setter Property="Fill" Value="{DynamicResource Shell.TitleBar.Foreground}" />
+  </Style>
+  <Style Selector="WindowDrawnDecorations /template/ Button:pointerover /template/ ContentPresenter#PART_ContentPresenter, WindowDrawnDecorations /template/ Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Shell.TitleBar.Hover}" />
+  </Style>
+  <Style Selector="WindowDrawnDecorations /template/ Button#PART_CloseButton:pointerover /template/ ContentPresenter#PART_ContentPresenter, WindowDrawnDecorations /template/ Button#PART_CloseButton:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#C42B1C" />
+  </Style>
+  <Style Selector="WindowDrawnDecorations /template/ Button#PART_CloseButton:pointerover Path, WindowDrawnDecorations /template/ Button#PART_CloseButton:pressed Path">
+    <Setter Property="Fill" Value="White" />
+  </Style>
   <!--
     The standard toolbar: a full-width band in the families, a card as wide as its buttons in Classic (D46 question 10),
     which still wraps when the window is narrow.
@@ -1580,6 +1595,23 @@
     <Setter Property="TextDecorations" Value="Underline" />
   </Style>
 
+  <!-- A link that opens a menu (a plugin view's MenuButton styled as a link, plugin API 1.5.0: View Options ▾). -->
+  <Style Selector="DropDownButton.link">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Shell.Link}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="DropDownButton.link:pointerover /template/ Border, DropDownButton.link:pressed /template/ Border">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="DropDownButton.link:pointerover TextBlock, DropDownButton.link:pressed TextBlock">
+    <Setter Property="TextDecorations" Value="Underline" />
+  </Style>
+
   <!-- A disabled link is dimmed text, not a gray box. -->
   <Style Selector="Button.link:disabled /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
@@ -1614,6 +1646,26 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{DynamicResource Shell.CornerRadius.Overlay}" />
     <Setter Property="BoxShadow" Value="0 6 18 0 #40000000" />
+  </Style>
+
+  <!--
+    The editor's find box (Editor/FindWidget.cs), laid out as the classic IDE's: its boxes hold their count, Clear and
+    the history's chevron as small buttons; the dots of its grip are muted.
+  -->
+  <Style Selector="Border.findBox TextBox.findField">
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Padding" Value="6,2,2,2" />
+  </Style>
+  <Style Selector="Border.findBox Button.findInner">
+    <Setter Property="MinWidth" Value="18" />
+    <Setter Property="MinHeight" Value="18" />
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector="Border.findBox ComboBox.findScope">
+    <Setter Property="MinHeight" Value="24" />
+  </Style>
+  <Style Selector="Border.findBox Path.findGrip">
+    <Setter Property="Fill" Value="{DynamicResource Shell.MutedForeground}" />
   </Style>
 
   <Style Selector="controls|Icon.info">

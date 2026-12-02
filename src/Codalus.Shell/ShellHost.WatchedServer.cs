@@ -25,7 +25,7 @@ public sealed partial class ShellHost
     private static readonly TimeSpan s_watchedFollowTimeout = TimeSpan.FromMinutes(5);
 
     /// <summary>The breakpoint message of a file the server runs older code of.</summary>
-    internal const string StaleServerBreakpoint = "The server runs the code it started with until a restart (Ctrl+Shift+F5); the page still stops here.";
+    internal static string StaleServerBreakpoint => Localizer.Get("msg.browserDebug.staleServerBreakpoint", "The server runs the code it started with until a restart (Ctrl+Shift+F5); the page still stops here.");
 
     private WatchedServerSession? _watchedServer;
     private string? _watchedServerWait;
@@ -74,7 +74,7 @@ public sealed partial class ShellHost
         var browser = await PrepareBrowserAsync(message =>
         {
             DebugLog.AppendLine(message);
-            Workbench.Notifications.Warning(message + " The server debugs alone: breakpoints in WebAssembly components won't bind.");
+            Workbench.Notifications.Warning(Localizer.Format("msg.browserDebug.serverDebugsAlone", "{0} The server debugs alone: breakpoints in WebAssembly components won't bind.", message));
         }).ConfigureAwait(true);
         if (browser is null)
         {

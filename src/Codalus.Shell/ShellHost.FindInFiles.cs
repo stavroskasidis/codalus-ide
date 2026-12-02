@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Projects.Protocol;
+using Codalus.Shell.Editor;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
@@ -16,6 +17,9 @@ public sealed partial class ShellHost
 {
     public FindReplaceViewModel FindReplace { get; private set; } = null!;
 
+    /// <summary>What the editors' find boxes and Find and Replace share (as in the classic IDE).</summary>
+    public FindOptionsState FindState { get; } = new();
+
     private void InitializeFindInFiles()
     {
         FindResults = new FindResultsViewModel(FilesToSearchAsync, OpenFindResultAsync);
@@ -25,10 +29,171 @@ public sealed partial class ShellHost
             FindResults,
             () => Window is { } window ? window.PickFolderAsync(Localizer.Get("msg.findInFiles.lookInFolder", "Look in Folder")) : Task.FromResult<string?>(null),
             ReplaceAllInFilesAsync,
-            ReplaceInFileAsync)
+            ReplaceInFileAsync,
+            FindState)
         {
             Scopes = () => Solutions.Solution is { IsFolder: true } ? FindScopes.ForFolder(CurrentDirectory()) : FindScopes.All,
         };
+    }
+
+    /// <summary>
+    /// The find box's scopes, narrowest first as in the classic IDE's: the selection, the current document, the open
+    /// documents, then Find and Replace's wider ones, and the folders it browsed to.
+    /// </summary>
+    public IReadOnlyList<string> FindBoxScopes
+    {
+        get
+        {
+            List<string> scopes = [FindScopes.Selection, FindScopes.CurrentDocument, FindScopes.OpenDocuments];
+            if (FindReplace is { } window)
+            {
+                scopes.AddRange(window.Scopes().Reverse().Where(s => !scopes.Contains(s, StringComparer.Ordinal)));
+                scopes.AddRange(window.LookInOptions.Where(o => !FindScopes.IsScope(o)));
+            }
+
+            return scopes;
+        }
+    }
+
+    /// <summary>
+    /// The find box past its document's matches, with a scope of several files: the next file of the scope (in Find in
+    /// Files' order, wrapping around) with a match, opened at it. The files are read off the UI thread, one at a time,
+    /// until one matches.
+    /// </summary>
+    public async Task<bool> FindInScopeAsync(string? path, bool backwards, bool focusBox)
+    {
+        var options = FindState.Options;
+        if (options.Query.Length == 0 || !FindScopes.IsWide(options.LookIn))
+        {
+            return false;
+        }
+
+        Regex regex;
+        FilesToSearch search;
+        try
+        {
+            regex = options.CreateRegex();
+            search = await FilesToSearchAsync(options, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        var (files, openTexts) = search;
+        var at = path is null ? -1 : files.ToList().FindIndex(f => SolutionService.PathComparer.Equals(f, path));
+        var order = Enumerable.Range(1, files.Count - (at < 0 ? 0 : 1))
+            .Select(step => at < 0 ? (backwards ? files.Count - step : step - 1) : ((at + (backwards ? -step : step)) % files.Count + files.Count) % files.Count)
+            .Select(i => files[i])
+            .ToList();
+        var found = await Task.Run(async () =>
+        {
+            foreach (var file in order)
+            {
+                string text;
+                try
+                {
+                    text = openTexts.TryGetValue(file, out var open) ? open : await File.ReadAllTextAsync(file).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    continue;
+                }
+
+                if (text.Contains('\0', StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var source = FindText.Of(text);
+                Match? match = null;
+                try
+                {
+                    for (var m = regex.Match(source.Text); m.Success; m = m.NextMatch())
+                    {
+                        if (m.Length > 0)
+                        {
+                            match = m;
+                            if (!backwards)
+                            {
+                                break;
+                            }
+                        }
+                    }
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    continue;
+                }
+
+                if (match is not null)
+                {
+                    var start = source.OriginalOffset(match.Index);
+                    return (File: file, Position: source.PositionOf(match.Index), Length: source.OriginalOffset(match.Index + match.Length) - start);
+                }
+            }
+
+            return default((string File, Position Position, int Length)?);
+        }).ConfigureAwait(true);
+
+        if (found is not { } hit || await OpenFileAsync(hit.File, preview: false, textEditor: true).ConfigureAwait(true) is not { } view)
+        {
+            return false;
+        }
+
+        void Show(CodeEditorController controller)
+        {
+            controller.Search.Open();
+            controller.Navigate(hit.Position, hit.Length);
+            if (focusBox)
+            {
+                controller.Search.Reactivate();
+            }
+        }
+
+        if (view.Controller is { } ready)
+        {
+            Show(ready);
+        }
+        else
+        {
+            view.Navigate(hit.Position, hit.Length);
+            void OnAttached(object? sender, EventArgs e)
+            {
+                view.ControllerAttached -= OnAttached;
+                if (view.Controller is { } controller)
+                {
+                    Show(controller);
+                }
+            }
+
+            view.ControllerAttached += OnAttached;
+        }
+
+        return true;
+    }
+
+    /// <summary>The find box's Replace All with a scope of several files: Find and Replace's, with its confirmation.</summary>
+    public async Task ReplaceAllInScopeAsync()
+    {
+        var options = FindState.Options;
+        if (options.Query.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = options.CreateRegex();
+        }
+        catch (ArgumentException)
+        {
+            return;
+        }
+
+        FindOptionsState.Remember(FindState.QueryHistory, options.Query);
+        FindOptionsState.Remember(FindState.ReplaceHistory, FindState.ReplaceWith);
+        await ReplaceAllInFilesAsync(options, FindState.ReplaceWith).ConfigureAwait(true);
     }
 
     /// <summary>The active document's folder (Look in's current directory), or null without one on disk.</summary>
@@ -185,7 +350,8 @@ public sealed partial class ShellHost
 
     /// <summary>
     /// Replace: replaces <paramref name="row"/>'s match in its document (opened, undoable) and returns the row's line
-    /// with its next match, or marked replaced when it has none; null when the text there no longer matches.
+    /// with its next match, or marked replaced when it has none; null when the text there no longer matches. A match
+    /// over several lines may add or remove lines (<see cref="FindResultRow.LinesAdded"/>).
     /// </summary>
     private async Task<FindResultRow?> ReplaceInFileAsync(FindInFilesOptions options, FindResultRow row, string replaceWith)
     {
@@ -196,32 +362,38 @@ public sealed partial class ShellHost
             return null;
         }
 
-        var line = model.Text.GetLineByNumber(row.Line);
-        var text = model.Text.GetText(line.Offset, line.Length);
-        var match = row.Column <= text.Length ? regex.Match(text, row.Column) : System.Text.RegularExpressions.Match.Empty;
-        if (!match.Success || match.Index != row.Column || match.Length == 0)
+        var text = FindText.Of(model.Text.Text);
+        var line = row.Line - 1;
+        var at = line < text.LineCount && row.Column <= text.LineLength(line) ? text.LineStart(line) + row.Column : -1;
+        var match = at >= 0 ? regex.Match(text.Text, at) : System.Text.RegularExpressions.Match.Empty;
+        if (!match.Success || match.Index != at || match.Length == 0)
         {
             StatusBar.ShowMessage(Localizer.Get("msg.findInFiles.theTextAtThisResultChanged", "The text at this result changed; it was not replaced."), TimeSpan.FromSeconds(4));
             return null;
         }
 
         var replacement = options.Replacement(match, replaceWith);
-        model.Text.Replace(line.Offset + match.Index, match.Length, replacement);
-        var after = model.Text.GetText(line.Offset, line.Length);
-        var resume = match.Index + replacement.Length;
-        var next = regex.Match(after, Math.Min(resume, after.Length));
+        var lines = model.Text.LineCount;
+        var start = text.OriginalOffset(match.Index);
+        model.Text.Replace(start, text.OriginalOffset(match.Index + match.Length) - start, text.ForFile(replacement));
+        var added = model.Text.LineCount - lines;
+
+        var after = FindText.Of(model.Text.Text);
+        var resume = Math.Min(match.Index + FindText.Of(replacement).Text.Length, after.Text.Length);
+        var next = regex.Match(after.Text, resume);
         while (next.Success && next.Length == 0)
         {
             next = next.NextMatch();
         }
 
-        if (next.Success && FindResultsPage.MatchLine(row.Path, row.Line, after, regex) is { } rest)
+        if (next.Success && after.LineOf(next.Index) == line && after.RowOf(row.Path, regex, line) is { } rest)
         {
-            return rest with { Column = next.Index, Length = next.Length };
+            var nextStart = after.OriginalOffset(next.Index);
+            return rest with { Column = next.Index - after.LineStart(line), Length = after.OriginalOffset(next.Index + next.Length) - nextStart, LinesAdded = added };
         }
 
-        view.Navigate(new Position(row.Line - 1, resume));
-        return new FindResultRow(row.Path, row.Line, match.Index, replacement.Length, after.Trim(), false) { IsReplaced = true };
+        view.Navigate(after.PositionOf(resume));
+        return new FindResultRow(row.Path, row.Line, row.Column, replacement.Length, after.LineText(line).Trim(), false) { IsReplaced = true, LinesAdded = added };
     }
 
     /// <summary>Replace All: every match in the scope's files, after a confirmation; the changed lines go to Find Results.</summary>
@@ -241,8 +413,20 @@ public sealed partial class ShellHost
         }
 
         StatusBar.ShowMessage(Localizer.Format("msg.findInFiles.searchingFiles", "Searching {0} files…", files.Count));
-        var (changes, rows, occurrences, _) = await PlanReplacementsAsync(files, openTexts, regex, options, replaceWith, CancellationToken.None).ConfigureAwait(true);
+        ReplacementPlan plan;
+        try
+        {
+            plan = await PlanReplacementsAsync(files, openTexts, regex, options, replaceWith, CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            StatusBar.ClearMessage();
+            Workbench.Notifications.Error(Localizer.Get("findWidget.tooSlow", "The expression takes too long"));
+            return;
+        }
+
         StatusBar.ClearMessage();
+        var (changes, rows, occurrences, _) = plan;
 
         if (changes.Count > 0)
         {
@@ -264,12 +448,16 @@ public sealed partial class ShellHost
         FindResults.ShowReplaced(options, replaceWith, rows, occurrences, changes.Count);
     }
 
-    /// <summary>Replace All's edits: per file, its changed lines (a line's matches replaced at once), and how many there were.</summary>
+    /// <summary>
+    /// Replace All's edits: per file, an edit per match (a regular expression's may span lines), the lines they leave
+    /// changed (with their new text), and how many matches there were.
+    /// </summary>
     private sealed record ReplacementPlan(List<TextDocumentEdit> Changes, List<FindResultRow> Rows, int Occurrences, Dictionary<string, int> PerFile);
 
     /// <summary>
     /// What Replace All changes in <paramref name="files"/> (their open texts as edited), worked out off the UI thread:
     /// binary files and those that can't be read are left out. Shared by Replace All and the agents' replace_in_files.
+    /// Throws <see cref="RegexMatchTimeoutException"/> when the pattern runs too long on a file.
     /// </summary>
     private static Task<ReplacementPlan> PlanReplacementsAsync(IReadOnlyList<string> files, IReadOnlyDictionary<string, string> openTexts, Regex regex, FindInFilesOptions options, string replaceWith, CancellationToken cancellationToken) =>
         Task.Run(async () =>
@@ -281,62 +469,67 @@ public sealed partial class ShellHost
             foreach (var file in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string text;
+                string original;
                 try
                 {
-                    text = openTexts.TryGetValue(file, out var open) ? open : await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false);
+                    original = openTexts.TryGetValue(file, out var open) ? open : await File.ReadAllTextAsync(file, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     continue;
                 }
 
-                if (text.Contains('\0', StringComparison.Ordinal) || !FindResultsPage.MayMatch(regex, text, options.UseRegex))
+                if (original.Contains('\0', StringComparison.Ordinal))
                 {
-                    continue; // binary, or the text doesn't hold the words
+                    continue; // binary
                 }
 
+                var text = FindText.Of(original);
                 var edits = new List<TextEdit>();
-                var inFile = 0;
-                FindResultsPage.ForEachLine(text, (i, span) =>
+                var replaced = new System.Text.StringBuilder();
+                var spans = new List<(int Start, int Length)>(); // the replacements in the new text
+                var last = 0;
+                for (var match = regex.Match(text.Text); match.Success; match = match.NextMatch())
                 {
-                    if (!regex.IsMatch(span))
+                    if (match.Length == 0)
                     {
-                        return true;
+                        continue;
                     }
 
-                    var line = span.ToString();
-                    var count = 0;
-                    var replaced = regex.Replace(line, m =>
+                    var replacement = FindText.Of(options.Replacement(match, replaceWith)).Text;
+                    if (string.Equals(replacement, match.Value, StringComparison.Ordinal))
                     {
-                        if (m.Length == 0)
-                        {
-                            return m.Value;
-                        }
-
-                        count++;
-                        return options.Replacement(m, replaceWith);
-                    });
-                    if (count == 0 || replaced == line)
-                    {
-                        return true;
+                        continue;
                     }
 
-                    inFile += count;
-                    edits.Add(new TextEdit(new LanguageServices.Protocol.Range(new Position(i, 0), new Position(i, line.Length)), replaced));
-                    if (FindResultsPage.MatchLine(file, i + 1, line, regex) is { } before)
-                    {
-                        rows.Add(new FindResultRow(file, i + 1, before.Column, before.Length, replaced.Trim(), false));
-                    }
+                    replaced.Append(text.Text, last, match.Index - last);
+                    spans.Add((replaced.Length, replacement.Length));
+                    replaced.Append(replacement);
+                    last = match.Index + match.Length;
+                    edits.Add(new TextEdit(new LanguageServices.Protocol.Range(text.PositionOf(match.Index), text.PositionOf(last)), text.ForFile(replacement)));
+                }
 
-                    return true;
-                });
-
-                if (edits.Count > 0)
+                if (edits.Count == 0)
                 {
-                    occurrences += inFile;
-                    perFile[file] = inFile;
-                    changes.Add(new TextDocumentEdit(new OptionalVersionedTextDocumentIdentifier(DocumentUris.FromPath(file), null), [.. edits]));
+                    continue;
+                }
+
+                replaced.Append(text.Text, last, text.Text.Length - last);
+                occurrences += edits.Count;
+                perFile[file] = edits.Count;
+                changes.Add(new TextDocumentEdit(new OptionalVersionedTextDocumentIdentifier(DocumentUris.FromPath(file), null), [.. edits]));
+
+                // A row per line a replacement starts on, in the new text, at its first replacement there.
+                var after = FindText.Of(replaced.ToString());
+                var shown = -1;
+                foreach (var (start, length) in spans)
+                {
+                    var line = after.LineOf(start);
+                    if (line != shown)
+                    {
+                        shown = line;
+                        rows.Add(new FindResultRow(file, line + 1, start - after.LineStart(line), text.ForFile(after.Text.Substring(start, length)).Length, after.LineText(line).Trim(), false));
+                    }
                 }
             }
 

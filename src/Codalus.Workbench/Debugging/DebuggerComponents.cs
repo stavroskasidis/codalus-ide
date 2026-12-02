@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Codalus.Workbench.Debugging.Remote;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Node;
 
 namespace Codalus.Workbench.Debugging;
@@ -123,8 +124,8 @@ public sealed class DebuggerComponents(string cacheFolder, HttpClient? http = nu
             }
 
             var download = folder + ".tar.gz.partial";
-            await VerifiedDownload.FetchAsync(http, new Uri(component.Url), download, component.Sha256, $"the Codalus debugger for {platform}", progress, cancellationToken).ConfigureAwait(false);
-            progress?.Report($"Unpacking the Codalus debugger for {platform}…");
+            await VerifiedDownload.FetchAsync(http, new Uri(component.Url), download, component.Sha256, Localizer.Format("msg.debuggerComponents.theDebuggerForPlatform", "the Codalus debugger for {0}", platform), progress, cancellationToken).ConfigureAwait(false);
+            progress?.Report(Localizer.Format("msg.debuggerComponents.unpackingTheDebugger", "Unpacking the Codalus debugger for {0}…", platform));
             var staging = folder + ".staging";
             if (Directory.Exists(staging))
             {
@@ -154,7 +155,7 @@ public sealed class DebuggerComponents(string cacheFolder, HttpClient? http = nu
                 throw new InvalidDataException($"{component.Asset} has no {Executable(platform)}.");
             }
 
-            progress?.Report($"The Codalus debugger for {platform} is ready.");
+            progress?.Report(Localizer.Format("msg.debuggerComponents.theDebuggerIsReady", "The Codalus debugger for {0} is ready.", platform));
             return path;
         }
         finally

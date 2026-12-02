@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Codalus.Shell.Views;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell;
 
@@ -18,6 +19,12 @@ public sealed class App : Application
 
     /// <summary>Whether Program.Main set Avalonia's scale factor for <c>workbench.uiScale</c> (<see cref="Infrastructure.UiScale"/>).</summary>
     internal static bool UiScaleApplied { get; set; }
+
+    /// <summary>
+    /// Whether this start merges the title bar on Linux (<c>workbench.titleBar.merged</c>, <see cref="Infrastructure.MergedTitleBar"/>):
+    /// Program.Main reads it before the windowing system starts, and it holds until the IDE starts again.
+    /// </summary>
+    internal static bool MergedTitleBar { get; set; }
 
     public ShellHost? Shell { get; internal set; }
 
@@ -85,7 +92,7 @@ public sealed class App : Application
         {
             shell.Workbench.Log.AppendLine($"[unhandled] {e.Exception}");
             Infrastructure.CrashReporter.Write("error", e.Exception.ToString());
-            shell.ReportError($"An unexpected error occurred: {e.Exception.Message}");
+            shell.ReportError(Localizer.Format("msg.app.unexpectedError", "An unexpected error occurred: {0}", e.Exception.Message));
             e.Handled = true;
         }
     }

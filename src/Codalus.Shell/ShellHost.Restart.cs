@@ -19,23 +19,32 @@ public sealed partial class ShellHost
     internal Action<ProcessStartInfo>? RestartStarter { get; set; }
 
     /// <summary>
-    /// <c>workbench.uiScale</c> applies when the windowing system starts (<see cref="Infrastructure.UiScale"/>): a change
-    /// offers a restart.
+    /// <c>workbench.uiScale</c> and <c>workbench.titleBar.merged</c> apply when the windowing system starts
+    /// (<see cref="Infrastructure.UiScale"/>, <see cref="Infrastructure.MergedTitleBar"/>): a change offers a restart.
     /// </summary>
-    private void OfferRestartForUiScale(object? sender, SettingsChangedEventArgs e)
+    private void OfferRestartForStartSettings(object? sender, SettingsChangedEventArgs e)
     {
-        if (!e.Affects(Infrastructure.UiScale.Setting) || !OperatingSystem.IsLinux())
+        if (!OperatingSystem.IsLinux())
         {
             return;
         }
 
-        Infrastructure.Ui.Post(() => _ = OfferRestartForUiScaleAsync());
+        if (e.Affects(Infrastructure.UiScale.Setting))
+        {
+            Infrastructure.Ui.Post(() => _ = OfferRestartAsync(Localizer.Get("msg.uiScale.changed", "The UI scale changes when Codalus IDE starts again.")));
+        }
+
+        // Only a change from what this start does: turning it off and on again before a restart offers nothing.
+        if (e.Affects(Infrastructure.MergedTitleBar.Setting) && Workbench.Settings.GetBoolean(Infrastructure.MergedTitleBar.Setting, true) != App.MergedTitleBar)
+        {
+            Infrastructure.Ui.Post(() => _ = OfferRestartAsync(Localizer.Get("msg.titleBar.changed", "The title bar changes when Codalus IDE starts again.")));
+        }
     }
 
-    private async Task OfferRestartForUiScaleAsync()
+    private async Task OfferRestartAsync(string message)
     {
         var restart = Localizer.Get("msg.uiScale.restart", "Restart");
-        if (await Workbench.Notifications.Info(Localizer.Get("msg.uiScale.changed", "The UI scale changes when Codalus IDE starts again."), restart).Result.ConfigureAwait(true) == restart)
+        if (await Workbench.Notifications.Info(message, restart).Result.ConfigureAwait(true) == restart)
         {
             Restart();
         }
@@ -119,7 +128,11 @@ public sealed partial class ShellHost
         }
 
         PluginList.Refresh();
-        if (await Workbench.Notifications.Info($"The plugin {pluginId} is turned {(off ? "off" : "on")} from the next start.", "Restart Now").Result.ConfigureAwait(true) == "Restart Now")
+        var restartNow = Localizer.Get("msg.restart.restartNow", "Restart Now");
+        var message = off
+            ? Localizer.Format("msg.restart.pluginTurnedOffFromNextStart", "The plugin {0} is turned off from the next start.", pluginId)
+            : Localizer.Format("msg.restart.pluginTurnedOnFromNextStart", "The plugin {0} is turned on from the next start.", pluginId);
+        if (await Workbench.Notifications.Info(message, restartNow).Result.ConfigureAwait(true) == restartNow)
         {
             Restart();
         }

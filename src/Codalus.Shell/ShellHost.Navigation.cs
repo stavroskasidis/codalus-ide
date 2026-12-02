@@ -3,6 +3,7 @@ using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Editor;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell;
 
@@ -131,7 +132,7 @@ public sealed partial class ShellHost
     {
         if (_lastEdit is not { } edit)
         {
-            ShowMessage("No edits yet.");
+            ShowMessage(Localizer.Get("msg.navigation.noEditsYet", "No edits yet."));
             return;
         }
 
@@ -155,7 +156,7 @@ public sealed partial class ShellHost
             .ToList();
         if (problems.Count == 0)
         {
-            ShowMessage("No errors or warnings in this document.");
+            ShowMessage(Localizer.Get("msg.navigation.noErrorsOrWarningsInThisDocument", "No errors or warnings in this document."));
             return;
         }
 
@@ -166,7 +167,12 @@ public sealed partial class ShellHost
             : problems.LastOrDefault(d => Compare(d.Range.Start, caret) < 0) ?? problems[^1];
         controller.Navigate(target.Range.Start);
         var index = problems.IndexOf(target) + 1;
-        StatusBar.ShowMessage($"{(target.Severity == DiagnosticSeverity.Error ? "Error" : "Warning")} {index} of {problems.Count}: {target.Code} {target.Message.Split('\n')[0]}", TimeSpan.FromSeconds(6));
+        var summary = target.Message.Split('\n')[0];
+        StatusBar.ShowMessage(
+            target.Severity == DiagnosticSeverity.Error
+                ? Localizer.Format("msg.navigation.errorOf", "Error {0} of {1}: {2} {3}", index, problems.Count, target.Code, summary)
+                : Localizer.Format("msg.navigation.warningOf", "Warning {0} of {1}: {2} {3}", index, problems.Count, target.Code, summary),
+            TimeSpan.FromSeconds(6));
     }
 
     // ------------------------------------------------------------------ Go to Base, F1
@@ -180,18 +186,18 @@ public sealed partial class ShellHost
 
         if (editor.Model.LanguageId != CSharpLanguageId)
         {
-            ShowMessage("Go to Base is available for C#.");
+            ShowMessage(Localizer.Get("msg.navigation.goToBaseIsAvailableForCSharp", "Go to Base is available for C#."));
             return;
         }
 
         var locations = await client.GoToBaseAsync(editor.Model.Uri, editor.Model.PositionAt(controller.Editor.CaretOffset), CancellationToken.None).ConfigureAwait(true);
         if (locations.Length == 0)
         {
-            ShowMessage("No base types or members found.");
+            ShowMessage(Localizer.Get("msg.navigation.noBaseTypesOrMembersFound", "No base types or members found."));
             return;
         }
 
-        OpenLocations(locations, "Go to Base");
+        OpenLocations(locations, Localizer.Get("msg.navigation.goToBase", "Go to Base"));
     }
 
     /// <summary>Shift+F1: the API reference of the symbol at the caret (framework symbols), or the package's site.</summary>
@@ -209,7 +215,7 @@ public sealed partial class ShellHost
             var details = await client.SymbolDetailsAsync(editor.Model.Uri, editor.Model.PositionAt(controller.Editor.CaretOffset), CancellationToken.None).ConfigureAwait(true);
             if (details is { InSource: true })
             {
-                ShowMessage($"{details.DisplayName} is defined in this solution.");
+                ShowMessage(Localizer.Format("msg.navigation.isDefinedInThisSolution", "{0} is defined in this solution.", details.DisplayName));
                 return;
             }
 
@@ -218,7 +224,7 @@ public sealed partial class ShellHost
 
         if (url is null && word.Length == 0)
         {
-            ShowMessage("Place the caret on a symbol to get help.");
+            ShowMessage(Localizer.Get("msg.navigation.placeTheCaretOnASymbolToGetHelp", "Place the caret on a symbol to get help."));
             return;
         }
 
@@ -253,7 +259,7 @@ public sealed partial class ShellHost
             }
 
             return await client.SourceGeneratedTextAsync(uri, cancellationToken).ConfigureAwait(true) is { } generated
-                ? ($"{generated.HintName} — {generated.GeneratorName} (generated)", generated.Text, CSharpLanguageId)
+                ? (Localizer.Format("msg.navigation.generatedTitle", "{0} — {1} (generated)", generated.HintName, generated.GeneratorName), generated.Text, CSharpLanguageId)
                 : null;
         }
 
@@ -268,9 +274,9 @@ public sealed partial class ShellHost
 
     internal static string MetadataOriginTitle(string? origin) => origin switch
     {
-        MetadataOrigins.Embedded => "embedded source",
+        MetadataOrigins.Embedded => Localizer.Get("msg.navigation.embeddedSource", "embedded source"),
         MetadataOrigins.SourceLink => "Source Link",
-        _ => "decompiled",
+        _ => Localizer.Get("msg.navigation.decompiled", "decompiled"),
     };
 
     /// <summary>Alt+F12: the definition in a popup under the caret's line.</summary>
@@ -284,14 +290,14 @@ public sealed partial class ShellHost
         var locations = await client.DefinitionAsync(editor.Model.Uri, editor.Model.PositionAt(controller.Editor.CaretOffset), CancellationToken.None).ConfigureAwait(true);
         if (locations.Length == 0)
         {
-            ShowMessage("Cannot navigate to the symbol under the caret.");
+            ShowMessage(Localizer.Get("msg.navigation.cannotNavigateToTheSymbol", "Cannot navigate to the symbol under the caret."));
             return;
         }
 
         var location = locations[0];
         if (await TextOfLocationAsync(location.Uri, CancellationToken.None).ConfigureAwait(true) is not var (title, text, languageId))
         {
-            ShowMessage("The definition's source is not available.");
+            ShowMessage(Localizer.Get("msg.navigation.theDefinitionsSourceIsNotAvailable", "The definition's source is not available."));
             return;
         }
 
@@ -356,18 +362,18 @@ public sealed partial class ShellHost
 
         if (client.Capabilities?.CallHierarchyProvider != true)
         {
-            ShowMessage("This file's language service has no call hierarchy.");
+            ShowMessage(Localizer.Get("msg.navigation.noCallHierarchy", "This file's language service has no call hierarchy."));
             return;
         }
 
         var items = await client.PrepareCallHierarchyAsync(editor.Model.Uri, editor.Model.PositionAt(controller.Editor.CaretOffset), CancellationToken.None).ConfigureAwait(true);
         if (items.Length == 0)
         {
-            ShowMessage("Place the caret on a method, property, event or field.");
+            ShowMessage(Localizer.Get("msg.navigation.placeTheCaretOnAMember", "Place the caret on a method, property, event or field."));
             return;
         }
 
-        Hierarchy.Show($"Call Hierarchy: {items[0].Name}", items.Select(i => CallRoot(client, i)));
+        Hierarchy.Show(Localizer.Format("msg.navigation.callHierarchyTitle", "Call Hierarchy: {0}", items[0].Name), items.Select(i => CallRoot(client, i)));
         Layout.ShowToolWindow(HierarchyViewModel.ToolWindowId);
         foreach (var root in Hierarchy.Roots)
         {
@@ -380,8 +386,8 @@ public sealed partial class ShellHost
     private static HierarchyNodeViewModel CallRoot(LanguageHostClient client, CallHierarchyItem item) =>
         new(item.Name, item.Detail, "method", DeclarationOf(item.Uri, item.SelectionRange), () => Task.FromResult<IReadOnlyList<HierarchyNodeViewModel>>(
         [
-            new HierarchyNodeViewModel($"Calls To '{item.Name}'", null, "arrow-down", null, () => IncomingAsync(client, item)),
-            new HierarchyNodeViewModel($"Calls From '{item.Name}'", null, "arrow-down", null, () => OutgoingAsync(client, item)),
+            new HierarchyNodeViewModel(Localizer.Format("msg.navigation.callsTo", "Calls To '{0}'", item.Name), null, "arrow-down", null, () => IncomingAsync(client, item)),
+            new HierarchyNodeViewModel(Localizer.Format("msg.navigation.callsFrom", "Calls From '{0}'", item.Name), null, "arrow-down", null, () => OutgoingAsync(client, item)),
         ]));
 
     private static async Task<IReadOnlyList<HierarchyNodeViewModel>> IncomingAsync(LanguageHostClient client, CallHierarchyItem item)
@@ -389,7 +395,7 @@ public sealed partial class ShellHost
         var calls = await client.IncomingCallsAsync(item, CancellationToken.None).ConfigureAwait(true);
         return [.. calls.Select(c => new HierarchyNodeViewModel(
             c.From.Name,
-            $"{c.From.Detail} · {(c.FromRanges.Length == 1 ? "1 call" : $"{c.FromRanges.Length} calls")}",
+            c.FromRanges.Length == 1 ? Localizer.Format("msg.navigation.detailOneCall", "{0} · 1 call", c.From.Detail) : Localizer.Format("msg.navigation.detailCalls", "{0} · {1} calls", c.From.Detail, c.FromRanges.Length),
             "method",
             c.FromRanges.Length > 0 ? new Location(c.From.Uri, c.FromRanges[0]) : DeclarationOf(c.From.Uri, c.From.SelectionRange),
             () => IncomingAsync(client, c.From)))];
@@ -416,21 +422,21 @@ public sealed partial class ShellHost
 
         if (client.Capabilities?.TypeHierarchyProvider != true)
         {
-            ShowMessage("This file's language service has no type hierarchy.");
+            ShowMessage(Localizer.Get("msg.navigation.noTypeHierarchy", "This file's language service has no type hierarchy."));
             return;
         }
 
         var items = await client.PrepareTypeHierarchyAsync(editor.Model.Uri, editor.Model.PositionAt(controller.Editor.CaretOffset), CancellationToken.None).ConfigureAwait(true);
         if (items.Length == 0)
         {
-            ShowMessage("Place the caret on a type.");
+            ShowMessage(Localizer.Get("msg.navigation.placeTheCaretOnAType", "Place the caret on a type."));
             return;
         }
 
-        Hierarchy.Show($"Type Hierarchy: {items[0].Name}", items.Select(i => new HierarchyNodeViewModel(i.Name, i.Detail, "class", DeclarationOf(i.Uri, i.SelectionRange), () => Task.FromResult<IReadOnlyList<HierarchyNodeViewModel>>(
+        Hierarchy.Show(Localizer.Format("msg.navigation.typeHierarchyTitle", "Type Hierarchy: {0}", items[0].Name), items.Select(i => new HierarchyNodeViewModel(i.Name, i.Detail, "class", DeclarationOf(i.Uri, i.SelectionRange), () => Task.FromResult<IReadOnlyList<HierarchyNodeViewModel>>(
         [
-            new HierarchyNodeViewModel("Base Types", null, "arrow-down", null, () => TypesAsync(client, i, supertypes: true)),
-            new HierarchyNodeViewModel("Derived Types", null, "arrow-down", null, () => TypesAsync(client, i, supertypes: false)),
+            new HierarchyNodeViewModel(Localizer.Get("msg.navigation.baseTypes", "Base Types"), null, "arrow-down", null, () => TypesAsync(client, i, supertypes: true)),
+            new HierarchyNodeViewModel(Localizer.Get("msg.navigation.derivedTypes", "Derived Types"), null, "arrow-down", null, () => TypesAsync(client, i, supertypes: false)),
         ]))));
         Layout.ShowToolWindow(HierarchyViewModel.ToolWindowId);
         foreach (var root in Hierarchy.Roots)

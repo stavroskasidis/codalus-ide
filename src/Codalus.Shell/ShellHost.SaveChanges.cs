@@ -14,9 +14,12 @@ namespace Codalus.Shell;
 /// </summary>
 public sealed partial class ShellHost
 {
-    private const string SaveButton = "Save";
-    internal const string DontSaveButton = "Don't Save";
-    private const string CancelButton = "Cancel";
+    private static string SaveButton => Localizer.Get("msg.saveChanges.save", "Save");
+
+    /// <summary>The save-changes dialog's Don't Save button, as the dialog shows it.</summary>
+    internal static string DontSaveButton => Localizer.Get("msg.saveChanges.dontSave", "Don't Save");
+
+    private static string CancelButton => Localizer.Get("msg.saveChanges.cancel", "Cancel");
 
     /// <summary>The save-changes dialog's title.</summary>
     internal static string SaveChangesTitle => Localizer.Get("msg.saveChanges.title", "Save changes to the following items?");
@@ -71,24 +74,26 @@ public sealed partial class ShellHost
         var several = items.Count > 1;
         var answer = await Dialogs.ShowAsync(SaveChangesRequest(SaveChangesTree.Rows(Solutions.Solution, [.. Solutions.Projects.Values], [.. items.Select(i => (i.Name, i.Path))])))
             .ConfigureAwait(true);
-        switch (answer.Button)
+        if (answer.Button == DontSaveButton)
         {
-            case DontSaveButton:
-                return true;
-            case SaveButton:
-                var saved = true;
-                for (var i = 0; i < items.Count; i++)
-                {
-                    if (!several || answer.Checked.Contains(SaveChangesTree.FileId(i)))
-                    {
-                        saved &= await items[i].SaveAsync().ConfigureAwait(true);
-                    }
-                }
-
-                return saved;
-            default:
-                return false;
+            return true;
         }
+
+        if (answer.Button != SaveButton)
+        {
+            return false;
+        }
+
+        var saved = true;
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (!several || answer.Checked.Contains(SaveChangesTree.FileId(i)))
+            {
+                saved &= await items[i].SaveAsync().ConfigureAwait(true);
+            }
+        }
+
+        return saved;
     }
 
     /// <summary>The save-changes dialog for <paramref name="rows"/> (<see cref="SaveChangesTree.Rows"/>); Save is the default.</summary>

@@ -3,6 +3,7 @@ using System.Windows.Input;
 using Codalus.Interactive.Protocol;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Interactive;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Output;
 
 namespace Codalus.Shell.ViewModels;
@@ -20,7 +21,7 @@ public sealed class InteractiveViewModel : ObservableObject
     private string _input = string.Empty;
     private int _historyIndex;
     private bool _isBusy;
-    private string _status = "Ready";
+    private string _status = Localizer.Get("msg.interactive.ready", "Ready");
     private Editor.EditorTheme _colors = Editor.EditorTheme.Dark;
 
     public InteractiveViewModel(InteractiveService service, EditorFont font)
@@ -141,7 +142,7 @@ public sealed class InteractiveViewModel : ObservableObject
         }
 
         IsBusy = true;
-        Status = "Running...";
+        Status = Localizer.Get("msg.interactive.running", "Running...");
         try
         {
             var result = await Service.ExecuteAsync(code, CancellationToken.None).ConfigureAwait(true);
@@ -161,12 +162,12 @@ public sealed class InteractiveViewModel : ObservableObject
                 Transcript.AppendLine(value);
             }
 
-            Status = result.Success ? string.Create(CultureInfo.InvariantCulture, $"Ran in {result.ElapsedMilliseconds:0} ms") : "Failed";
+            Status = result.Success ? Localizer.Format("msg.interactive.ranIn", "Ran in {0} ms", result.ElapsedMilliseconds.ToString("0", CultureInfo.InvariantCulture)) : Localizer.Get("msg.interactive.failed", "Failed");
         }
         catch (Exception e) when (IsHostFailure(e))
         {
             Transcript.AppendLine(e.Message);
-            Status = "Failed";
+            Status = Localizer.Get("msg.interactive.failed", "Failed");
         }
         finally
         {
@@ -178,9 +179,9 @@ public sealed class InteractiveViewModel : ObservableObject
     public async Task ResetAsync(ResetParams? configuration, string? message = null)
     {
         Transcript.AppendLine(message ?? "Resetting execution engine.");
-        Status = "Resetting...";
+        Status = Localizer.Get("msg.interactive.resetting", "Resetting...");
         await Guard(() => Service.ResetAsync(configuration, CancellationToken.None)).ConfigureAwait(true);
-        Status = "Ready";
+        Status = Localizer.Get("msg.interactive.ready", "Ready");
     }
 
     /// <summary>Alt+Up and Alt+Down walk the history; past the newest entry the input is empty.</summary>

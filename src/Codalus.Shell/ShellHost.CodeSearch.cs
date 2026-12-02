@@ -452,30 +452,24 @@ public sealed partial class ShellHost : ICodeSearchHost
                     continue; // binary
                 }
 
-                var number = 0;
-                foreach (var line in text.Split('\n'))
+                FindText.Of(text).Rows(file, regex, row =>
                 {
-                    number++;
-                    if (FindResultsPage.MatchLine(file, number, line.TrimEnd('\r'), regex) is not { } row)
-                    {
-                        continue;
-                    }
-
                     var result = new CodeSearchResult(CodeSearchKind.Text, query.Text)
                     {
                         Path = file,
                         Project = projects.GetValueOrDefault(file),
-                        Line = number - 1,
+                        Line = row.Line - 1,
                         Column = row.Column,
                         Length = row.Length,
                         LineText = row.Text,
                         Highlights = row.Highlights ?? [],
                     };
                     results.Add(result with { Score = CodeSearchRanker.Score(result, 0, context) });
-                    if (results.Count >= limit)
-                    {
-                        return results;
-                    }
+                    return results.Count < limit;
+                });
+                if (results.Count >= limit)
+                {
+                    return results;
                 }
             }
 
@@ -515,17 +509,18 @@ public sealed partial class ShellHost : ICodeSearchHost
             {
                 found.Add((new FeatureSearchItem(FeatureSearchKind.Setting, setting.Title!, setting.Key)
                 {
-                    Detail = Localizer.Format("msg.codeSearch.featureSetting", "Setting · {0}", (setting.Category is { } category ? category + " · " : string.Empty) + setting.Key),
+                    Detail = Localizer.Format("msg.codeSearch.featureSetting", "Setting · {0}", (setting.Category is not null ? setting.DisplayCategoryTitle + " · " : string.Empty) + setting.Key),
                     Icon = "gear",
                 }, match.Score));
             }
         }
 
-        foreach (var page in Workbench.Settings.Descriptors.Select(d => d.Category).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        // A page by its title in the display language; it's opened by its name (the Options tree's).
+        foreach (var page in Workbench.Settings.Descriptors.Where(d => d.Category is not null).DistinctBy(d => d.Category, StringComparer.OrdinalIgnoreCase))
         {
-            if (FuzzyMatcher.Match(query, page) is { } match)
+            if (FuzzyMatcher.Match(query, page.DisplayCategoryTitle) is { } match)
             {
-                found.Add((new FeatureSearchItem(FeatureSearchKind.OptionsPage, page, page)
+                found.Add((new FeatureSearchItem(FeatureSearchKind.OptionsPage, page.DisplayCategoryTitle, page.Category!)
                 {
                     Detail = Localizer.Get("msg.codeSearch.featureOptionsPage", "Options page"),
                     Icon = "properties",

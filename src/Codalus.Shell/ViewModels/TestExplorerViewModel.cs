@@ -96,7 +96,9 @@ public sealed class TestRowViewModel(TestGroup group, int depth, bool expanded) 
     /// The row's name for a screen reader: a group's expansion, level and place are its tree item's
     /// (<see cref="Views.TreeRowsList"/>, M57), not words in its name.
     /// </summary>
-    public string AccessibleName => $"{Label}, {TestExplorerViewModel.OutcomeText(_group.Outcome)}{(HasDetail ? ", " + Detail : string.Empty)}";
+    public string AccessibleName => HasDetail
+        ? Localizer.Format("msg.testExplorer.rowNameDetail", "{0}, {1}, {2}", Label, TestExplorerViewModel.OutcomeLabel(_group.Outcome), Detail)
+        : Localizer.Format("msg.testExplorer.rowName", "{0}, {1}", Label, TestExplorerViewModel.OutcomeLabel(_group.Outcome));
 
     internal static string Icons(TestOutcome outcome) => outcome switch
     {
@@ -200,7 +202,7 @@ public sealed class TestExplorerViewModel : ObservableObject
         private set => SetField(ref _rows, value);
     }
 
-    public IReadOnlyList<string> Groupings { get; } = ["Project, Namespace, Class", "Project", "Outcome", "Traits", "Duration"];
+    public IReadOnlyList<string> Groupings { get; } = [Localizer.Get("msg.testExplorer.groupProjectNamespaceClass", "Project, Namespace, Class"), Localizer.Get("msg.testExplorer.groupProject", "Project"), Localizer.Get("msg.testExplorer.groupOutcome", "Outcome"), Localizer.Get("msg.testExplorer.groupTraits", "Traits"), Localizer.Get("msg.testExplorer.groupDuration", "Duration")];
 
     public int GroupingIndex
     {
@@ -248,7 +250,7 @@ public sealed class TestExplorerViewModel : ObservableObject
     private TestEnvironment? _environment;
 
     /// <summary>Where tests run (M21b): here, or an environment of <c>testenvironments.json</c>.</summary>
-    public IReadOnlyList<string> EnvironmentNames => ["Local", .. _environments.Select(e => e.Name)];
+    public IReadOnlyList<string> EnvironmentNames => [Localizer.Get("msg.testExplorer.local", "Local"), .. _environments.Select(e => e.Name)];
 
     public bool HasEnvironments => _environments.Count > 0;
 
@@ -284,7 +286,7 @@ public sealed class TestExplorerViewModel : ObservableObject
         OnPropertyChanged(nameof(EnvironmentIndex));
     }
 
-    public IReadOnlyList<string> PlaylistNames => ["All Tests", .. _playlists.Select(p => p.Name)];
+    public IReadOnlyList<string> PlaylistNames => [Localizer.Get("msg.testExplorer.allTests", "All Tests"), .. _playlists.Select(p => p.Name)];
 
     public int PlaylistIndex
     {
@@ -333,8 +335,8 @@ public sealed class TestExplorerViewModel : ObservableObject
     public bool IsEmpty => Rows.Count == 0;
 
     public string EmptyText => _shell.Tests.Controllers.Count == 0
-        ? (_shell.Solutions.IsOpen ? "No test projects found in this solution." : "Open a solution with test projects.")
-        : _filter.IsEmpty && _playlist is null ? "No tests found yet. Build the solution to discover them." : "No tests match the filter.";
+        ? (_shell.Solutions.IsOpen ? Localizer.Get("msg.testExplorer.noTestProjects", "No test projects found in this solution.") : Localizer.Get("msg.testExplorer.openASolutionWithTestProjects", "Open a solution with test projects."))
+        : _filter.IsEmpty && _playlist is null ? Localizer.Get("msg.testExplorer.noTestsFoundYet", "No tests found yet. Build the solution to discover them.") : Localizer.Get("msg.testExplorer.noTestsMatchTheFilter", "No tests match the filter.");
 
     public bool IsRunning => _shell.Tests.IsRunning;
 
@@ -434,7 +436,7 @@ public sealed class TestExplorerViewModel : ObservableObject
         if (node is null || _selected is null)
         {
             DetailsTitle = _selected?.Label;
-            DetailsOutcome = _selected is null ? null : $"{OutcomeText(_selected.Group.Outcome)} · {_selected.Group.Tests} tests";
+            DetailsOutcome = _selected is null ? null : Localizer.Format("msg.testExplorer.outcomeTests", "{0} · {1} tests", OutcomeLabel(_selected.Group.Outcome), _selected.Group.Tests);
             DetailsMessage = DetailsExpected = DetailsActual = DetailsOutput = DetailsSource = null;
             DetailsFrames = [];
             DetailsHistory = [];
@@ -445,8 +447,8 @@ public sealed class TestExplorerViewModel : ObservableObject
             var result = node.IsLeaf ? node.Result : null;
             DetailsTitle = node.FullLabel;
             var outcome = node.IsLeaf ? node.Outcome : node.AggregateOutcome();
-            DetailsOutcome = OutcomeText(outcome) + (result?.Duration is { } d ? " in " + Format(d) : string.Empty)
-                             + (result is null ? string.Empty : " · " + result.Finished.LocalDateTime.ToString("g", CultureInfo.CurrentCulture));
+            var outcomeText = result?.Duration is { } d ? Localizer.Format("msg.testExplorer.outcomeIn", "{0} in {1}", OutcomeLabel(outcome), Format(d)) : OutcomeLabel(outcome);
+            DetailsOutcome = result is null ? outcomeText : $"{outcomeText} · {result.Finished.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)}";
             DetailsIcon = TestRowViewModel.Icons(outcome);
             DetailsStyle = new OutcomeStyle(outcome);
             var message = result is { Messages.Count: > 0 } ? result.Messages[0] : null;
@@ -467,7 +469,7 @@ public sealed class TestExplorerViewModel : ObservableObject
                 ? $"{Path.GetFileName(path)}:{(node.Range?.StartLine ?? 0) + 1}"
                 : null;
             DetailsHistory = [.. _shell.Tests.History(node.Key).Select(h => new HistoryRow(
-                OutcomeText(h.Outcome),
+                OutcomeLabel(h.Outcome),
                 h.Finished.LocalDateTime.ToString("g", CultureInfo.CurrentCulture),
                 h.Duration is { } hd ? Format(hd) : string.Empty,
                 TestRowViewModel.Icons(h.Outcome),
@@ -540,7 +542,7 @@ public sealed class TestExplorerViewModel : ObservableObject
         text.AppendLine(node.FullLabel);
         if (result is not null)
         {
-            text.AppendLine(OutcomeText(result.Outcome) + (result.Duration is { } d ? " in " + Format(d) : string.Empty));
+            text.AppendLine(result.Duration is { } d ? Localizer.Format("msg.testExplorer.outcomeIn", "{0} in {1}", OutcomeLabel(result.Outcome), Format(d)) : OutcomeLabel(result.Outcome));
         }
 
         if (result is not { Messages: [{ Message.Length: > 0 }, ..] } && node.Error is { Length: > 0 } error)
@@ -817,6 +819,19 @@ public sealed class TestExplorerViewModel : ObservableObject
             ? duration.TotalSeconds.ToString("0.00", CultureInfo.CurrentCulture) + " s"
             : duration.TotalMilliseconds < 1 ? "< 1 ms" : duration.TotalMilliseconds.ToString("0", CultureInfo.CurrentCulture) + " ms";
 
+    /// <summary>An outcome as the window shows it (translated).</summary>
+    internal static string OutcomeLabel(TestOutcome outcome) => outcome switch
+    {
+        TestOutcome.Passed => Localizer.Get("msg.testExplorer.passed", "Passed"),
+        TestOutcome.Failed => Localizer.Get("msg.testExplorer.failed", "Failed"),
+        TestOutcome.Errored => Localizer.Get("msg.testExplorer.error", "Error"),
+        TestOutcome.Skipped => Localizer.Get("msg.testExplorer.skipped", "Skipped"),
+        TestOutcome.Running => Localizer.Get("msg.testExplorer.running", "Running"),
+        TestOutcome.Queued => Localizer.Get("msg.testExplorer.queued", "Queued"),
+        _ => Localizer.Get("msg.testExplorer.notRun", "Not run"),
+    };
+
+    /// <summary>An outcome in English, for the text Ask AI sends to the model.</summary>
     internal static string OutcomeText(TestOutcome outcome) => outcome switch
     {
         TestOutcome.Passed => "Passed",

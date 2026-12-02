@@ -76,8 +76,15 @@ public sealed record ViewNodeDto(string Kind)
     public string[]? Options { get; init; }
     public string[]? Columns { get; init; }
     public string[][]? Rows { get; init; }
+    public string[]? RowIds { get; init; }
+    public string[]? RowContexts { get; init; }
+    public bool MultiSelect { get; init; }
     public ViewNodeDto[]? Children { get; init; }
     public string? Orientation { get; init; }
+    public string? Description { get; init; }
+    public string? Icon { get; init; }
+    public string? Context { get; init; }
+    public bool? Expanded { get; init; }
 }
 
 public sealed record ViewSetParams(string PluginId, string ViewId, ViewNodeDto Root);
@@ -145,6 +152,17 @@ public sealed record FsReadDirectoryResult(FsEntryDto[] Entries);
 public sealed record FsReadFileResult(byte[] Content);
 
 public sealed record OutputParams(string PluginId, string Channel, string? Text);
+
+/// <summary>A toolbar or status bar control's state at run time (API 1.5.0); a null keeps what it had.</summary>
+public sealed record ToolbarItemSetParams(string PluginId, string ItemId)
+{
+    public string? Text { get; init; }
+    public string? Value { get; init; }
+    public string[]? Options { get; init; }
+    public bool? Checked { get; init; }
+    public bool? Enabled { get; init; }
+    public string? Tooltip { get; init; }
+}
 
 public sealed record StatusBarUpdateParams(string PluginId, string ItemId, string Text, string? Tooltip, string? Command, string Alignment, int Priority, bool Visible);
 

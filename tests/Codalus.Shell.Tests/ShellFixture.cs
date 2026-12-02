@@ -112,6 +112,12 @@ internal sealed class ShellFixture : IAsyncDisposable
             Interlocked.Increment(ref _environmentRefreshes);
             return Task.CompletedTask;
         };
+        // Microsoft's .NET release information comes from samples/DotnetReleases, never the network: the tool windows'
+        // layout test read it from builds.dotnet.microsoft.com when it opened Tools → .NET SDKs, and the window was laid
+        // out read or not depending on how fast it answered (Linux CI, PR 617's run 46419421073).
+        Shell.DotnetReleases = new Codalus.Workbench.Sdks.DotnetReleaseSource(
+            Path.Combine(userData, "dotnet-releases"), Path.Combine(RepoRoot, "samples", "DotnetReleases"),
+            (uri, _) => throw new InvalidOperationException($"The tests read no .NET release information from the network ({uri})."));
         Window = new MainWindow(Shell);
         s_windows.Add(Window);
         Window.Closed += (_, _) =>
@@ -283,7 +289,7 @@ internal sealed class ShellFixture : IAsyncDisposable
     /// <summary>
     /// A left click raised on the headless window itself, as an OS raises one: nothing else runs before or after it. Use it
     /// for a double-click. Avalonia.Headless's own MouseDown and MouseUp extensions run the dispatcher's jobs and force up to
-    /// ten render ticks before and after each event (12.1.6's HeadlessWindowExtensions.RunJobsOnImpl), and the window stamps
+    /// ten render ticks before and after each event (12.2.1's HeadlessWindowExtensions.RunJobsOnImpl, unchanged from 12.1.6), and the window stamps
     /// an event with its stopwatch as it's raised, so whatever the first click starts pushes the second press later: 238 ms
     /// apart on an idle Linux session, 693 ms on Linux CI (run 45758630133), past the 500 ms double-click time, and the two
     /// presses count one click each. An OS stamps a press when it happens, so a slow frame doesn't split a user's

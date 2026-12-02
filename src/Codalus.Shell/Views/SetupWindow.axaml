@@ -157,16 +157,38 @@
       </Border>
 
       <Panel>
-        <!-- Welcome, at a first start: what the setup covers, and where the user comes from (it preselects, nothing more). -->
+        <!-- Welcome, at a first start and from Help: the display language (#620; English unless chosen, saved as it's chosen, shown after a
+             restart when the setup ends), what the setup covers, and where the user comes from (it preselects, nothing more). -->
         <ScrollViewer IsVisible="{Binding IsWelcome}" HorizontalScrollBarVisibility="Disabled">
           <StackPanel MaxWidth="640" HorizontalAlignment="Left">
-            <StackPanel Orientation="Horizontal" Spacing="16" Margin="0,0,0,16">
-              <Image Width="56" Height="56" Source="avares://codalus/Assets/codalus-128.png" AutomationProperties.Name="{l:T setupWindow.logo}" />
-              <StackPanel VerticalAlignment="Center">
-                <TextBlock Classes="pageTitle" Margin="0,0,0,2" Text="{l:T setupWindow.welcomeToCodalusIde}" />
-                <TextBlock Classes="muted" Text="{l:T setupWindow.welcomeTagline}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,0,0,16">
+              <!-- A grid, not a horizontal panel: the title gets the width left beside the picker and wraps there, rather than
+                   running under it in a narrow window (PolishTests). -->
+              <Grid ColumnDefinitions="Auto,*">
+                <Image Width="56" Height="56" Source="avares://codalus/Assets/codalus-128.png" AutomationProperties.Name="{l:T setupWindow.logo}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0">
+                  <TextBlock Classes="pageTitle" Margin="0,0,0,2" Text="{l:T setupWindow.welcomeToCodalusIde}" TextWrapping="Wrap" />
+                  <TextBlock Classes="muted" Text="{l:T setupWindow.welcomeTagline}" TextWrapping="Wrap" />
+                </StackPanel>
+              </Grid>
+              <!-- The globe says "language" to someone who doesn't read the label; each language is named in itself. -->
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4" Margin="16,0,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <controls:Icon Kind="globe" VerticalAlignment="Center" />
+                  <TextBlock Text="{l:T setupWindow.language}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+                <ComboBox x:Name="LanguageBox" Width="180" ItemsSource="{Binding Languages}" SelectedIndex="{Binding SelectedLanguageIndex}"
+                          ToolTip.Tip="{l:T setupWindow.languageTip}" AutomationProperties.Name="{l:T setupWindow.language}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:SetupChoice">
+                      <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
               </StackPanel>
-            </StackPanel>
+              <TextBlock x:Name="LanguageNote" Grid.Row="1" Grid.ColumnSpan="2" Classes="muted small" Margin="0,10,0,0" TextWrapping="Wrap"
+                         Text="{l:T setupWindow.languageAfterRestart}" IsVisible="{Binding LanguageChanged}" />
+            </Grid>
             <TextBlock Classes="lead" Text="{l:T setupWindow.welcomeLead}" />
             <TextBlock Text="{l:T setupWindow.imComingFrom}" FontWeight="SemiBold" Margin="0,0,0,4" />
             <TextBlock Classes="muted small" Text="{l:T setupWindow.comingFromLead}" TextWrapping="Wrap" Margin="0,0,0,10" />

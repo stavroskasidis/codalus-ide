@@ -2,6 +2,7 @@ using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
 using Codalus.Workbench.Commands;
 using Codalus.Workbench.FileSystem;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell;
 
@@ -27,13 +28,13 @@ public sealed partial class ShellHost
         var systems = Plugins.FileSystems;
         if (systems.Count == 0)
         {
-            StatusBar.ShowMessage("No plugin serves files.", TimeSpan.FromSeconds(4));
+            StatusBar.ShowMessage(Localizer.Get("msg.pluginFiles.noPluginServesFiles", "No plugin serves files."), TimeSpan.FromSeconds(4));
             return;
         }
 
         var folder = systems.Count == 1
             ? systems[0].Root
-            : (await Palette.ShowAsync([.. systems.Select(s => new QuickPickItem(s.Scheme) { Detail = s.PluginId, Tag = s.Root })], "Browse a plugin's files").ConfigureAwait(true))?.Tag as string;
+            : (await Palette.ShowAsync([.. systems.Select(s => new QuickPickItem(s.Scheme) { Detail = s.PluginId, Tag = s.Root })], Localizer.Get("msg.pluginFiles.browseAPluginsFiles", "Browse a plugin's files")).ConfigureAwait(true))?.Tag as string;
         while (folder is not null)
         {
             IReadOnlyList<FileSystemEntry> entries;
@@ -43,13 +44,13 @@ public sealed partial class ShellHost
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Workbench.Notifications.Error($"{folder} couldn't be listed: {ex.Message}");
+                Workbench.Notifications.Error(Localizer.Format("msg.pluginFiles.couldntBeListed", "{0} couldn't be listed: {1}", folder, ex.Message));
                 return;
             }
 
             var root = systems.First(s => FileSystems.IsUnder(folder, s.Root)).Root;
             var items = entries.OrderByDescending(e => e.IsDirectory).ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(e => new QuickPickItem((e.IsDirectory ? "📁 " : string.Empty) + e.Name) { Tag = Path.Combine(folder, e.Name), Detail = e.IsDirectory ? null : $"{e.Size} bytes" })
+                .Select(e => new QuickPickItem((e.IsDirectory ? "📁 " : string.Empty) + e.Name) { Tag = Path.Combine(folder, e.Name), Detail = e.IsDirectory ? null : Localizer.Format("msg.pluginFiles.bytes", "{0} bytes", e.Size) })
                 .ToList();
             if (!string.Equals(folder, root, StringComparison.OrdinalIgnoreCase))
             {

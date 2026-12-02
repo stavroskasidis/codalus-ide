@@ -4,7 +4,7 @@
   "displayName": "Hello World",
   "publisher": "codalus-samples",
   "description": "A sample plugin that exercises every v0 contribution point.",
-  "engines": { "codalus": "^1.1.0" },
+  "engines": { "codalus": "^1.5.0" },
   "entry": { "runtime": "dotnet", "assembly": "HelloWorld.dll" },
   "activationEvents": [ "onSettingChanged:hello.announce" ],
   "contributes": {
@@ -20,7 +20,11 @@
       { "id": "hello.readFile", "title": "Read a hello: File (test)", "category": "Hello" },
       { "id": "hello.signIn", "title": "Sign In to Hello Accounts", "category": "Hello" },
       { "id": "hello.startScm", "title": "Track a Folder with Hello Source Control", "category": "Hello" },
-      { "id": "hello.ask", "title": "Ask for a Choice, a Folder and a File", "category": "Hello" }
+      { "id": "hello.forgetScmFile", "title": "Forget Until the Next Commit", "category": "Hello" },
+      { "id": "hello.ask", "title": "Ask for a Choice, a Folder and a File", "category": "Hello" },
+      { "id": "hello.chooseGreeting", "title": "Choose a Greeting", "category": "Hello" },
+      { "id": "hello.search", "title": "Search Greetings", "category": "Hello" },
+      { "id": "hello.toggleLoud", "title": "Greet Loudly", "category": "Hello" }
     ],
     "menus": {
       "commandPalette": [
@@ -29,10 +33,21 @@
         { "command": "hello.crashHost", "when": "isDevelopment" }
       ],
       "menuBar/tools": [ { "command": "hello.sayHello", "group": "plugins", "order": 1 } ],
-      "toolWindow/title": [ { "command": "hello.refresh", "when": "focusedView == hello.view" } ]
+      "toolWindow/title": [ { "command": "hello.refresh", "when": "focusedView == hello.view" } ],
+      "sourceControl/resource": [ { "command": "hello.forgetScmFile", "when": "scmProvider == hello-scm && scmResourceGroup == changes && scmResourceStatus == M" } ]
     },
     "keybindings": [
       { "key": "ctrl+alt+h", "mac": "cmd+alt+h", "command": "hello.sayHello" }
+    ],
+    "toolbars": [ { "id": "hello.toolbar", "title": "Hello" } ],
+    "toolbarItems": [
+      { "id": "greeting", "location": "toolbar/hello.toolbar", "kind": "dropdown", "command": "hello.chooseGreeting", "options": [ "Hello", "Hi", "Ahoy" ], "tooltip": "The greeting", "width": 100 },
+      { "id": "search", "location": "toolbar/hello.toolbar", "kind": "search", "command": "hello.search", "placeholder": "Search greetings", "width": 140 },
+      { "id": "loud", "location": "toolbar/hello.toolbar", "kind": "checkbox", "command": "hello.toggleLoud", "title": "Loud" },
+      { "id": "more", "location": "toolbar/hello.toolbar", "kind": "menuButton", "title": "More", "icon": "info", "items": [ "hello.sayHello", "hello.ask" ] },
+      { "id": "said", "location": "toolbar/hello.toolbar", "kind": "label", "title": "Nothing said yet" },
+      { "id": "sayHello", "location": "toolbar/standard", "kind": "button", "command": "hello.sayHello", "icon": "info", "tooltip": "Say Hello" },
+      { "id": "mood", "location": "statusBar/right", "kind": "dropdown", "command": "hello.chooseGreeting", "options": [ "Hello", "Hi", "Ahoy" ], "tooltip": "The greeting" }
     ],
     "toolWindows": [
       { "id": "hello.view", "title": "Hello", "location": "right", "kind": "tree", "icon": "info" }

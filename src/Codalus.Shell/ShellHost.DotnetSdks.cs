@@ -80,6 +80,9 @@ public sealed partial class ShellHost
     /// <summary>Tests: the .NET folders to read, in place of <see cref="EnvironmentCheck.KnownRoots"/>, and the one in use.</summary>
     internal Func<(IReadOnlyList<string> Roots, string? InUse)>? SdkRootsStandIn { get; set; }
 
+    /// <summary>Tests: Windows' installed programs (Settings → Apps) in place of this machine's registry.</summary>
+    internal Func<IReadOnlyList<WindowsUninstallEntry>>? SdkUninstallEntriesStandIn { get; set; }
+
     /// <summary>Tests: runs an install, update or removal command in place of the real process (exit code and output).</summary>
     internal ProcessRunner? SdkCommandStandIn { get; set; }
 
@@ -176,6 +179,8 @@ public sealed partial class ShellHost
         var machine = SdkMachine;
         var (roots, inUse) = SdkRootsStandIn?.Invoke() ?? (EnvironmentCheck.KnownRoots(), EnvironmentCheck.FindSdkRoot());
         var installations = await Task.Run(() => DotnetInstallations.Read(machine, roots, inUse)).ConfigureAwait(true);
+        var uninstallEntries = SdkUninstallEntriesStandIn?.Invoke()
+            ?? (SdkMachineStandIn is null && OperatingSystem.IsWindows() ? await Task.Run(WindowsUninstallEntries.Read).ConfigureAwait(true) : []);
 
         IReadOnlyList<DotnetChannel> channels = [];
         var releases = new Dictionary<string, DotnetChannelReleases>(StringComparer.Ordinal);
@@ -245,6 +250,7 @@ public sealed partial class ShellHost
             SolutionSdk = solutionSdk,
             Pinned = pinned,
             HostsStillRun = SdkMachineStandIn is null ? (root, removed) => check.HostsStillRunWithout(root, [.. removed.Select(r => (r.Framework, r.Version))]) : null,
+            UninstallEntries = uninstallEntries,
         };
         _sdksReleaseTime = when;
         _sdksReleaseProblem = problem;
@@ -296,7 +302,7 @@ public sealed partial class ShellHost
         }
     }
 
-    private static ToolStatus SdkTool(string title) => new("dotnet", title, true, ToolState.Found, "The .NET SDK manager");
+    private static ToolStatus SdkTool(string title) => new("dotnet", title, true, ToolState.Found, Localizer.Get("msg.sdks.theSdkManager", "The .NET SDK manager"));
 
     /// <summary>The window's actions, for its view model.</summary>
     private sealed class DotnetSdksActions(ShellHost shell) : IDotnetSdksActions
@@ -322,6 +328,8 @@ public sealed partial class ShellHost
         public Task RemoveOldPatchesAsync(InstalledSdk sdk) => shell.RunSdkActionAsync(() => shell.RemoveOldPatchesAsync(sdk));
 
         public Task RefreshAsync() => shell.RunSdkActionAsync(() => shell.RefreshDotnetSdksAsync(refreshMetadata: true));
+
+        public void OpenPage(InstallPlan page) => shell.OpenSdkPage(page);
 
         public void FiltersChanged() => shell.Fill();
     }
@@ -487,7 +495,18 @@ public sealed partial class ShellHost
             SdksMessage = refused;
             if (afterUpdate is null)
             {
-                Workbench.Notifications.Warning(refused);
+                var offers = removal.Offers;
+                var notice = Workbench.Notifications.Warning(refused, [.. offers.Select(o => o.Title ?? o.Summary)]);
+                if (offers.Count > 0)
+                {
+                    _ = notice.Result.ContinueWith(t =>
+                    {
+                        if (offers.FirstOrDefault(o => (o.Title ?? o.Summary) == t.Result) is { } chosen)
+                        {
+                            Ui.Post(() => OpenSdkPage(chosen));
+                        }
+                    }, TaskScheduler.Default);
+                }
             }
 
             return;
@@ -499,8 +518,8 @@ public sealed partial class ShellHost
             lines.Add(Localizer.Format("msg.sdks.replacedBy", "{0} replaces it.", afterUpdate));
         }
 
-        lines.Add(removal.Command is { } command
-            ? Localizer.Format("msg.sdks.thisRuns", "This runs:\n{0}", command.Command)
+        lines.Add(removal.Commands.Count > 0
+            ? Localizer.Format("msg.sdks.thisRuns", "This runs:\n{0}", string.Join("\n", removal.Commands.Select(c => c.Command)))
             : Localizer.Format("msg.sdks.thisDeletes", "This deletes:\n{0}", string.Join("\n", removal.Folders)));
         lines.AddRange(removal.Kept);
         var title = Localizer.Format("msg.sdks.removeTitle", "Remove {0}?", removal.What);
@@ -510,11 +529,30 @@ public sealed partial class ShellHost
             return;
         }
 
-        SetupLog.AppendLine($"[{DateTime.Now:T}] Removing {removal.What}: {removal.Command?.Command ?? string.Join(", ", removal.Folders)}");
-        if (removal.Command is { } plan)
+        SetupLog.AppendLine($"[{DateTime.Now:T}] Removing {removal.What}: {(removal.Commands.Count > 0 ? string.Join("; ", removal.Commands.Select(c => c.Command)) : string.Join(", ", removal.Folders))}");
+        string? note = null;
+        if (removal.Commands.Count > 0)
         {
-            if (await RunSdkPlanAsync(SdkTool(removal.What), [plan], confirmed: true).ConfigureAwait(true) is null)
+            // One command, or on Windows each old patch's installer in turn, until one fails (its message says why).
+            var ran = 0;
+            foreach (var plan in removal.Commands)
             {
+                if (await RunSdkPlanCoreAsync(SdkTool(removal.What), [plan], confirmed: true).ConfigureAwait(true) is not { } done)
+                {
+                    break;
+                }
+
+                ran++;
+                note ??= done.Note;
+            }
+
+            if (ran < removal.Commands.Count)
+            {
+                if (ran > 0)
+                {
+                    await AfterSdkChangeAsync(null).ConfigureAwait(true);
+                }
+
                 return;
             }
         }
@@ -529,7 +567,7 @@ public sealed partial class ShellHost
                 {
                     if (!DotnetInstallations.IsUnder(folder, installation.Root, platform))
                     {
-                        errors.Add($"{folder} isn't inside {installation.Root}, so it was left alone.");
+                        errors.Add(Localizer.Format("msg.sdks.notInsideLeftAlone", "{0} isn't inside {1}, so it was left alone.", folder, installation.Root));
                         continue;
                     }
 
@@ -558,15 +596,45 @@ public sealed partial class ShellHost
             }
         }
 
-        SdksMessage = (afterUpdate is null ? string.Empty : SdksMessage + " ") + Localizer.Format("msg.sdks.removed", "{0} is removed.", removal.What);
+        var before = afterUpdate is null ? string.Empty : SdksMessage + " ";
         await AfterSdkChangeAsync(null).ConfigureAwait(true);
+
+        // A command can end well and remove nothing (winget that didn't know the SDK, issue 611): the folders say.
+        var still = removal.Checked.Where(SdkMachine.DirectoryExists).ToList();
+        if (still.Count > 0 && note is null)
+        {
+            SetupLog.AppendLine($"[{DateTime.Now:T}] {removal.What} is still there after its removal: {string.Join(", ", still)}");
+            var warning = Localizer.Format("msg.sdks.stillThere", "{0} is still installed: {1} is still there after its removal. The Environment Setup output has the details.", removal.What, string.Join(", ", still));
+            SdksMessage = before + warning;
+            Workbench.Notifications.Warning(warning);
+            return;
+        }
+
+        SdksMessage = before + Localizer.Format("msg.sdks.removed", "{0} is removed.", removal.What) + (note is null ? string.Empty : " " + note);
+    }
+
+    /// <summary>Opens a refused removal's offer: Settings → Apps, or a download page in the browser.</summary>
+    internal void OpenSdkPage(InstallPlan page)
+    {
+        if (page.Command.StartsWith("ms-settings:", StringComparison.Ordinal))
+        {
+            OpenWindowsSettings(page.Command["ms-settings:".Length..]);
+        }
+        else
+        {
+            OpenExternalUrl(new Uri(page.Command));
+        }
     }
 
     /// <summary>
     /// Runs one of <paramref name="plans"/>: the user picks one when there are several, or agrees to the only one (unless
     /// <paramref name="confirmed"/> already); null when nothing ran or it failed (the message says so).
     /// </summary>
-    private async Task<InstallPlan?> RunSdkPlanAsync(ToolStatus tool, IReadOnlyList<InstallPlan> plans, bool confirmed = false)
+    private async Task<InstallPlan?> RunSdkPlanAsync(ToolStatus tool, IReadOnlyList<InstallPlan> plans, bool confirmed = false) =>
+        (await RunSdkPlanCoreAsync(tool, plans, confirmed).ConfigureAwait(true))?.Plan;
+
+    /// <summary><see cref="RunSdkPlanAsync"/>, with what its exit code adds when it worked ("Restart Windows to finish.").</summary>
+    private async Task<(InstallPlan Plan, string? Note)?> RunSdkPlanCoreAsync(ToolStatus tool, IReadOnlyList<InstallPlan> plans, bool confirmed = false)
     {
         if (plans.Count == 0)
         {
@@ -585,13 +653,21 @@ public sealed partial class ShellHost
             return null;
         }
 
-        if (code != 0)
+        var (succeeded, why) = DotnetSdkPlanner.Outcome(plan, code);
+        if (why is not null)
         {
-            SdksMessage = Localizer.Format("msg.sdks.failed", "{0} failed (exit code {1}). The Environment Setup output has the details.", plan.Summary, code);
+            SetupLog.AppendLine($"[{DateTime.Now:T}] Exit code {code}: {why}");
+        }
+
+        if (!succeeded)
+        {
+            SdksMessage = why is null
+                ? Localizer.Format("msg.sdks.failed", "{0} failed (exit code {1}). The Environment Setup output has the details.", plan.Summary, code)
+                : Localizer.Format("msg.sdks.failedBecause", "{0} failed (exit code {1}): {2}", plan.Summary, code, why);
             return null;
         }
 
-        return plan;
+        return (plan, why);
     }
 
     /// <summary>After a change: the IDE moves to the .NET it should use now (an install into a new folder), checks again, and lists again.</summary>

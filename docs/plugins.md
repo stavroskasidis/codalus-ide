@@ -2,7 +2,7 @@
 
 Plugins extend Codalus IDE with commands, menus, key bindings, settings, tool windows, notifications, output channels and status bar items. This guide walks through the sample in [`samples/plugins/HelloWorld`](../samples/plugins/HelloWorld). The design and its reasons are in [ADR 0003](adr/0003-plugin-api.md), and the wire protocol is in [plugin-protocol.md](plugin-protocol.md).
 
-**API version 1.2.0** ([ADR 0058](adr/0058-plugin-api-1-0.md)). The API is frozen: minor releases (1.x) only add, and a member goes away only in a major release, after it has been marked obsolete (warning `CODALUS0001`) for at least two minor releases. Ask for `^1.0.0`, or `^1.1.0` or `^1.2.0` when you use what that version added. See the [changelog](#changelog).
+**API version 1.5.0** ([ADR 0058](adr/0058-plugin-api-1-0.md)). The API is frozen: minor releases (1.x) only add, and a member goes away only in a major release, after it has been marked obsolete (warning `CODALUS0001`) for at least two minor releases. Ask for `^1.0.0`, or `^1.1.0`, `^1.2.0`, `^1.3.0`, `^1.4.0` or `^1.5.0` when you use what that version added. See the [changelog](#changelog).
 
 ## How plugins run
 
@@ -20,7 +20,7 @@ dotnet new install Codalus.Templates
 dotnet new codalus-plugin -n Contoso.Greeter --publisher contoso
 ```
 
-It makes `Contoso.Greeter.slnx` with the plugin (`src/Contoso.Greeter`: the manifest, a command, a setting and a status bar item) and its unit tests (`tests/Contoso.Greeter.Tests`, on [`Codalus.Plugins.Testing`](#testing-plugins); `--skipTests` leaves them out). The plugin's id is `<publisher>.<name>` in lower case. `Codalus.Templates`, `Codalus.Plugins.Abstractions` and `Codalus.Plugins.Testing` are on nuget.org, pushed by each stable release whose version of them is new (from 0.10.0). To build against an API that isn't released yet, install the template from a clone (`dotnet new install src/Codalus.Templates/content/CodalusPlugin`), pack the two API packages into a local feed (`dotnet pack src/Codalus.Plugins.Abstractions -o feed`, and `Codalus.Plugins.Testing`) and pass their version as `--codalusVersion`.
+It makes `Contoso.Greeter.slnx` with the plugin (`src/Contoso.Greeter`: the manifest, a command, a setting and a status bar item) and its unit tests (`tests/Contoso.Greeter.Tests`, on [`Codalus.Plugins.Testing`](#testing-plugins); `--skipTests` leaves them out); its `global.json` sets `dotnet test`'s runner to Microsoft.Testing.Platform, which the tests are built on, so `dotnet test` runs them on the .NET 10 SDK or newer. The plugin's id is `<publisher>.<name>` in lower case. `Codalus.Templates`, `Codalus.Plugins.Abstractions` and `Codalus.Plugins.Testing` are on nuget.org, pushed by each stable release whose version of them is new (from 0.10.0). To build against an API that isn't released yet, install the template from a clone (`dotnet new install src/Codalus.Templates/content/CodalusPlugin`), pack the two API packages into a local feed (`dotnet pack src/Codalus.Plugins.Abstractions -o feed`, and `Codalus.Plugins.Testing`) and pass their version as `--codalusVersion`.
 
 By hand, a plugin project is:
 
@@ -88,15 +88,16 @@ By hand, a plugin project is:
 
 ### Translating the manifest
 
-A manifest string that is a whole `%key%` (VS Code's convention) is replaced when the manifest loads. The text comes from `codalus-plugin.nls.<locale>.json` for the display language (`pt-BR`, then `pt`), else from `codalus-plugin.nls.json` (English) next to the manifest. Each file is a flat `{ "key": "text" }` object. Titles, descriptions, categories, setting texts and anything else the manifest shows can be translated this way. A key no file has stays as written. Ship the `nls` files next to the manifest. A plugin's own text (tree labels, messages) uses the same files through `context.Localize("key", "English")` (since 0.2.9). The display language is the setting `workbench.locale` (or `--locale`); `qps-ploc` shows every replaced string pseudo-translated, so untranslated text stands out.
+A manifest string that is a whole `%key%` (VS Code's convention) is replaced when the manifest loads. The text comes from `codalus-plugin.nls.<locale>.json` for the display language (`pt-BR`, then `pt`), else from `codalus-plugin.nls.json` (English) next to the manifest. Each file is a flat `{ "key": "text" }` object. Titles, descriptions, categories, setting texts and anything else the manifest shows can be translated this way. A key no file has stays as written, and an empty string in a language's file is untranslated (the English shows). Ship the `nls` files next to the manifest. A plugin's own text (tree labels, messages) uses the same files through `context.Localize("key", "English")` (since 0.2.9). A translated pattern whose placeholders don't fit `context.Localize(key, english, args…)`'s arguments shows the English instead of throwing. The display language is the setting `workbench.locale` (or `--locale`); `--locale qps-ploc` shows every replaced string pseudo-translated, so untranslated text stands out. A command's `category` or a settings `title` that names one of Codalus IDE's own (`Test`, `Testing`, `Debugging`…), in English, is shown in the IDE's translation and keeps its place in Options (since 1.4.0); leave it in English rather than translating it.
 
 ### Contribution points
 
 - **commands:** `id`, `title`, `category` (shown as "Category: Title"), `enablement` (a when-clause; disabled commands are hidden from the palette and greyed in menus).
-- **menus:** locations `commandPalette` (only to restrict visibility with `when`; every command is in the palette by default), `menuBar/file|edit|view|git|project|build|debug|test|analyze|tools|window|help` and, since M34a, their submenus (`menuBar/edit/goTo`, `menuBar/edit/find`, `menuBar/edit/advanced`, `menuBar/edit/intelliSense`, `menuBar/edit/refactor`, `menuBar/file/new`, `menuBar/git/branches`, `menuBar/debug/windows` and the rest named in `BuiltIns.Menus.cs`), `toolWindow/title` (buttons above a tool window), `solutionExplorer/context` (the Solution Explorer's context menu; use the `explorerItemKind` context key; submenus `solutionExplorer/context/add`, `/git` and `/entityFramework` since M34a) `documentTab/context` (a document tab's context menu, since M34e), `gitChanges/context` (the Git Changes window's menu for a file, a folder or the repository node; its commands get the node's path, its section, `changes`, `staged` or `conflicts`, and the paths of the files the window shows under it; context keys `gitChangeKind`, `gitChangeSection`, `gitChangeAllUntracked`, `gitChangeExists`; since 0.6; `gitChangeRepository`, the node's repository folder, since 0.9), `gitChanges/branch` (a branch's menu in the Git Changes window's branch drop-down; its commands get the branch's full ref, `refs/heads/main` or `refs/remotes/origin/main`; context keys `gitBranchKind`, `gitBranchIsCurrent`, `gitBranchHasUpstream`, `gitBranchInOtherWorktree`, `gitBranchHasLocal`, `gitBranchUpdateBlocked`, `gitHasRemote`, `gitHeadDetached`, `gitHeadUnborn`; since 0.6; `gitBranchIsCommon` and `gitBranchRepository` since 0.9, when Git Changes shows all of a solution's repositories) and `editor/context` (submenus `editor/context/git`, `/snippets`, `/outlining` and `/breakpoint` since M34a) (the code editor's context menu; its commands get the document URI and the zero-based caret line and column as arguments; since 0.2.1). Entries take `command`, `group`, `order` and `when`. Groups are separated in menus.
+- **menus:** locations `commandPalette` (only to restrict visibility with `when`; every command is in the palette by default), `menuBar/file|edit|view|git|project|build|debug|test|analyze|tools|window|help` and, since M34a, their submenus (`menuBar/edit/goTo`, `menuBar/edit/find`, `menuBar/edit/advanced`, `menuBar/edit/intelliSense`, `menuBar/edit/refactor`, `menuBar/file/new`, `menuBar/git/branches`, `menuBar/debug/windows` and the rest named in `BuiltIns.Menus.cs`), `toolWindow/title` (buttons above a tool window), `solutionExplorer/context` (the Solution Explorer's context menu; use the `explorerItemKind` context key; submenus `solutionExplorer/context/add`, `/git` and `/entityFramework` since M34a) `documentTab/context` (a document tab's context menu, since M34e), `gitChanges/context` (the Git Changes window's menu for a file, a folder or the repository node; its commands get the node's path, its section, `changes`, `staged` or `conflicts`, and the paths of the files the window shows under it; context keys `gitChangeKind`, `gitChangeSection`, `gitChangeAllUntracked`, `gitChangeExists`; since 0.6; `gitChangeRepository`, the node's repository folder, since 0.9), `gitChanges/branch` (a branch's menu in the Git Changes window's branch drop-down; its commands get the branch's full ref, `refs/heads/main` or `refs/remotes/origin/main`; context keys `gitBranchKind`, `gitBranchIsCurrent`, `gitBranchHasUpstream`, `gitBranchInOtherWorktree`, `gitBranchHasLocal`, `gitBranchUpdateBlocked`, `gitHasRemote`, `gitHeadDetached`, `gitHeadUnborn`; since 0.6; `gitBranchIsCommon` and `gitBranchRepository` since 0.9, when Git Changes shows all of a solution's repositories), `sourceControl/resource` (since 1.3.0: a file's menu in the Source Control Providers window, for a plugin's [source control provider](#source-control); its commands get the file's path, its group's id and the provider's id; context keys `scmProvider`, `scmResourceGroup` and `scmResourceStatus`, the file's status as the provider gives it), `view/row` (since 1.4.0: a row's menu in a table of your own [declarative view](#declarative-views-and-custom-editors); its commands get the view's id, the table's id and the chosen rows' ids; context keys `view`, `viewTable` and `viewRowContext`) and `editor/context` (submenus `editor/context/git`, `/snippets`, `/outlining` and `/breakpoint` since M34a) (the code editor's context menu; its commands get the document URI and the zero-based caret line and column as arguments; since 0.2.1). Entries take `command`, `group`, `order` and `when`. Groups are separated in menus.
 - **keybindings:** `key` plus optional `mac`, `linux` and `win` overrides, `command`, `when` and `args`. Chords are space-separated (`ctrl+k ctrl+h`). `primary` means ⌘ on macOS and Ctrl elsewhere. Users override bindings in the Keyboard Shortcuts editor; user bindings win over plugin bindings, which win over defaults.
 - **toolWindows:** `id`, `title`, `location` (`left`, `right`, `bottom`), `kind` (`tree`, `markdown`, or since 1.0 `view`, a [declarative view](#declarative-views-and-custom-editors)) and `icon`.
-- **settings:** `title` (the Settings UI category) and `properties`, each with `type` (`string`, `boolean`, `integer`, `number`, `string[]`), `default`, `description`, `enum` and `enumDescriptions`, `minimum`/`maximum`, `scope` (`user`, or `workspace` to allow per-workspace overrides) and `order`. Invalid values in settings.json fall back to the default and are reported in the Settings UI.
+- **toolbars** and **toolbarItems** (since 1.5.0): the plugin's own toolbars, `{ id, title }`, and controls on toolbars and the status bar: buttons, menu buttons, drop-downs, search boxes, check boxes and labels. See [Toolbar and status bar controls](#toolbar-and-status-bar-controls).
+- **settings:** `title` (the Settings UI category) and `properties`, each with `type` (`string`, `boolean`, `integer`, `number`, `string[]`), `title` (its name in the Settings UI, since 1.4.0; without one it's made from the key's last part, `maxOutputTokens` → Max Output Tokens), `default`, `description`, `enum` and `enumDescriptions`, `minimum`/`maximum`, `scope` (`user`, or `workspace` to allow per-workspace overrides) and `order`. Invalid values in settings.json fall back to the default and are reported in the Settings UI.
 - **hostingProviders** (since 0.2.6, proposed API): Git hosting providers, `id`, `label`, `hosts` (the remotes' hosts by default; `*.example.com` matches subdomains), `serverSetting` (a setting with an enterprise server's URL, whose host counts too), `icon`, and since 1.2.0 `integratedSignIn` (the Accounts page offers signing in as the operating system's user when the server in `serverSetting` isn't one of `hosts`). The shell knows them before the plugin loads, and activates the plugin only when it needs the provider: to sign in, or for a repository on a host where the user is signed in. See [Proposed APIs](#proposed-apis).
 
 - **propertyProviders** (since 0.2.8): rows for the Properties window, `{ command, when }`. The command gets `{ kind, path, project }` of the Solution Explorer's selection (`kind` as in `explorerItemKind`) and returns `[{ category, name, value, description }]`; the rows are read only and show under their category (default: the plugin's name). `when` limits the selections it is asked for.
@@ -164,12 +165,51 @@ context.Window.SetView("todoboard.summary", ViewNode.Stack(
 context.Subscriptions.Add(context.Window.OnViewEvent("todoboard.summary", async (e, ct) => { /* e.ElementId, e.Kind, e.Value, e.Row */ }));
 ```
 
-- Elements: `Stack`, `Row`, `Heading`, `Label` (plain, `muted`, `code`), `Button`, `TextBox`, `CheckBox`, `Dropdown`, `Table`, `Toolbar` and `Separator`.
+- Elements: `Stack`, `Row`, `Heading`, `Label` (plain, `muted`, `code`), `Button`, `TextBox`, `CheckBox`, `Dropdown`, `Table`, `Toolbar` and `Separator`; since 1.5.0 `Tree` with its `TreeItem`s, `Link` (a button drawn as a link), `MenuButton` (a button with a menu of buttons, `Actions ▾`; `with { Style = "link" }` draws it as a link) and `TextArea` (several lines; Ctrl+Enter, Cmd+Enter on macOS, raises `submit` with the text).
+- A tree (since 1.5.0): `ViewNode.Tree(id, items)` of `ViewNode.TreeItem(id, text, children…)`, each with an optional `Description` (muted text after the label), `Icon` (a name of the IDE's set, or `file:<name>` / `folder:<name>` for the icon theme's icon of that file or folder, as Solution Explorer shows it), `Context` (read by its row menu's `viewRowContext`) and `Expanded` (default true). `select` has the selected items' ids, one per line, as the value; `activate` the item's id. The tree's `Value` is the selected ids, one per line, and `MultiSelect` lets users select several. Its row menu (`view/row`, `viewTable` being the tree's id) gets the items' ids. `samples/plugins/TodoBoard`'s summary is a tree of boards and their items.
 - Events: `click`; `change` with the value (a text box when the user presses Enter or leaves it); `select` and `activate` (double-click or Enter) with a table's row.
+- A `Row` wraps onto a new line when the pane is too narrow for it (since 1.5.0), as a `Toolbar` does.
 - Call `SetView` again to update the view. Elements keep the user's input across updates by their `Id`.
-- A table's selected row (since 1.1): set its `Value` to the row's index (`ViewNode.Table(…) with { Value = "2" }`), so a view set again keeps showing it.
+- A table's selected row (since Codalus IDE 1.1): set its `Value` to the row's index (`ViewNode.Table(…) with { Value = "2" }`), so a view set again keeps showing it.
+- A table's row menu (since 1.4.0): the menu location `view/row` puts commands on the rows of your views' tables, with the right-click (or `Shift+F10`, the Menu key). Give the table `RowIds` (an id per row that stays the row's when you set the view again: a path, a key) and `RowContexts` (a short value per row, for when-clauses), and `MultiSelect = true` to let users select several rows with Ctrl and Shift: a right-click on a selected row keeps the others. The command gets the view's id, the table's id and the chosen rows' ids, an array (`invocation.Arg<string>(0)`, `(1)`, `invocation.Arg<string[]>(2)`); without `RowIds` a row's id is its index. Its when-clauses read `view` (the tool window's id, or a custom editor's view type), `viewTable` and `viewRowContext` (the context of the row the menu opened on). A multi-select table's `select` event has the selected rows' indexes, comma-separated, as its value, and its `Value` takes them the same way. `samples/plugins/TodoBoard` marks a board's items done or removes them this way:
+
+  ```json
+  "menus": {
+    "view/row": [
+      { "command": "todoboard.markDone", "group": "1_state", "when": "view == todoboard.board && viewTable == items && viewRowContext == open" }
+    ]
+  }
+  ```
+
+  ```csharp
+  ViewNode.Table("items", ["Item", "Done"], rows) with { MultiSelect = true, RowIds = ids, RowContexts = [.. items.Select(i => i.Done ? "done" : "open")] }
+  ```
 
 A **custom editor** opens files in such a view. Declare it (`contributes.customEditors`), then `Window.RegisterCustomEditor(viewType, provider)`. The provider's `OpenAsync` gets a `CustomEditorDocument` (a view id, the path and the text) and fills the view; `SetCustomEditorText(viewId, text)` gives the file's new text, which marks the document modified, and the user saves it with Ctrl+S. `samples/plugins/TodoBoard` is a board for `*.todos.json` files and a summary tool window.
+
+### Toolbar and status bar controls
+
+Since 1.5.0 a plugin puts controls next to the IDE's own: on the standard toolbar, on toolbars of its own (shown after the standard toolbar's buttons and the user's, a separator before each, the toolbar's title on the separator's hover), and at either end of the status bar. Declare them in the manifest, so they show before the plugin loads:
+
+```json
+"toolbars": [ { "id": "hello.toolbar", "title": "Hello" } ],
+"toolbarItems": [
+  { "id": "greeting", "location": "toolbar/hello.toolbar", "kind": "dropdown", "command": "hello.chooseGreeting", "options": [ "Hello", "Hi", "Ahoy" ], "width": 100 },
+  { "id": "search", "location": "toolbar/hello.toolbar", "kind": "search", "command": "hello.search", "placeholder": "Search greetings" },
+  { "id": "loud", "location": "toolbar/hello.toolbar", "kind": "checkbox", "command": "hello.toggleLoud", "title": "Loud" },
+  { "id": "more", "location": "toolbar/hello.toolbar", "kind": "menuButton", "title": "More", "icon": "info", "items": [ "hello.sayHello", "hello.ask" ] },
+  { "id": "said", "location": "toolbar/hello.toolbar", "kind": "label", "title": "Nothing said yet" },
+  { "id": "sayHello", "location": "toolbar/standard", "kind": "button", "command": "hello.sayHello", "icon": "info", "tooltip": "Say Hello" },
+  { "id": "mood", "location": "statusBar/right", "kind": "dropdown", "command": "hello.chooseGreeting", "options": [ "Hello", "Hi", "Ahoy" ] }
+]
+```
+
+- `location`: `toolbar/standard`, `toolbar/<one of the plugin's toolbars>`, `statusBar/left` or `statusBar/right`.
+- `kind` and what its `command` gets: `button` (nothing), `menuButton` (a menu of its `items`, the plugin's commands, by their titles; no command of its own), `dropdown` (the chosen option), `search` (the text, on Enter; Escape clears it and sends an empty text), `checkbox` (true or false) and `label` (text only).
+- Also `title`, `icon` (a name of the IDE's icon set), `tooltip`, `placeholder` (a search box's hint), `options` (a drop-down's), `width` (a drop-down's or search box's, in pixels), `when` (shown while the clause holds) and `order` (then as the manifest lists them).
+- `Window.SetToolbarItem(id, new ToolbarItemState { … })` changes a control while the plugin runs: its `Text` (a button's, check box's or label's), `Value` (a drop-down's option, a search box's text), `Options`, `Checked`, `Enabled` and `Tooltip`; a null keeps what it has. Setting a value doesn't run the command again, and a search box the user is typing in keeps their text.
+
+`samples/plugins/HelloWorld` has each kind. Commands from anywhere still go on toolbars through **Tools → Customize**, and the `menus` locations add commands to the menus and tool windows' title bars.
 
 ### Icons and status bar text
 
@@ -194,12 +234,14 @@ Icons are names from the shell's set, so they follow the theme, including high c
 | `build.buildSolution`, `build.rebuildSolution`, `build.cleanSolution`, `build.cancel`, `run.stop`, `run.selectStartupProject` | none |
 | `build.buildProject`, `build.rebuildProject`, `build.cleanProject`, `run.startWithoutDebugging`, `run.setStartupProject`, `run.selectLaunchProfile` | optional project path (default: the selected or active document's project; for run commands, the startup project) |
 | `debug.start`, `debug.continue`, `debug.stop`, `debug.restart`, `debug.stepOver`, `debug.stepInto`, `debug.stepOut`, `debug.pause`, `debug.toggleBreakpoint`, `debug.toggleBreakpointEnabled`, `debug.editBreakpoint`, `debug.deleteAllBreakpoints`, `debug.exceptionSettings` | none (`debug.start` takes an optional project path) |
-| `debug.startNewInstance`, `debug.stepIntoNewInstance`, `run.startProjectWithoutDebugging` | optional project path (default: the selected or active document's project). Start New Instance and Step Into New Instance add the project to the running debug session (the second stops at its entry point), or start one; Start Without Debugging runs that project, not the startup project. Since 1.1.0. |
+| `debug.startNewInstance`, `debug.stepIntoNewInstance`, `run.startProjectWithoutDebugging` | optional project path (default: the selected or active document's project). Start New Instance and Step Into New Instance add the project to the running debug session (the second stops at its entry point), or start one; Start Without Debugging runs that project, not the startup project. Since Codalus IDE 1.1. |
 | `debug.attach` | optional process id |
 | `debug.addWatch` | optional expression (default: the selection or the expression at the caret) |
 | `git.commit`, `git.refresh`, `git.switchBranch`, `git.createBranch`, `git.merge`, `git.abortMerge`, `git.fetch`, `git.pull`, `git.push`, `git.showDiff`, `git.stageFile`, `git.toggleBlame` | none (file commands act on the active editor) |
 | `editor.activePosition` | none; returns `[documentUri, line, character]` (zero-based) of the active editor's caret, or null. Since 0.2.1. |
 | `workbench.openFile` | a file path or `file:` URI, optional zero-based line. Since 0.2.1. |
+| `workbench.openDiff` | the file's path (it names the document and picks the colors), the left side's title and text, the right side's title and text: opens the two texts in the IDE's diff, a shelved file against the version it was shelved from. Since 1.5.0. |
+| `sourceControl.openChange` | a [source control provider](#source-control)'s id, a file's path: opens the file compared with the provider's original, as opening it in the Source Control Providers window does, for a plugin's own window of changes. Since 1.4.0. |
 | `project.addReferenceTo` | project path, referenced project path. Since 0.2.1. |
 | `testing.runAll`, `testing.debugAll`, `testing.coverAll`, `testing.runFailed`, `testing.runNotRun`, `testing.repeatLast`, `testing.cancel`, `testing.runAtCursor`, `testing.debugAtCursor`, `testing.coverAtCursor`, `testing.refresh`, `testing.nextFailure`, `testing.previousFailure`, `testing.exportTrx`, `testing.importTrx` | none. Since 0.2.1. |
 | `file.saveAll`, `workbench.navigateBack`, `workbench.navigateForward`, `workbench.splitEditorRight`, `workbench.splitEditorDown`, `workbench.view.errorList` | none |
@@ -300,7 +342,17 @@ A plugin can sign users in to a service for itself and for other plugins (`contr
 
 ### Source control
 
-`SourceControl.RegisterProvider(id, label, root, provider)` adds a source control system for a folder (Mercurial, Perforce, Subversion); Git is built in. `Update(id, state)` shows its `SourceControlState`: groups of files (`Changes`, `Staged`…) with statuses, a commit box's placeholder and button label, and a short status. The Source Control Providers window (View → Other Windows) shows each provider; the commit button calls `AcceptAsync(message)`, and opening a file compares it with `GetOriginalAsync(path)`.
+`SourceControl.RegisterProvider(id, label, root, provider)` adds a source control system for a folder (Mercurial, Perforce, Subversion); Git is built in. `Update(id, state)` shows its `SourceControlState`: groups of files (`Changes`, `Staged`…) with statuses, a commit box's placeholder and button label, and a short status. The Source Control Providers window (View → Other Windows) shows each provider; the commit button calls `AcceptAsync(message)`, and opening a file compares it with `GetOriginalAsync(path)`. Since 1.3.0 a file's right-click menu there is the menu location `sourceControl/resource`:
+
+```json
+"menus": {
+  "sourceControl/resource": [
+    { "command": "contoso.scm.undo", "group": "changes", "when": "scmProvider == contoso-scm && scmResourceGroup == pending" }
+  ]
+}
+```
+
+The command gets the file's path, its group's id and the provider's id (`invocation.Arg<string>(0)`, `(1)`, `(2)`).
 
 ## Proposed APIs
 
@@ -359,7 +411,7 @@ Assert.Equal("Ahoy!", Assert.Single(context.Window.Notifications).Message);
 ```
 
 - **Commands:** `ExecuteAsync` runs the plugin's commands with arguments and results through JSON, as over the protocol. `OnShellCommand` answers the IDE's commands the plugin calls, and `Executed` records every call.
-- **Window:** responders answer notifications, quick picks and input boxes. The window records output channels, status bar items, Markdown and declarative views (`GetView`, `FindElement`) and tasks with their reports (`Progress`; `Cancel()` presses ✕).
+- **Window:** responders answer notifications, quick picks and input boxes. The window records output channels, status bar items, Markdown and declarative views (`GetView`, `FindElement`), toolbar items' states (`ToolbarItems`, since 1.5.0) and tasks with their reports (`Progress`; `Cancel()` presses ✕).
   - **Trees:** `GetTreeChildrenAsync` expands a tree as the IDE does, `ClickTreeItemAsync` runs a row's command, and `TreeRefreshes` counts its provider's `Changed`.
   - **Views and custom editors:** `ClickAsync`, `ChangeAsync` and `RaiseViewEventAsync` act in a view; `OpenCustomEditorAsync` opens a file in a custom editor, and `GetCustomEditorText` gives its new text.
 - **Providers:** the file systems, authentication and source control providers the plugin registered are there to call (`context.FileSystems["scheme"]`, `context.Authentication.Providers`, `context.SourceControl.Providers` with each one's `State`). `context.Authentication.Sessions` supplies other plugins' sessions; `Consent` says whether the user allows them.
@@ -392,6 +444,26 @@ Plugins are NuGet packages of type `CodalusPlugin` ([ADR 0060](adr/0060-plugin-d
 - An update is a new version: installed copies update at their next start.
 
 ## Changelog
+
+### 1.5.0 (Codalus IDE 1.2)
+
+Added: controls next to the IDE's own. The manifest's `contributes.toolbars` (a plugin's own toolbars) and `contributes.toolbarItems` put buttons, menu buttons, drop-downs, search boxes, check boxes and labels on the standard toolbar, a plugin's toolbars and either end of the status bar; each runs its command with the user's value, and `IWindow.SetToolbarItem` with a `ToolbarItemState` changes one while the plugin runs. `Codalus.Plugins.Testing` records the states (`TestWindow.ToolbarItems`). `samples/plugins/HelloWorld` has each kind.
+
+Also added: more of the classic IDE's elements in declarative views. `ViewNode.Tree` and `TreeItem` (an icon, from the icon theme for a file or folder; a description; a context for the row menu; expanded or not; multi-select and `view/row` as tables have), `Link`, `MenuButton` and `TextArea` (Ctrl+Enter raises `submit`); `ViewNode` gains `Description`, `Icon`, `Context` and `Expanded`. The shell command `workbench.openDiff` opens two texts of a file in the IDE's diff. Plugins that use them ask for `^1.5.0`; plugins built for 1.0 to 1.4 keep working. `PublicAPI.txt` adds `ToolbarItemState`, `IWindow.SetToolbarItem`, the `ViewNode` properties and the five factory methods. `samples/plugins/TodoBoard` uses each.
+
+### 1.4.0 (Codalus IDE 1.2)
+
+Added: row menus in plugins' declarative views. The menu location `view/row` puts a plugin's commands on the rows of its views' tables (tool windows of kind `view` and custom editors): they get the view's id, the table's id and the chosen rows' ids, and their when-clauses read `view`, `viewTable` and `viewRowContext`. `ViewNode` has `RowIds` (a row's id for those commands), `RowContexts` (a row's value for when-clauses) and `MultiSelect` (several rows selected with Ctrl and Shift; the `select` event's value and the table's `Value` are then the rows' indexes, comma-separated). The shell command `sourceControl.openChange` (a provider's id, a path) opens a provider's file compared with its original, so a plugin's own window of changes can show it. Plugins that use them ask for `^1.4.0`; plugins built for 1.0 to 1.3 keep working. `PublicAPI.txt` adds the three `ViewNode` properties.
+
+Fixed: the IDE's copy of `Codalus.Plugins.Abstractions` had the app's assembly version (1.1.1.0 in Codalus IDE 1.1.1, 1.2.0.0 in its nightlies), so a plugin compiled against a newer package (1.2.0 on nuget.org) failed to load ("Could not load file or assembly 'Codalus.Plugins.Abstractions, Version=…'"). Its assembly version is now the API's (1.4.0.0), whatever the app's version. `samples/plugins/TodoBoard` has a row menu on its board's items.
+
+Added: a setting's `title` in the manifest (`contributes.settings.properties.<key>.title`), its name in the Settings UI, which a `%key%` translates; without one the name is made from the key as before.
+
+Changed: a command's `category` or a settings `title` that names one of Codalus IDE's own categories in English (`Test`, `Testing`) shows in the display language, as the IDE's own do, and keeps its place in Options. The built-in plugins' manifests are translated through `codalus-plugin.nls.<locale>.json`.
+
+### 1.3.0 (Codalus IDE 1.2)
+
+Added: the menu location `sourceControl/resource`, a file's menu in the Source Control Providers window. A [source control provider](#source-control)'s plugin puts its per-file commands there (undo, exclude, history): they get the file's path, its group's id and the provider's id, and their when-clauses read `scmProvider`, `scmResourceGroup` and `scmResourceStatus`. Plugins that contribute to it ask for `^1.3.0`, so an older Codalus IDE says it needs a newer one instead of loading the plugin without the menu; plugins built for 1.0 to 1.2 keep working. `PublicAPI.txt` changes only in the version.
 
 ### The editor's Git menu (Codalus IDE 1.1, no API version change)
 
@@ -520,7 +592,7 @@ Additive (plugins built for 0.2.0–0.2.8 keep working): `context.Localize(key, 
 
 Additive (manifests for 0.2.0–0.2.8 keep working):
 - [Manifest translation](#translating-the-manifest): `%key%` placeholders with `codalus-plugin.nls.json` and `codalus-plugin.nls.<locale>.json`.
-- Users can turn plugins off: the setting `plugins.disabled` (ids), which the Plugins page's Installed tab edits. A turned-off plugin is discovered but its contributions aren't applied, and it doesn't activate. It applies at the next start (File → Restart).
+- Users can turn plugins off: the setting `plugins.disabled` (ids), which **Turn Off** and **Turn On** in the Plugins page's Installed tab edit. A turned-off plugin is discovered but its contributions aren't applied, and it doesn't activate. It applies at the next start (File → Restart).
 - Shell commands `workbench.restart`, `workbench.customize`, `workbench.profiles.switch`, `.new`, `.delete`, `.export` and `.import`, and `settingsSync.turnOn`, `.syncNow` and `.turnOff`. The context keys `profile` (the active profile's name) and `locale` (the display language).
 - The settings `workbench.locale`, `workbench.commandBarCustomizations` (the user's menu and toolbar changes; a plugin's menu items can be removed and moved like the shell's), `settingsSync.target` and `settingsSync.ignoredSettings`. The settings, keyboard shortcuts and snippets that a profile holds include a plugin's own settings.
 

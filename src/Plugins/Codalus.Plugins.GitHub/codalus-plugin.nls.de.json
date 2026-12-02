@@ -1,0 +1,7 @@
+{
+  "description": "Pull Requests, Reviewkommentare, Prüfungen, Issues und Veröffentlichen für GitHub und GitHub Enterprise Server. Inaktiv, bis Sie sich anmelden.",
+  "setting.github.serverUrl.title": "Server",
+  "setting.github.serverUrl.description": "Der GitHub-Server: https://github.com oder die Adresse eines GitHub Enterprise Servers.",
+  "setting.github.oauthClientId.title": "OAuth-Client-ID",
+  "setting.github.oauthClientId.description": "Die Client-ID der OAuth-App, mit der die Anmeldung per Gerätecode erfolgt. Standard ist die App von Codalus IDE auf github.com; ein GitHub Enterprise Server braucht eine eigene. Leer: Anmeldung mit einem persönlichen Zugriffstoken."
+}

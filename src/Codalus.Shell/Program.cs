@@ -153,8 +153,11 @@ internal static partial class Program
             : Task.FromResult(false);
         App.Options = options;
 
-        // workbench.uiScale (Linux): Avalonia's X11 backend reads its scale factor as it starts (UiScale).
-        App.UiScaleApplied = Infrastructure.UiScale.Apply(Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir).SettingsFile);
+        // workbench.uiScale and workbench.titleBar.merged (Linux): Avalonia's X11 backend reads its scale factor and
+        // whether it draws the window's frame as it starts (UiScale, MergedTitleBar).
+        var settingsFile = Codalus.Platform.AppPaths.Resolve(Codalus.Platform.PlatformInfo.Current, Environment.GetEnvironmentVariable, options.UserDataDir).SettingsFile;
+        App.UiScaleApplied = Infrastructure.UiScale.Apply(settingsFile);
+        App.MergedTitleBar = Infrastructure.MergedTitleBar.Applies(settingsFile, OperatingSystem.IsLinux());
 
         try
         {
@@ -181,7 +184,7 @@ internal static partial class Program
             // much memory pressure: scrolling the 100k-line file at 230 lines/s set off a full garbage collection every
             // 0.6 s, and every frame redrew the whole window since the last one's pixels were gone. Retained, the frame
             // keeps one buffer (the window's size, 8 MB at 1920x1080) and redraws only what changed.
-            .With(Infrastructure.Rendering.X11(Environment.GetEnvironmentVariable(Infrastructure.Rendering.Variable)))
+            .With(Infrastructure.Rendering.X11(Environment.GetEnvironmentVariable(Infrastructure.Rendering.Variable), App.MergedTitleBar))
             // Without a GPU, Windows draws in software rather than through ANGLE on WARP, twice as fast (Rendering).
             .With(OperatingSystem.IsWindows()
                 ? Infrastructure.Rendering.Windows(Environment.GetEnvironmentVariable(Infrastructure.Rendering.Variable), Infrastructure.Rendering.FirstAdapterIsSoftware)

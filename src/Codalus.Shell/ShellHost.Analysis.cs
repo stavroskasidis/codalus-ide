@@ -1,6 +1,7 @@
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Editor;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell;
 
@@ -46,7 +47,7 @@ public sealed partial class ShellHost
         {
             if (ActiveEditor is not { Model: { LanguageId: CSharpLanguageId } model })
             {
-                ShowMessage("Open a C# file of the project to measure.");
+                ShowMessage(Localizer.Get("msg.analysis.openACSharpFileOfTheProject", "Open a C# file of the project to measure."));
                 return new CodeMetricsResult([]);
             }
 

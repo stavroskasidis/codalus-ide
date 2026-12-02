@@ -623,18 +623,18 @@ public sealed partial class ShellHost
                     continue;
                 }
 
-                var number = 0;
-                foreach (var line in text.Split('\n'))
+                // Find in Files' matching: a line per match's first line (a regular expression may span lines).
+                var source = FindText.Of(text);
+                var full = false;
+                source.Rows(file, regex, row =>
                 {
-                    number++;
-                    if (FindResultsPage.MatchLine(file, number, line.TrimEnd('\r'), regex) is not null)
-                    {
-                        found.Add(string.Create(CultureInfo.InvariantCulture, $"{Relative(file, root)}:{number}: {line.Trim()}"));
-                        if (found.Count >= limit)
-                        {
-                            return (found, true);
-                        }
-                    }
+                    found.Add(string.Create(CultureInfo.InvariantCulture, $"{Relative(file, root)}:{row.Line}: {source.LineText(row.Line - 1).Trim()}"));
+                    full = found.Count >= limit;
+                    return !full;
+                });
+                if (full)
+                {
+                    return (found, true);
                 }
             }
 

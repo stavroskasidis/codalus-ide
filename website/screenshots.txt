@@ -33,6 +33,7 @@ maui.png                  Linux     maui-devices.png
 netfx.mp4                 Windows   eng/showcase/netfx.ps1
 netfx.png                 Windows   netfx-debugging.png
 new-project.png           Linux     new-project.png
+plugins.png               Linux     smoke-test-plugins.png
 profiler.png              Linux     smoke-test-profiler.png
 references.png            Linux     smoke-test-references.png
 setup-ai.png              Linux     setup-ai.png

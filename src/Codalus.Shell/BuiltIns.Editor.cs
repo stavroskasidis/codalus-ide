@@ -417,6 +417,7 @@ internal static partial class BuiltIns
 
     private static void OpenSearch(CodeEditorController controller, bool replace)
     {
+        // As in the classic IDE: a word or a line's text selected is what to find; lines selected are where to look.
         var selection = controller.Editor.TextArea.Selection;
         if (!selection.IsEmpty && !selection.IsMultiline)
         {
@@ -425,6 +426,15 @@ internal static partial class BuiltIns
 
         controller.Search.IsReplaceMode = replace;
         controller.Search.Open();
+        if (!selection.IsEmpty && selection.IsMultiline)
+        {
+            controller.Search.UseSelectionAsScope();
+        }
+        else if (controller.Search.Scope == ViewModels.FindScopes.Selection)
+        {
+            controller.Search.Scope = ViewModels.FindScopes.CurrentDocument; // no lines selected now
+        }
+
         controller.Search.Reactivate();
     }
 
@@ -436,12 +446,16 @@ internal static partial class BuiltIns
         }
 
         var lines = editor.Model.Text.LineCount;
-        var result = await shell.Dialogs.ShowAsync(new DialogRequest("Go to Line", $"Line number (1–{lines}):", ["Go", "Cancel"])
+        var go = Localizer.Get("msg.builtInsEditor.go", "Go");
+        var result = await shell.Dialogs.ShowAsync(new DialogRequest(
+            Localizer.Get("msg.builtInsEditor.goToLine", "Go to Line"),
+            Localizer.Format("msg.builtInsEditor.lineNumber", "Line number (1–{0}):", lines),
+            [go, Localizer.Get("msg.builtInsEditor.cancel", "Cancel")])
         {
             Input = controller.Caret.Line.ToString(CultureInfo.InvariantCulture),
-            Validate = text => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= 1 && n <= lines ? null : $"Enter a number from 1 to {lines}.",
+            Validate = text => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= 1 && n <= lines ? null : Localizer.Format("msg.builtInsEditor.enterANumberFrom1To", "Enter a number from 1 to {0}.", lines),
         }).ConfigureAwait(true);
-        if (result.Button == "Go" && int.TryParse(result.Input, NumberStyles.Integer, CultureInfo.InvariantCulture, out var line))
+        if (result.Button == go && int.TryParse(result.Input, NumberStyles.Integer, CultureInfo.InvariantCulture, out var line))
         {
             controller.Navigate(new LanguageServices.Protocol.Position(line - 1, 0));
         }

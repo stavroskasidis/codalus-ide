@@ -9,6 +9,7 @@ using Avalonia.Media;
 using Codalus.Shell.Controls;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
@@ -95,7 +96,7 @@ public sealed class HexViewerView : UserControl, IPaneView
         Avalonia.Automation.AutomationProperties.SetName(_rows, document.Title);
         _rows.Changed += Update;
         _scrollBar.Scroll += (_, e) => _rows.FirstRow = (long)e.NewValue;
-        Avalonia.Automation.AutomationProperties.SetName(_scrollBar, "Rows");
+        Avalonia.Automation.AutomationProperties.SetName(_scrollBar, Localizer.Get("msg.hexViewer.rows", "Rows"));
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("*,Auto") };
         var surface = new Border { Child = _rows };
         surface.Bind(Border.BackgroundProperty, surface.GetResourceObservable("Shell.Editor.Background"));
@@ -118,10 +119,12 @@ public sealed class HexViewerView : UserControl, IPaneView
         _scrollBar.LargeChange = Math.Max(1, _rows.VisibleRows - 1);
         _scrollBar.SmallChange = 1;
         _scrollBar.Value = _rows.FirstRow;
-        var size = $"{_rows.Length.ToString("N0", CultureInfo.InvariantCulture)} bytes";
+        var size = Localizer.Format("msg.hexViewer.bytes", "{0} bytes", _rows.Length.ToString("N0", CultureInfo.InvariantCulture));
         _info.Text = _rows.Selected is { } offset && _rows.ByteAt(offset) is { } value
-            ? $"{size} · offset 0x{offset:X} ({offset.ToString(CultureInfo.InvariantCulture)}) · 0x{value:X2} = {value}{(value is >= 0x20 and < 0x7F ? $" '{(char)value}'" : string.Empty)}"
-            : _document.Path is var path && !File.Exists(path) ? "The file no longer exists." : size;
+            ? value is >= 0x20 and < 0x7F
+                ? Localizer.Format("msg.hexViewer.selectedByteChar", "{0} · offset 0x{1:X} ({2}) · 0x{3:X2} = {3} '{4}'", size, offset, offset.ToString(CultureInfo.InvariantCulture), value, (char)value)
+                : Localizer.Format("msg.hexViewer.selectedByte", "{0} · offset 0x{1:X} ({2}) · 0x{3:X2} = {3}", size, offset, offset.ToString(CultureInfo.InvariantCulture), value)
+            : _document.Path is var path && !File.Exists(path) ? Localizer.Get("msg.hexViewer.fileNoLongerExists", "The file no longer exists.") : size;
     }
 }
 

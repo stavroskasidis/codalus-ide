@@ -1,4 +1,5 @@
 using Codalus.Workbench.Languages;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Editor;
 
@@ -17,12 +18,12 @@ public static class BuiltInLanguages
 
         foreach (var language in new[]
         {
-            L(LanguageRegistry.PlainText, "Plain Text", [".txt", ".log"]),
+            L(LanguageRegistry.PlainText, Localizer.Get("msg.editor.plainText", "Plain Text"), [".txt", ".log"]),
             L("csharp", "C#", [".cs", ".csx"]),
             L("msbuild", "MSBuild", [".csproj", ".fsproj", ".vbproj", ".proj", ".props", ".targets", ".projitems", ".shproj", ".esproj", ".sqlproj", ".dcproj", ".wapproj", ".tasks"]),
             L("xml", "XML", [".xml", ".xsd", ".xsl", ".xslt", ".resx", ".runsettings", ".nuspec", ".config", ".slnx", ".svg", ".wsdl", ".plist", ".vsixmanifest", ".manifest", ".appxmanifest", ".dtd"]),
             L("json", "JSON", [".json", ".slnf", ".webmanifest", ".har", ".jsonl"], [".babelrc", ".eslintrc", "composer.lock", ".watchmanconfig"]),
-            L("jsonc", "JSON with Comments", [".jsonc", ".code-workspace"], ["tsconfig.json", "jsconfig.json", ".devcontainer.json", "devcontainer.json", ".jshintrc", ".jscsrc", "launchSettings.json", "settings.json", "keybindings.json"], ["tsconfig.*.json", "jsconfig.*.json"]),
+            L("jsonc", Localizer.Get("msg.builtInLanguages.jsonWithComments", "JSON with Comments"), [".jsonc", ".code-workspace"], ["tsconfig.json", "jsconfig.json", ".devcontainer.json", "devcontainer.json", ".jshintrc", ".jscsrc", "launchSettings.json", "settings.json", "keybindings.json"], ["tsconfig.*.json", "jsconfig.*.json"]),
             L("yaml", "YAML", [".yml", ".yaml"], [".clang-format", ".clang-tidy"]),
             L("markdown", "Markdown", [".md", ".markdown", ".mdown", ".mkd"]),
             L("editorconfig", "EditorConfig", [], [".editorconfig"]),
@@ -30,7 +31,7 @@ public static class BuiltInLanguages
             L("properties", "Properties", [".properties", ".gitattributes"], [".gitattributes"]),
             L("ignore", "Ignore", [".gitignore", ".dockerignore", ".npmignore"], [".gitignore", ".dockerignore", ".npmignore"]),
             L("powershell", "PowerShell", [".ps1", ".psm1", ".psd1", ".pssc", ".psrc"]),
-            L("shellscript", "Shell Script", [".sh", ".bash", ".zsh", ".ksh"], [".bashrc", ".bash_profile", ".zshrc", ".zshenv", ".profile"], firstLine: @"^#!.*\b(bash|zsh|sh|ksh|dash)\b"),
+            L("shellscript", Localizer.Get("msg.builtInLanguages.shellScript", "Shell Script"), [".sh", ".bash", ".zsh", ".ksh"], [".bashrc", ".bash_profile", ".zshrc", ".zshenv", ".profile"], firstLine: @"^#!.*\b(bash|zsh|sh|ksh|dash)\b"),
             L("bat", "Batch", [".bat", ".cmd"]),
             L("dockerfile", "Dockerfile", [".dockerfile", ".containerfile"], ["Dockerfile", "Containerfile"], ["Dockerfile.*", "Containerfile.*"]),
             L("makefile", "Makefile", [".mk", ".mak"], ["Makefile", "makefile", "GNUmakefile"]),
@@ -59,7 +60,7 @@ public static class BuiltInLanguages
             L("axaml", "Avalonia XAML", [".axaml"]),
             L("xaml", "XAML", [".xaml"]), // .NET MAUI's (M20a), served by the C# host like Avalonia's
             L("http", "HTTP", [".http", ".rest"]),
-            L("t4", "T4 Text Template", [".tt", ".ttinclude", ".t4"]),
+            L("t4", Localizer.Get("msg.builtInLanguages.t4TextTemplate", "T4 Text Template"), [".tt", ".ttinclude", ".t4"]),
             L("proto", "Protocol Buffers", [".proto"]),
         })
         {

@@ -52,6 +52,9 @@ public interface IDotnetSdksActions
 
     Task RefreshAsync();
 
+    /// <summary>Opens a refused removal's offer: Settings → Apps, or a download page.</summary>
+    void OpenPage(InstallPlan page);
+
     /// <summary>Show previews or Show out of support changed: the shell lists what's available again.</summary>
     void FiltersChanged();
 }
@@ -342,6 +345,8 @@ public sealed class DotnetSdksViewModel : ObservableObject, IDisposable
             await _actions.RemoveAsync(item).ConfigureAwait(true);
         }
     }
+
+    internal void OpenOffer(InstallPlan page) => _actions.OpenPage(page);
 
     internal async Task RemoveOldPatchesAsync()
     {
@@ -750,6 +755,7 @@ public sealed class DotnetSdkDetailsViewModel : ObservableObject
     private readonly RelayCommand _primary;
     private readonly RelayCommand _remove;
     private readonly RelayCommand _oldPatches;
+    private readonly RelayCommand _openOffer;
     private DotnetSdkPreview? _preview;
     private bool _isLoadingPreview;
 
@@ -762,6 +768,13 @@ public sealed class DotnetSdkDetailsViewModel : ObservableObject
         _primary = new RelayCommand(() => _ = owner.PrimaryAsync(), () => !owner.IsBusy && Plan is not null);
         _remove = new RelayCommand(() => _ = owner.RemoveAsync(), () => !owner.IsBusy);
         _oldPatches = new RelayCommand(() => _ = owner.RemoveOldPatchesAsync(), () => !owner.IsBusy);
+        _openOffer = new RelayCommand(p =>
+        {
+            if (p is InstallPlan page)
+            {
+                owner.OpenOffer(page);
+            }
+        });
         var facts = data.Facts;
         var chips = new List<DotnetSdkChip>();
         var list = new List<DotnetSdkFact>();
@@ -940,6 +953,14 @@ public sealed class DotnetSdkDetailsViewModel : ObservableObject
 
     public bool HasRemoveRefused => !string.IsNullOrEmpty(RemoveRefused);
 
+    /// <summary>Where to remove it instead, when it's refused here: Settings → Apps, the download page.</summary>
+    public IReadOnlyList<InstallPlan> RemoveOffers => _preview?.Removal is { Refused: not null } refused ? refused.Offers : [];
+
+    public bool HasRemoveOffers => RemoveOffers.Count > 0;
+
+    /// <summary>Opens one of <see cref="RemoveOffers"/> (its parameter).</summary>
+    public ICommand OpenOfferCommand => _openOffer;
+
     /// <summary>What Remove does: the folders it deletes or the command it runs, and what stays.</summary>
     public string? RemovalText { get; private set; }
 
@@ -974,8 +995,8 @@ public sealed class DotnetSdkDetailsViewModel : ObservableObject
         {
             var lines = new List<string>
             {
-                removal.Command is { } command
-                    ? Localizer.Format("msg.sdks.thisRuns", "This runs:\n{0}", command.Command)
+                removal.Commands.Count > 0
+                    ? Localizer.Format("msg.sdks.thisRuns", "This runs:\n{0}", string.Join("\n", removal.Commands.Select(c => c.Command)))
                     : Localizer.Format("msg.sdks.thisDeletes", "This deletes:\n{0}", string.Join("\n", removal.Folders)),
             };
             lines.AddRange(removal.Kept);
@@ -983,7 +1004,7 @@ public sealed class DotnetSdkDetailsViewModel : ObservableObject
         }
 
         IsLoadingPreview = false;
-        foreach (var name in new[] { nameof(HasPrimary), nameof(HasManyOptions), nameof(HasOneOption), nameof(Plan), nameof(NoPlan), nameof(HasNoPlan), nameof(HasActionFooter), nameof(CanRemove), nameof(RemoveRefused), nameof(HasRemoveRefused), nameof(RemovalText), nameof(HasRemovalText) })
+        foreach (var name in new[] { nameof(HasPrimary), nameof(HasManyOptions), nameof(HasOneOption), nameof(Plan), nameof(NoPlan), nameof(HasNoPlan), nameof(HasActionFooter), nameof(CanRemove), nameof(RemoveRefused), nameof(HasRemoveRefused), nameof(RemoveOffers), nameof(HasRemoveOffers), nameof(RemovalText), nameof(HasRemovalText) })
         {
             OnPropertyChanged(name);
         }

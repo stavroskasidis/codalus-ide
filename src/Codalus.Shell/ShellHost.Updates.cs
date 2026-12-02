@@ -148,18 +148,19 @@ public sealed partial class ShellHost
         switch (state)
         {
             case { Status: UpdateStatus.Downloading, Offer: { } offer }:
-                Workbench.StatusBar.Set(new StatusBarItem(UpdateStatusItem, $"$(arrow-down) Downloading {offer.Version}… {state.Progress}%", StatusBarAlignment.Right, 5, ContributionSource.Shell.Id)
+                Workbench.StatusBar.Set(new StatusBarItem(UpdateStatusItem, Localizer.Format("msg.updates.downloadingStatus", "$(arrow-down) Downloading {0}… {1}%", offer.Version, state.Progress), StatusBarAlignment.Right, 5, ContributionSource.Shell.Id)
                 {
-                    Tooltip = $"Codalus IDE {offer.Version} is downloading in the background. It is applied when you restart.",
+                    Tooltip = Localizer.Format("msg.updates.downloadingTooltip", "Codalus IDE {0} is downloading in the background. It is applied when you restart.", offer.Version),
                 });
                 break;
             case { Status: UpdateStatus.Ready, Offer: { } offer }:
                 SaveWhatsNew(offer);
-                Workbench.StatusBar.Set(new StatusBarItem(UpdateStatusItem, $"$(refresh) Restart to update ({offer.Version})", StatusBarAlignment.Right, 5, ContributionSource.Shell.Id)
+                Workbench.StatusBar.Set(new StatusBarItem(UpdateStatusItem, Localizer.Format("msg.updates.restartToUpdateStatus", "$(refresh) Restart to update ({0})", offer.Version), StatusBarAlignment.Right, 5, ContributionSource.Shell.Id)
                 {
                     Command = "update.restart",
-                    Tooltip = $"Codalus IDE {offer.Version} is ready. Restart now, or it is applied when you next close the IDE."
-                        + (SelfUpdate.Install.NeedsAdministrator ? " macOS asks for an administrator's password to replace the app, this once (an older installer left it owned by the system)." : string.Empty),
+                    Tooltip = SelfUpdate.Install.NeedsAdministrator
+                        ? Localizer.Format("msg.updates.readyTooltipAdministrator", "Codalus IDE {0} is ready. Restart now, or it is applied when you next close the IDE. macOS asks for an administrator's password to replace the app, this once (an older installer left it owned by the system).", offer.Version)
+                        : Localizer.Format("msg.updates.readyTooltip", "Codalus IDE {0} is ready. Restart now, or it is applied when you next close the IDE.", offer.Version),
                     Visible = !busy, // not offered while debugging or building
                 });
                 break;
@@ -183,18 +184,18 @@ public sealed partial class ShellHost
     /// <summary>A release the IDE doesn't download itself: notify mode, or a .deb, .rpm or portable install.</summary>
     private async Task OfferUpdateAsync(UpdateOffer offer)
     {
-        const string Download = "Download and Restart";
-        const string Notes = "Release Notes";
-        const string Page = "Download Page";
+        var download = Localizer.Get("msg.updates.downloadAndRestart", "Download and Restart");
+        var notes = Localizer.Get("msg.updates.releaseNotes", "Release Notes");
+        var downloadPage = Localizer.Get("msg.updates.downloadPage", "Download Page");
         if (SelfUpdate.Install.Kind == InstallKind.SystemPackage)
         {
-            await OfferPackageUpdateAsync(offer, Notes, Page).ConfigureAwait(true);
+            await OfferPackageUpdateAsync(offer, notes, downloadPage).ConfigureAwait(true);
             return;
         }
 
-        var actions = SelfUpdate.Install.Kind == InstallKind.SelfUpdating ? new[] { Download, Notes } : [Page];
-        var choice = await Workbench.Notifications.Info($"Codalus IDE {offer.Version} is available.", actions).Result.ConfigureAwait(true);
-        if (choice == Download)
+        var actions = SelfUpdate.Install.Kind == InstallKind.SelfUpdating ? new[] { download, notes } : [downloadPage];
+        var choice = await Workbench.Notifications.Info(Localizer.Format("msg.updates.isAvailable", "Codalus IDE {0} is available.", offer.Version), actions).Result.ConfigureAwait(true);
+        if (choice == download)
         {
             var state = await SelfUpdate.DownloadAsync(offer, CancellationToken.None).ConfigureAwait(true);
             if (state.Status == UpdateStatus.Ready)
@@ -202,7 +203,7 @@ public sealed partial class ShellHost
                 RestartToUpdate();
             }
         }
-        else if (choice is Notes or Page && offer.ReleasePage is { } page)
+        else if ((choice == notes || choice == downloadPage) && offer.ReleasePage is { } page)
         {
             OpenExternalUrl(page);
         }
@@ -225,7 +226,7 @@ public sealed partial class ShellHost
             SystemPackageUpdateKind.NoRepository => Localizer.Format("msg.updates.noStableRepository", "Codalus IDE {0} is available. Your package manager doesn't have it: no Codalus repository of stable releases is set up here. Copy Command copies the command that downloads and installs its package.", offer.Version),
             SystemPackageUpdateKind.Downgrade => Localizer.Format("msg.updates.olderPackage", "Codalus IDE {0} is older than this build, so your package manager doesn't upgrade to it. Copy Command copies the command that downloads and installs its package.", offer.Version),
             SystemPackageUpdateKind.NoArchNightly => Localizer.Format("msg.updates.noArchNightly", "Codalus IDE {0} is available, but nightly builds have no Arch Linux package: the install command installs stable releases. The nightly's AppImage, on its download page, runs on Arch Linux and updates itself.", offer.Version),
-            _ => $"Codalus IDE {offer.Version} is available.",
+            _ => Localizer.Format("msg.updates.isAvailable", "Codalus IDE {0} is available.", offer.Version),
         };
         var choice = await Workbench.Notifications.Info(message, update.Command is null ? [downloadPage] : [copy, notes]).Result.ConfigureAwait(true);
         if (choice == copy && update.Command is { } command && Window?.Clipboard is { } clipboard)

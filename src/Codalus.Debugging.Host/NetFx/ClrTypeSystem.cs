@@ -208,8 +208,11 @@ internal sealed class ClrTypeSystem(Func<IReadOnlyList<(IClrModule Module, ClrMo
 
     // ------------------------------------------------------------------ formatting
 
-    /// <summary>A value as the Variables window shows it.</summary>
-    public string Format(IClrValue? value)
+    /// <summary>
+    /// A value as the Variables window shows it, a string cut after <paramref name="maxString"/> characters
+    /// (<see cref="int.MaxValue"/> for the whole string, as an evaluation in the <c>clipboard</c> context asks).
+    /// </summary>
+    public string Format(IClrValue? value, int maxString = MaxString)
     {
         if (value is null)
         {
@@ -223,9 +226,9 @@ internal sealed class ClrTypeSystem(Func<IReadOnlyList<(IClrModule Module, ClrMo
                 case ClrValueKind.Null:
                     return "null";
                 case ClrValueKind.Primitive:
-                    return FormatPrimitive(value.Primitive);
+                    return FormatPrimitive(value.Primitive, maxString);
                 case ClrValueKind.String:
-                    return Quote(value.Text ?? string.Empty);
+                    return Quote(value.Text ?? string.Empty, maxString);
                 case ClrValueKind.Array:
                     var dimensions = value.Dimensions.Count > 1 ? string.Join(", ", value.Dimensions.Select(d => d.ToString(CultureInfo.InvariantCulture))) : value.Length.ToString(CultureInfo.InvariantCulture);
                     return "{" + Name(value.Type.Element) + "[" + dimensions + "]}";
@@ -342,12 +345,12 @@ internal sealed class ClrTypeSystem(Func<IReadOnlyList<(IClrModule Module, ClrMo
         return null;
     }
 
-    public static string FormatPrimitive(object? value) => value switch
+    public static string FormatPrimitive(object? value, int maxString = MaxString) => value switch
     {
         null => "null",
         bool b => b ? "true" : "false",
         char c => FormatChar(c),
-        string s => Quote(s),
+        string s => Quote(s, maxString),
         float f => f.ToString("R", CultureInfo.InvariantCulture),
         double d => d.ToString("R", CultureInfo.InvariantCulture),
         IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
@@ -356,15 +359,15 @@ internal sealed class ClrTypeSystem(Func<IReadOnlyList<(IClrModule Module, ClrMo
 
     private static string FormatChar(char c) => ((int)c).ToString(CultureInfo.InvariantCulture) + " '" + Escape(c, '\'') + "'";
 
-    public static string Quote(string text)
+    public static string Quote(string text, int maxString = MaxString)
     {
         var builder = new StringBuilder("\"");
-        foreach (var c in text.Length > MaxString ? text[..MaxString] : text)
+        foreach (var c in text.Length > maxString ? text[..maxString] : text)
         {
             builder.Append(Escape(c, '"'));
         }
 
-        if (text.Length > MaxString)
+        if (text.Length > maxString)
         {
             builder.Append('…');
         }

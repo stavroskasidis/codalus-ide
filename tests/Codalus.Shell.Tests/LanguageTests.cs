@@ -34,6 +34,21 @@ public sealed class LanguageTests
             : [.. visual.Elements.Select(e => e.TextRunProperties.ForegroundBrush is ISolidColorBrush brush ? brush.Color.ToString() : "?")];
     }
 
+    /// <summary>
+    /// What the first-line match saw, for a file that opened without its language: once, in a local validation run on
+    /// 2026-12-01, <c>build</c> with <c>#!/usr/bin/env bash</c> opened with none and passed on every run after it, also under load.
+    /// </summary>
+    private static string DescribeFirstLineLanguage(ShellFixture f, CodeEditorController editor)
+    {
+        var path = editor.Model.Path;
+        var registry = f.Shell.Workbench.LanguageDefinitions;
+        var shell = registry.Get("shellscript");
+        return $"language {editor.Model.LanguageId ?? "(none)"}; now {f.Shell.Languages.LanguageIdOf(path) ?? "(none)"}; "
+            + $"first line {Workbench.Languages.LanguageRegistry.ReadFirstLine(path) ?? "(unreadable)"}; "
+            + $"shellscript {(shell is null ? "not registered" : $"from {shell.Source}, first line {shell.FirstLine ?? "(none)"}")}; "
+            + $"{registry.Languages.Count(l => l.FirstLine is not null)} language(s) with a first-line pattern";
+    }
+
     [AvaloniaFact]
     public async Task A_grammar_that_cant_be_compiled_leaves_the_file_without_one_and_says_why()
     {
@@ -93,7 +108,7 @@ public sealed class LanguageTests
         Assert.NotNull(editorConfig.GrammarScope);
 
         var script = await OpenAsync(f, "build", "#!/usr/bin/env bash\necho hi\n");
-        Assert.Equal("shellscript", script.Model.LanguageId);
+        Assert.True(script.Model.LanguageId == "shellscript", DescribeFirstLineLanguage(f, script));
 
         // JSX files take the JSX grammars: an element is a tag, not TypeScript's type assertion and comparisons.
         var component = await OpenAsync(f, "Card.tsx", "export function Card() {\n  return <div className=\"a\">{x}</div>;\n}\n");

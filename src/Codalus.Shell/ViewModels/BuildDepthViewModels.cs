@@ -6,6 +6,7 @@ using Codalus.Projects.Protocol;
 using Codalus.Rpc;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Build;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
 
 namespace Codalus.Shell.ViewModels;
@@ -33,9 +34,9 @@ public sealed class BuildEventsViewModel : ObservableObject
 
     private static readonly RunPostBuildOption[] s_options =
     [
-        new("OnBuildSuccess", "On successful build"),
-        new("Always", "Always"),
-        new("OnOutputUpdated", "When the build updates the project output"),
+        new("OnBuildSuccess", Localizer.Get("msg.buildDepth.runOnBuildSuccess", "On successful build")),
+        new("Always", Localizer.Get("msg.buildDepth.runAlways", "Always")),
+        new("OnOutputUpdated", Localizer.Get("msg.buildDepth.runOnOutputUpdated", "When the build updates the project output")),
     ];
 
     public BuildEventsViewModel(BuildDepthService depth, string project)
@@ -152,7 +153,7 @@ public sealed class BuildEventsViewModel : ObservableObject
                 _run.Value == _loaded.RunPostBuildEvent ? null : _run.Value,
                 CancellationToken.None).ConfigureAwait(true));
             Error = null;
-            Status = "Saved to " + Path.GetFileName(_project) + ".";
+            Status = Localizer.Format("msg.buildDepth.savedTo", "Saved to {0}.", Path.GetFileName(_project));
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
         {
@@ -321,7 +322,7 @@ public sealed class BatchBuildViewModel : ObservableObject, ILoadable
                 }
             }
 
-            Status = $"{Rows.Count.ToString(CultureInfo.InvariantCulture)} project configurations.";
+            Status = Localizer.Format("msg.buildDepth.projectConfigurations", "{0} project configurations.", Rows.Count.ToString(CultureInfo.InvariantCulture));
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
         {
@@ -343,23 +344,23 @@ public sealed class BatchBuildViewModel : ObservableObject, ILoadable
         var rows = Rows.Where(r => r.IsChecked).ToList();
         if (rows.Count == 0)
         {
-            Status = "Check the project configurations to build.";
+            Status = Localizer.Get("msg.buildDepth.checkTheProjectConfigurations", "Check the project configurations to build.");
             return;
         }
 
         IsBusy = true;
         foreach (var row in Rows)
         {
-            row.Status = row.IsChecked ? "waiting" : null;
+            row.Status = row.IsChecked ? Localizer.Get("msg.buildDepth.batchWaiting", "waiting") : null;
             row.Failed = false;
         }
 
-        Status = $"{target} of {rows.Count.ToString(CultureInfo.InvariantCulture)} project configuration(s)…";
+        Status = Localizer.Format("msg.buildDepth.batchRunning", "{0} of {1} project configuration(s)…", target, rows.Count.ToString(CultureInfo.InvariantCulture));
         try
         {
             if (await _build(target, [.. rows.Select(r => new BatchBuildEntry(r.Project, r.Configuration, r.Platform))]).ConfigureAwait(true) is not { } result)
             {
-                Status = "The batch build didn't run.";
+                Status = Localizer.Get("msg.buildDepth.theBatchBuildDidntRun", "The batch build didn't run.");
                 foreach (var row in rows)
                 {
                     row.Status = null;
@@ -371,16 +372,16 @@ public sealed class BatchBuildViewModel : ObservableObject, ILoadable
             foreach (var row in rows)
             {
                 var entry = result.Entries.FirstOrDefault(e => SolutionService.PathComparer.Equals(e.Project, row.Project) && e.Configuration == row.Configuration && e.Platform == row.Platform);
-                row.Status = entry is null ? (result.Canceled ? "cancelled" : "skipped")
-                    : entry.Skipped ? "up to date"
-                    : entry.Succeeded ? $"succeeded ({entry.Warnings.ToString(CultureInfo.InvariantCulture)} warning(s))"
-                    : $"failed ({entry.Errors.ToString(CultureInfo.InvariantCulture)} error(s))";
+                row.Status = entry is null ? (result.Canceled ? Localizer.Get("msg.buildDepth.batchCancelled", "cancelled") : Localizer.Get("msg.buildDepth.batchSkipped", "skipped"))
+                    : entry.Skipped ? Localizer.Get("msg.buildDepth.batchUpToDate", "up to date")
+                    : entry.Succeeded ? Localizer.Format("msg.buildDepth.batchSucceeded", "succeeded ({0} warning(s))", entry.Warnings.ToString(CultureInfo.InvariantCulture))
+                    : Localizer.Format("msg.buildDepth.batchFailed", "failed ({0} error(s))", entry.Errors.ToString(CultureInfo.InvariantCulture));
                 row.Failed = entry is { Succeeded: false };
             }
 
-            Status = result.Canceled ? "Batch build cancelled."
-                : result.Succeeded ? $"Batch {target} succeeded in {TimeSpan.FromMilliseconds(result.ElapsedMilliseconds):mm\\:ss\\.f}."
-                : $"Batch {target} failed: {result.Errors.ToString(CultureInfo.InvariantCulture)} error(s).";
+            Status = result.Canceled ? Localizer.Get("msg.buildDepth.batchBuildCancelled", "Batch build cancelled.")
+                : result.Succeeded ? Localizer.Format("msg.buildDepth.batchTargetSucceeded", "Batch {0} succeeded in {1}.", target, TimeSpan.FromMilliseconds(result.ElapsedMilliseconds).ToString(@"mm\:ss\.f", CultureInfo.InvariantCulture))
+                : Localizer.Format("msg.buildDepth.batchTargetFailed", "Batch {0} failed: {1} error(s).", target, result.Errors.ToString(CultureInfo.InvariantCulture));
         }
         finally
         {
@@ -400,9 +401,9 @@ public sealed class ProjectTimingRowViewModel(ProjectTiming timing, bool isCriti
 
     public string Name => Timing.TargetFramework is { } framework ? $"{Timing.Name} ({framework})" : Timing.Name;
 
-    public string Targets => Timing.Targets.Length == 0 ? "(default targets)" : string.Join(", ", Timing.Targets);
+    public string Targets => Timing.Targets.Length == 0 ? Localizer.Get("msg.buildDepth.defaultTargets", "(default targets)") : string.Join(", ", Timing.Targets);
 
-    public string Node => "node " + Timing.Node.ToString(CultureInfo.InvariantCulture);
+    public string Node => Localizer.Format("msg.buildDepth.node", "node {0}", Timing.Node.ToString(CultureInfo.InvariantCulture));
 
     public string Duration => FormatDuration(Timing.Duration);
 
@@ -416,7 +417,9 @@ public sealed class ProjectTimingRowViewModel(ProjectTiming timing, bool isCriti
 
     public double BarWidth => Math.Max(2, Math.Round(Timing.Duration * scale));
 
-    public string AccessibleName => $"{Name}, {Duration}, starts at {StartText}, {Node}" + (IsCritical ? ", on the critical path" : string.Empty);
+    public string AccessibleName => IsCritical
+        ? Localizer.Format("msg.buildDepth.timingRowCritical", "{0}, {1}, starts at {2}, {3}, on the critical path", Name, Duration, StartText, Node)
+        : Localizer.Format("msg.buildDepth.timingRow", "{0}, {1}, starts at {2}, {3}", Name, Duration, StartText, Node);
 
     internal static string FormatDuration(long milliseconds) =>
         milliseconds >= 60_000 ? TimeSpan.FromMilliseconds(milliseconds).ToString(@"m\:ss\.f", CultureInfo.InvariantCulture)
@@ -451,7 +454,7 @@ public sealed class BuildTimingsViewModel : ObservableObject, ILoadable
 
     public ObservableCollection<string> CriticalPath { get; } = [];
 
-    public string CriticalPathText => CriticalPath.Count == 0 ? "(none)" : string.Join(" → ", CriticalPath);
+    public string CriticalPathText => CriticalPath.Count == 0 ? Localizer.Get("msg.buildDepth.none", "(none)") : string.Join(" → ", CriticalPath);
 
     public ObservableCollection<DurationRowViewModel> Targets { get; } = [];
 
@@ -506,7 +509,7 @@ public sealed class BuildTimingsViewModel : ObservableObject, ILoadable
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
         {
             _timings = null;
-            Error = ex is JsonRpcRemoteException ? ex.Message : "Build Timings shows the last build of the open solution: " + ex.Message;
+            Error = ex is JsonRpcRemoteException ? ex.Message : Localizer.Format("msg.buildDepth.buildTimingsShowsTheLastBuild", "Build Timings shows the last build of the open solution: {0}", ex.Message);
         }
 
         OnPropertyChanged(nameof(HasBinaryLog));
@@ -549,13 +552,14 @@ public sealed class BuildTimingsViewModel : ObservableObject, ILoadable
 
         foreach (var task in timings.Tasks.Take(20))
         {
-            Tasks.Add(new DurationRowViewModel(task.Name, task.Count == 1 ? "1 run" : task.Count.ToString(CultureInfo.InvariantCulture) + " runs", ProjectTimingRowViewModel.FormatDuration(task.Duration)));
+            Tasks.Add(new DurationRowViewModel(task.Name, task.Count == 1 ? Localizer.Get("msg.buildDepth.oneRun", "1 run") : Localizer.Format("msg.buildDepth.runs", "{0} runs", task.Count.ToString(CultureInfo.InvariantCulture)), ProjectTimingRowViewModel.FormatDuration(task.Duration)));
         }
 
         OnPropertyChanged(nameof(CriticalPathText));
         var nodes = timings.Projects.Select(p => p.Node).Distinct().Count();
-        Summary = $"{ProjectTimingRowViewModel.FormatDuration(timings.TotalMilliseconds)} in all · {timings.Projects.Length.ToString(CultureInfo.InvariantCulture)} project builds on {nodes.ToString(CultureInfo.InvariantCulture)} node(s)"
-                  + (Projects.Count < timings.Projects.Length ? $" ({(timings.Projects.Length - Projects.Count).ToString(CultureInfo.InvariantCulture)} short ones hidden)" : string.Empty);
+        Summary = Projects.Count < timings.Projects.Length
+            ? Localizer.Format("msg.buildDepth.timingsSummaryHidden", "{0} in all · {1} project builds on {2} node(s) ({3} short ones hidden)", ProjectTimingRowViewModel.FormatDuration(timings.TotalMilliseconds), timings.Projects.Length.ToString(CultureInfo.InvariantCulture), nodes.ToString(CultureInfo.InvariantCulture), (timings.Projects.Length - Projects.Count).ToString(CultureInfo.InvariantCulture))
+            : Localizer.Format("msg.buildDepth.timingsSummary", "{0} in all · {1} project builds on {2} node(s)", ProjectTimingRowViewModel.FormatDuration(timings.TotalMilliseconds), timings.Projects.Length.ToString(CultureInfo.InvariantCulture), nodes.ToString(CultureInfo.InvariantCulture));
     }
 }
 
@@ -575,7 +579,7 @@ public sealed class BinaryLogNodeViewModel : ObservableObject
         Node = node;
         if (node.HasChildren)
         {
-            Children.Add(new BinaryLogNodeViewModel(owner, new BinaryLogNode(-1, "Placeholder", "Loading…", false)));
+            Children.Add(new BinaryLogNodeViewModel(owner, new BinaryLogNode(-1, "Placeholder", Localizer.Get("msg.buildDepth.loading", "Loading…"), false)));
         }
     }
 
@@ -752,20 +756,21 @@ public sealed class BinaryLogViewModel : ObservableObject, ILoadable, IDisposabl
     {
         try
         {
-            Summary = "Reading " + Title + "…";
+            Summary = Localizer.Format("msg.buildDepth.reading", "Reading {0}…", Title);
             _info = await _depth.OpenBinaryLogAsync(Path, CancellationToken.None).ConfigureAwait(true);
             Roots.Clear();
             var root = new BinaryLogNodeViewModel(this, _info.Root);
             Roots.Add(root);
             root.IsExpanded = true;
-            Summary = (_info.Succeeded ? "Build succeeded" : "Build failed")
-                      + $" in {ProjectTimingRowViewModel.FormatDuration(_info.DurationMilliseconds)} · {_info.Errors.ToString(CultureInfo.InvariantCulture)} error(s), {_info.Warnings.ToString(CultureInfo.InvariantCulture)} warning(s) · {_info.Nodes.ToString(CultureInfo.InvariantCulture)} nodes";
+            Summary = _info.Succeeded
+                ? Localizer.Format("msg.buildDepth.binaryLogSucceeded", "Build succeeded in {0} · {1} error(s), {2} warning(s) · {3} nodes", ProjectTimingRowViewModel.FormatDuration(_info.DurationMilliseconds), _info.Errors.ToString(CultureInfo.InvariantCulture), _info.Warnings.ToString(CultureInfo.InvariantCulture), _info.Nodes.ToString(CultureInfo.InvariantCulture))
+                : Localizer.Format("msg.buildDepth.binaryLogFailed", "Build failed in {0} · {1} error(s), {2} warning(s) · {3} nodes", ProjectTimingRowViewModel.FormatDuration(_info.DurationMilliseconds), _info.Errors.ToString(CultureInfo.InvariantCulture), _info.Warnings.ToString(CultureInfo.InvariantCulture), _info.Nodes.ToString(CultureInfo.InvariantCulture));
             Error = null;
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or OperationCanceledException)
         {
             Summary = null;
-            Error = $"{Title} could not be read: {ex.Message}";
+            Error = Localizer.Format("msg.buildDepth.couldNotBeRead", "{0} could not be read: {1}", Title, ex.Message);
         }
     }
 
@@ -808,8 +813,9 @@ public sealed class BinaryLogViewModel : ObservableObject, ILoadable, IDisposabl
                 Results.Add(new BinaryLogSearchRowViewModel(result));
             }
 
-            Summary = found.Results.Length == 0 ? $"Nothing matches '{_query.Trim()}'."
-                : $"{found.Results.Length.ToString(CultureInfo.InvariantCulture)}{(found.Truncated ? "+" : string.Empty)} result(s) for '{_query.Trim()}'.";
+            Summary = found.Results.Length == 0 ? Localizer.Format("msg.buildDepth.nothingMatches", "Nothing matches '{0}'.", _query.Trim())
+                : found.Truncated ? Localizer.Format("msg.buildDepth.resultsForTruncated", "{0}+ result(s) for '{1}'.", found.Results.Length.ToString(CultureInfo.InvariantCulture), _query.Trim())
+                : Localizer.Format("msg.buildDepth.resultsFor", "{0} result(s) for '{1}'.", found.Results.Length.ToString(CultureInfo.InvariantCulture), _query.Trim());
         }
         catch (OperationCanceledException)
         {

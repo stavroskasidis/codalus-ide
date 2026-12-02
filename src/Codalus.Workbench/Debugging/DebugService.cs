@@ -4,6 +4,7 @@ using System.Text;
 using Codalus.Debugging;
 using Codalus.Platform;
 using Codalus.Workbench.Build;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Projects;
 
 namespace Codalus.Workbench.Debugging;
@@ -57,6 +58,17 @@ public sealed record DebugOutput(string Category, string Text)
     /// program writes to the debugger, which may hold its data.
     /// </summary>
     public bool IsDiagnostic { get; init; }
+
+    /// <summary>
+    /// The program of a session of several that it comes from (several startup projects, Start New Instance, an AppHost's
+    /// or compose's session), once the session names its programs as it does their threads; null for the session's own
+    /// lines and in a session of one program. The Debug Console shows it as a <c>[Program]</c> prefix and offers a view
+    /// of each program (#648).
+    /// </summary>
+    public string? Program { get; init; }
+
+    /// <summary><see cref="Text"/> with its <see cref="Program"/> before it, as a line of its own (a session's log).</summary>
+    public string Labeled => Program is { } program ? $"[{program}] {Text}" : Text;
 
     /// <summary>A <c>console</c> line of the debugger's own (<see cref="IsDiagnostic"/>).</summary>
     public static DebugOutput Diagnostic(string text) => new("console", text) { IsDiagnostic = true };
@@ -1596,6 +1608,12 @@ public sealed class DebugService : IAsyncDisposable
             var started = adapter;
             adapter.EventReceived += e => Volatile.Read(ref abandoned.Value) ? Task.CompletedTask : OnEventAsync(e, started);
             adapter.Log += (_, line) => Output?.Invoke(this, DebugOutput.Diagnostic(line + "\n"));
+            if (adapter is CompoundDebugAdapter programs)
+            {
+                // A line about one program goes to its view of the Debug Console (#648), as its output does.
+                programs.ProgramLog += (_, log) => Output?.Invoke(this, DebugOutput.Diagnostic(log.Line + "\n") with { Program = log.Program });
+            }
+
             _adapter = adapter;
             _ = adapter.Closed.ContinueWith(_ => Volatile.Read(ref abandoned.Value) ? Task.CompletedTask : EndAsync(started), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default).Unwrap();
 
@@ -2067,13 +2085,13 @@ public sealed class DebugService : IAsyncDisposable
     {
         if (_adapter is not { } adapter || State != DebugState.Stopped)
         {
-            return "The program isn't stopped.";
+            return Localizer.Get("msg.debugService.programIsntStopped", "The program isn't stopped.");
         }
 
         var thread = CurrentThread;
         if (!adapter.CapabilitiesOf(thread).SupportsGotoTargetsRequest)
         {
-            return "This debugger can't set the next statement.";
+            return Localizer.Get("msg.debugService.cantSetNextStatement", "This debugger can't set the next statement.");
         }
 
         try
@@ -2081,7 +2099,7 @@ public sealed class DebugService : IAsyncDisposable
             var targets = await adapter.GotoTargetsAsync(thread, path, line, _session.Token).ConfigureAwait(false);
             if (targets.Length == 0)
             {
-                return "There's no code on that line.";
+                return Localizer.Get("msg.debugService.noCodeOnThatLine", "There's no code on that line.");
             }
 
             await adapter.GotoAsync(thread, targets[0].Id, _session.Token).ConfigureAwait(false);
@@ -2093,7 +2111,7 @@ public sealed class DebugService : IAsyncDisposable
         }
         catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException)
         {
-            return "The debug session ended.";
+            return Localizer.Get("msg.debugService.sessionEnded", "The debug session ended.");
         }
     }
 
@@ -2123,7 +2141,7 @@ public sealed class DebugService : IAsyncDisposable
     {
         if (_adapter is not { } adapter || State == DebugState.Idle)
         {
-            return "There's no debug session.";
+            return Localizer.Get("msg.debugService.noDebugSession", "There's no debug session.");
         }
 
         try
@@ -2139,7 +2157,7 @@ public sealed class DebugService : IAsyncDisposable
         }
         catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException)
         {
-            return "The debug session ended.";
+            return Localizer.Get("msg.debugService.sessionEnded", "The debug session ended.");
         }
     }
 
@@ -2492,12 +2510,12 @@ public sealed class DebugService : IAsyncDisposable
     {
         if (_adapter is not { } adapter || State == DebugState.Idle)
         {
-            return "There's no debug session.";
+            return Localizer.Get("msg.debugService.noDebugSession", "There's no debug session.");
         }
 
         try
         {
-            return await adapter.LoadSymbolsAsync(moduleId, _session.Token).ConfigureAwait(false) ? null : "This debugger doesn't look symbols up (the Codalus debugger does).";
+            return await adapter.LoadSymbolsAsync(moduleId, _session.Token).ConfigureAwait(false) ? null : Localizer.Get("msg.debugService.doesntLookSymbolsUp", "This debugger doesn't look symbols up (the Codalus debugger does).");
         }
         catch (DapException ex)
         {
@@ -2505,7 +2523,7 @@ public sealed class DebugService : IAsyncDisposable
         }
         catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException)
         {
-            return "The debug session ended.";
+            return Localizer.Get("msg.debugService.sessionEnded", "The debug session ended.");
         }
     }
 
@@ -2543,7 +2561,7 @@ public sealed class DebugService : IAsyncDisposable
     {
         if (_adapter is not { } adapter || State != DebugState.Stopped)
         {
-            return "Memory can be written only while the program is stopped.";
+            return Localizer.Get("msg.debugService.memoryOnlyWhileStopped", "Memory can be written only while the program is stopped.");
         }
 
         try
@@ -2557,7 +2575,7 @@ public sealed class DebugService : IAsyncDisposable
         }
         catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException)
         {
-            return "The debug session ended.";
+            return Localizer.Get("msg.debugService.sessionEnded", "The debug session ended.");
         }
     }
 
@@ -2612,7 +2630,7 @@ public sealed class DebugService : IAsyncDisposable
     {
         if (_adapter is not { } adapter || State != DebugState.Stopped)
         {
-            return (null, "Object IDs can be made only while the program is stopped.");
+            return (null, Localizer.Get("msg.debugService.objectIdsOnlyWhileStopped", "Object IDs can be made only while the program is stopped."));
         }
 
         try
@@ -2625,7 +2643,7 @@ public sealed class DebugService : IAsyncDisposable
         }
         catch (Exception ex) when (ex is DapConnectionLostException or OperationCanceledException)
         {
-            return (null, "The debug session ended.");
+            return (null, Localizer.Get("msg.debugService.sessionEnded", "The debug session ended."));
         }
     }
 
@@ -2898,13 +2916,14 @@ public sealed class DebugService : IAsyncDisposable
 
                 break;
             case DapEvents.Output when DebugAdapter.Read(e.Body, DapJsonContext.Default.OutputEvent) is { Category: not "telemetry" } output:
-                Output?.Invoke(this, new DebugOutput(output.Category ?? "console", output.Output));
+                // Only a session of several programs names them (CompoundDebugAdapter): a name another adapter sent isn't taken.
+                Output?.Invoke(this, new DebugOutput(output.Category ?? "console", output.Output) { Program = _adapter is CompoundDebugAdapter ? output.Program : null });
                 break;
             case DapEvents.Exited when DebugAdapter.Read(e.Body, DapJsonContext.Default.ExitedEvent) is { } exited:
                 _exitCode = exited.ExitCode;
                 _exitReported = true;
-                var program = _adapter is CompoundDebugAdapter { NamesPrograms: true } programs ? $"[{programs.PartNames[0]}] " : string.Empty;
-                Output?.Invoke(this, DebugOutput.Diagnostic($"{program}The program has exited with code {exited.ExitCode.ToString(CultureInfo.InvariantCulture)} (0x{exited.ExitCode:x}).\n"));
+                var program = _adapter is CompoundDebugAdapter { NamesPrograms: true } programs ? programs.PartNames[0] : null;
+                Output?.Invoke(this, DebugOutput.Diagnostic($"The program has exited with code {exited.ExitCode.ToString(CultureInfo.InvariantCulture)} (0x{exited.ExitCode:x}).\n") with { Program = program });
                 break;
             case DapEvents.Terminated:
                 _ = Task.Run(() => EndAsync(source));

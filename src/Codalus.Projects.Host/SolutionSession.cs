@@ -1296,7 +1296,8 @@ internal sealed partial class SolutionSession : IAsyncDisposable
 
     // ------------------------------------------------------------------ file operations
 
-    public FileOperationResult CreateFile(CreateFileParams parameters)
+    /// <summary>Creates the file; the owning project's <c>Folder</c> items for the folders it is in go (<see cref="ProjectItems.Arrived"/>).</summary>
+    public async Task<FileOperationResult> CreateFileAsync(CreateFileParams parameters)
     {
         var path = System.IO.Path.GetFullPath(parameters.Path);
         if (File.Exists(path) || Directory.Exists(path))
@@ -1306,19 +1307,25 @@ internal sealed partial class SolutionSession : IAsyncDisposable
 
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
         File.WriteAllText(path, parameters.Contents ?? string.Empty);
-        return new FileOperationResult([], [path]);
+        var updated = await EditOwningProjectAsync(path, items => items.Arrived(path), HasFolderItems).ConfigureAwait(false);
+        return new FileOperationResult(updated, [path]);
     }
 
-    public FileOperationResult CreateFolder(CreateFolderParams parameters)
+    /// <summary>
+    /// Creates the folder and, as the classic IDE does, a <c>Folder</c> item for it in the owning project, so it shows
+    /// in the project while empty, not only with Show All Files (#614).
+    /// </summary>
+    public async Task<FileOperationResult> CreateFolderAsync(CreateFolderParams parameters)
     {
-        var path = System.IO.Path.GetFullPath(parameters.Path);
+        var path = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(parameters.Path));
         if (File.Exists(path) || Directory.Exists(path))
         {
             throw new IOException($"'{System.IO.Path.GetFileName(path)}' already exists.");
         }
 
         Directory.CreateDirectory(path);
-        return new FileOperationResult([], [path]);
+        var updated = await EditOwningProjectAsync(path, items => items.AddFolder(path)).ConfigureAwait(false);
+        return new FileOperationResult(updated, [path]);
     }
 
     public async Task<FileOperationResult> RenameAsync(RenameParams parameters, CancellationToken cancellationToken)
@@ -1354,6 +1361,22 @@ internal sealed partial class SolutionSession : IAsyncDisposable
                 updated.AddRange(_editor.Renamed(ProjectPathsAfter(source, destination), source, destination));
                 updated.AddRange(await UpdateSolutionPathsAsync(source, destination, cancellationToken).ConfigureAwait(false));
             }
+        }
+
+        // As for New Folder and a new file (#614): what arrived in a folder of a Folder item takes that item away, and an
+        // empty folder gets one. The project is evaluated only when it has Folder items or a folder arrived.
+        // A project's folder (moved with its project file) is no folder of another project's.
+        var arrived = created.Where(c => !Directory.Exists(c) || !Directory.EnumerateFiles(c).Any(f => s_projectExtensions.Contains(System.IO.Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)));
+        foreach (var group in arrived.GroupBy(c => OwningProject(c) ?? string.Empty, s_pathComparer).Where(g => g.Key.Length > 0))
+        {
+            var folderArrived = group.Any(Directory.Exists);
+            updated.AddRange(await EditOwningProjectAsync(group.First(), items =>
+            {
+                foreach (var path in group)
+                {
+                    items.Arrived(path);
+                }
+            }, project => folderArrived || HasFolderItems(project)).ConfigureAwait(false));
         }
 
         return new FileOperationResult([.. updated.Distinct(s_pathComparer)], [.. created]);

@@ -130,10 +130,11 @@ public sealed partial class ShellHost : IHostingActions
             reason = reason.EndsWith(" Sign in again.", StringComparison.Ordinal) ? reason[..^" Sign in again.".Length] : reason;
             reason = reason.EndsWith('.') ? reason : reason + ".";
             GitLog.AppendLine($"[hosting] {label} signed you out: {reason}");
-            var notification = Workbench.Notifications.Warning(Localizer.Format("msg.hosting.yourSessionEnded", "Your {0} session expired or was revoked: {1} Sign in again to see pull requests and checks.", label, reason), "Sign In");
+            var signIn = Localizer.Get("msg.hosting.signIn", "Sign In");
+            var notification = Workbench.Notifications.Warning(Localizer.Format("msg.hosting.yourSessionEnded", "Your {0} session expired or was revoked: {1} Sign in again to see pull requests and checks.", label, reason), signIn);
             _ = notification.Result.ContinueWith(t =>
             {
-                if (t.Result == "Sign In")
+                if (t.Result == signIn)
                 {
                     Ui.Post(() => ((IHostingActions)this).SignIn(providerId)); // the repository's host: Git Changes' panel (ADR 0088)
                 }
@@ -320,16 +321,20 @@ public sealed partial class ShellHost : IHostingActions
         var pending = status.Checks.Count(c => c.State == "pending");
         var (icon, text) = status.State switch
         {
-            "success" => ("test-passed", "Checks passed"),
-            "failure" => ("test-failed", $"{failed.ToString(CultureInfo.InvariantCulture)} check{(failed == 1 ? string.Empty : "s")} failed"),
-            _ => ("test-running", $"{pending.ToString(CultureInfo.InvariantCulture)} check{(pending == 1 ? string.Empty : "s")} running"),
+            "success" => ("test-passed", Localizer.Get("msg.hosting.checksPassed", "Checks passed")),
+            "failure" => ("test-failed", failed == 1
+                ? Localizer.Format("msg.hosting.oneCheckFailed", "{0} check failed", failed.ToString(CultureInfo.InvariantCulture))
+                : Localizer.Format("msg.hosting.checksFailed", "{0} checks failed", failed.ToString(CultureInfo.InvariantCulture))),
+            _ => ("test-running", pending == 1
+                ? Localizer.Format("msg.hosting.oneCheckRunning", "{0} check running", pending.ToString(CultureInfo.InvariantCulture))
+                : Localizer.Format("msg.hosting.checksRunning", "{0} checks running", pending.ToString(CultureInfo.InvariantCulture))),
         };
         var tooltip = string.Join('\n', status.Checks.Select(c => $"{c.State,-9} {c.Name}{(c.Description is { Length: > 0 } d ? " — " + d : string.Empty)}"));
         Workbench.StatusBar.Set(new StatusBarItem(CiStatusItem, $"$({icon}) {text}", StatusBarAlignment.Right, 949, ContributionSource.Shell.Id)
         {
             Command = "hosting.showChecks",
             Tooltip = tooltip.Length > 0 ? tooltip : text,
-            AccessibleName = "CI: " + text,
+            AccessibleName = Localizer.Format("msg.hosting.ciAccessible", "CI: {0}", text),
         });
         GitChanges.SetCi(status.State, text, tooltip);
     }
@@ -346,10 +351,13 @@ public sealed partial class ShellHost : IHostingActions
         var items = status.Checks.Select(c => new QuickPickItem(c.Name) { Detail = c.Description is { Length: > 0 } d ? $"{c.State} · {d}" : c.State, Tag = c.Url }).ToList();
         if (status.Url is { } all)
         {
-            items.Add(new QuickPickItem("Open All Checks in the Browser") { Tag = all });
+            items.Add(new QuickPickItem(Localizer.Get("msg.hosting.openAllChecksInTheBrowser", "Open All Checks in the Browser")) { Tag = all });
         }
 
-        if (await Palette.ShowAsync(items, "Checks of " + (Git.Status?.Branch ?? "the branch")).ConfigureAwait(true) is { Tag: string url })
+        var placeholder = Git.Status?.Branch is { } checksBranch
+            ? Localizer.Format("msg.hosting.checksOf", "Checks of {0}", checksBranch)
+            : Localizer.Get("msg.hosting.checksOfTheBranch", "Checks of the branch");
+        if (await Palette.ShowAsync(items, placeholder).ConfigureAwait(true) is { Tag: string url })
         {
             OpenUrl(url);
         }
@@ -379,8 +387,8 @@ public sealed partial class ShellHost : IHostingActions
     private void UpdateAccounts()
     {
         Accounts.StoreText = Secrets.IsPersistent
-            ? $"Tokens are kept in {Secrets.StoreName}, never in a file."
-            : "Tokens are kept in memory only, so a sign-in lasts until Codalus IDE closes.";
+            ? Localizer.Format("msg.hosting.tokensKeptInStore", "Tokens are kept in {0}, never in a file.", Secrets.StoreName)
+            : Localizer.Get("msg.hosting.tokensKeptInMemory", "Tokens are kept in memory only, so a sign-in lasts until Codalus IDE closes.");
         Accounts.IsEnabled = Hosting.IsEnabled;
         var providers = Hosting.Providers;
         foreach (var stale in Accounts.Providers.Where(r => providers.All(p => p.Id != r.Id)).ToList())
@@ -412,9 +420,9 @@ public sealed partial class ShellHost : IHostingActions
 
     private string? ServerHint(string providerId) => providerId switch
     {
-        "github" => $"Server: {Workbench.Settings.GetString("github.serverUrl", "https://github.com")} (the setting github.serverUrl). A token needs the repo, read:org and workflow scopes.",
-        "gitlab" => $"Server: {Workbench.Settings.GetString("gitlab.serverUrl", "https://gitlab.com")} (the setting gitlab.serverUrl). A token needs the api scope.",
-        "azure-devops" => $"Server: {Workbench.Settings.GetString("azureDevOps.serverUrl", "https://dev.azure.com")} (the setting azureDevOps.serverUrl). A token needs Code, Build and Work Items access.",
+        "github" => Localizer.Format("msg.hosting.githubServerHint", "Server: {0} (the setting github.serverUrl). A token needs the repo, read:org and workflow scopes.", Workbench.Settings.GetString("github.serverUrl", "https://github.com")),
+        "gitlab" => Localizer.Format("msg.hosting.gitlabServerHint", "Server: {0} (the setting gitlab.serverUrl). A token needs the api scope.", Workbench.Settings.GetString("gitlab.serverUrl", "https://gitlab.com")),
+        "azure-devops" => Localizer.Format("msg.hosting.azureDevOpsServerHint", "Server: {0} (the setting azureDevOps.serverUrl). A token needs Code, Build and Work Items access.", Workbench.Settings.GetString("azureDevOps.serverUrl", "https://dev.azure.com")),
         _ => null,
     };
 
@@ -457,7 +465,7 @@ public sealed partial class ShellHost : IHostingActions
 
         if (token is not null && token.Trim().Length == 0)
         {
-            row.Error = "Paste a personal access token first.";
+            row.Error = Localizer.Get("msg.hosting.pasteATokenFirst", "Paste a personal access token first.");
             return;
         }
 
@@ -555,7 +563,7 @@ public sealed partial class ShellHost : IHostingActions
         }
 
         await RefreshHostingAsync().ConfigureAwait(true);
-    }, $"Checking out {pullRequest.Reference}…");
+    }, Localizer.Format("msg.hosting.checkingOut", "Checking out {0}…", pullRequest.Reference));
 
     void IHostingActions.CreatePullRequest() => _ = CreatePullRequestAsync();
 
@@ -742,7 +750,7 @@ public sealed partial class ShellHost : IHostingActions
     {
         if (_match is not { } match)
         {
-            form.Error = "Sign in to the repository's host first.";
+            form.Error = Localizer.Get("msg.hosting.signInToTheHostFirst", "Sign in to the repository's host first.");
             return;
         }
 
@@ -763,11 +771,12 @@ public sealed partial class ShellHost : IHostingActions
             }
 
             var created = await Hosting.CreatePullRequestAsync(match, form.Title.Trim(), form.Description, form.SourceBranch, form.Target!, form.IsDraft, CancellationToken.None).ConfigureAwait(true);
-            form.Created = $"Created {created.Reference}: {created.Title}";
-            var notification = Workbench.Notifications.Info(Localizer.Format("msg.hosting.createdPullRequest", "Created pull request {0}: {1}", created.Reference, created.Title), "Open in Browser");
+            form.Created = Localizer.Format("msg.hosting.created", "Created {0}: {1}", created.Reference, created.Title);
+            var openInBrowser = Localizer.Get("msg.hosting.openInBrowser", "Open in Browser");
+            var notification = Workbench.Notifications.Info(Localizer.Format("msg.hosting.createdPullRequest", "Created pull request {0}: {1}", created.Reference, created.Title), openInBrowser);
             _ = notification.Result.ContinueWith(t =>
             {
-                if (t.Result == "Open in Browser")
+                if (t.Result == openInBrowser)
                 {
                     Ui.Post(() => OpenUrl(created.WebUrl));
                 }
@@ -821,12 +830,12 @@ public sealed partial class ShellHost : IHostingActions
             var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
             if (thread.Thread.Url is { } url)
             {
-                var open = new Button { Content = "Open in Browser", Classes = { "link" } };
+                var open = new Button { Content = Localizer.Get("msg.hosting.openInBrowser", "Open in Browser"), Classes = { "link" } };
                 open.Click += (_, _) => OpenUrl(url);
                 links.Children.Add(open);
             }
 
-            var show = new Button { Content = "Show in Pull Requests", Classes = { "link" } };
+            var show = new Button { Content = Localizer.Get("msg.hosting.showInPullRequests", "Show in Pull Requests"), Classes = { "link" } };
             show.Click += (_, _) => Layout.ShowToolWindow(PullRequestsViewModel.ToolWindowId, focus: true);
             links.Children.Add(show);
             panel.Children.Add(links);
@@ -855,9 +864,9 @@ public sealed partial class ShellHost : IHostingActions
             [.. providers.Select(p => new QuickPickItem(p.Label)
             {
                 Tag = p,
-                Detail = Hosting.AccountFor(p.Id) is { } account ? "signed in as " + account.Name : "sign in first",
+                Detail = Hosting.AccountFor(p.Id) is { } account ? Localizer.Format("msg.hosting.signedInAs", "signed in as {0}", account.Name) : Localizer.Get("msg.hosting.signInFirst", "sign in first"),
             })],
-            "Publish the repository to").ConfigureAwait(true);
+            Localizer.Get("msg.hosting.publishTheRepositoryTo", "Publish the repository to")).ConfigureAwait(true);
         if (picked?.Tag is not HostingProviderInfo provider)
         {
             return;
@@ -878,30 +887,44 @@ public sealed partial class ShellHost : IHostingActions
         try
         {
             var owners = await Hosting.OwnersAsync(provider.Id, CancellationToken.None).ConfigureAwait(true);
-            if (await Palette.ShowAsync([.. owners.Select(o => new QuickPickItem(o.Name) { Tag = o, Detail = o.Kind })], $"Owner of the new {provider.Label} repository").ConfigureAwait(true) is not { Tag: HostingOwnerDto owner })
+            if (await Palette.ShowAsync([.. owners.Select(o => new QuickPickItem(o.Name) { Tag = o, Detail = o.Kind })], Localizer.Format("msg.hosting.ownerOfTheNewRepository", "Owner of the new {0} repository", provider.Label)).ConfigureAwait(true) is not { Tag: HostingOwnerDto owner })
             {
                 return;
             }
 
             var suggestedName = Path.GetFileName(Git.Root!.TrimEnd(Path.DirectorySeparatorChar));
-            var name = await Dialogs.ShowAsync(new DialogRequest("Publish Repository", $"The new repository's name on {provider.Label}:", ["Next", "Cancel"])
+            var next = Localizer.Get("msg.hosting.next", "Next");
+            var cancel = Localizer.Get("msg.hosting.cancel", "Cancel");
+            var name = await Dialogs.ShowAsync(new DialogRequest(
+                Localizer.Get("msg.hosting.publishRepository", "Publish Repository"),
+                Localizer.Format("msg.hosting.theNewRepositorysNameOn", "The new repository's name on {0}:", provider.Label),
+                [next, cancel])
             {
                 Input = suggestedName,
-                Validate = n => string.IsNullOrWhiteSpace(n) ? "Enter a name." : n.Any(c => char.IsWhiteSpace(c) || c is '/' or '\\' or ':') ? "No spaces or slashes." : null,
+                Validate = n => string.IsNullOrWhiteSpace(n) ? Localizer.Get("msg.hosting.enterAName", "Enter a name.") : n.Any(c => char.IsWhiteSpace(c) || c is '/' or '\\' or ':') ? Localizer.Get("msg.hosting.noSpacesOrSlashes", "No spaces or slashes.") : null,
             }).ConfigureAwait(true);
-            if (name is not { Button: "Next", Input: { } repositoryName })
+            if (name.Button != next || name.Input is not { } repositoryName)
             {
                 return;
             }
 
-            var visibility = await Palette.ShowAsync([new("Private") { Tag = true, Detail = "only people you add" }, new("Public") { Tag = false, Detail = "anyone" }], "Visibility").ConfigureAwait(true);
+            var visibility = await Palette.ShowAsync(
+                [
+                    new(Localizer.Get("msg.hosting.private", "Private")) { Tag = true, Detail = Localizer.Get("msg.hosting.onlyPeopleYouAdd", "only people you add") },
+                    new(Localizer.Get("msg.hosting.public", "Public")) { Tag = false, Detail = Localizer.Get("msg.hosting.anyone", "anyone") },
+                ],
+                Localizer.Get("msg.hosting.visibility", "Visibility")).ConfigureAwait(true);
             if (visibility?.Tag is not bool isPrivate)
             {
                 return;
             }
 
-            var description = await Dialogs.ShowAsync(new DialogRequest("Publish Repository", "A description (optional):", ["Publish", "Cancel"]) { Input = string.Empty }).ConfigureAwait(true);
-            if (description.Button != "Publish")
+            var publish = Localizer.Get("msg.hosting.publish", "Publish");
+            var description = await Dialogs.ShowAsync(new DialogRequest(
+                Localizer.Get("msg.hosting.publishRepository", "Publish Repository"),
+                Localizer.Get("msg.hosting.aDescriptionOptional", "A description (optional):"),
+                [publish, cancel]) { Input = string.Empty }).ConfigureAwait(true);
+            if (description.Button != publish)
             {
                 return;
             }
@@ -911,10 +934,11 @@ public sealed partial class ShellHost : IHostingActions
             var remote = await Git.FreeRemoteNameAsync("origin", provider.Id).ConfigureAwait(true);
             await Git.AddRemoteAsync(remote, published.CloneUrl).ConfigureAwait(true);
             await Git.PublishBranchAsync(remote, Git.Status?.Branch ?? "main").ConfigureAwait(true);
-            var notification = Workbench.Notifications.Info(Localizer.Format("msg.hosting.publishedToTheRemote", "Published to {0} (the remote '{1}').", published.WebUrl, remote), "Open in Browser");
+            var openInBrowser = Localizer.Get("msg.hosting.openInBrowser", "Open in Browser");
+            var notification = Workbench.Notifications.Info(Localizer.Format("msg.hosting.publishedToTheRemote", "Published to {0} (the remote '{1}').", published.WebUrl, remote), openInBrowser);
             _ = notification.Result.ContinueWith(t =>
             {
-                if (t.Result == "Open in Browser")
+                if (t.Result == openInBrowser)
                 {
                     Ui.Post(() => OpenUrl(published.WebUrl));
                 }
@@ -1002,17 +1026,20 @@ public sealed partial class ShellHost : IHostingActions
         {
             Window?.BringToFront();
             GitLog.AppendLine("[askpass] " + prompt.Text.Trim().ReplaceLineEndings(" "));
+            var yes = Localizer.Get("msg.hosting.yes", "Yes");
+            var no = Localizer.Get("msg.hosting.no", "No");
+            var ok = Localizer.Get("msg.hosting.ok", "OK");
             var request = prompt.IsConfirmation
-                ? new DialogRequest(prompt.Title, prompt.Text.Trim(), ["Yes", "No"]) { DefaultButton = "No" }
-                : new DialogRequest(prompt.Title, prompt.Text.Trim() + "\n\nThis is passed to git once and not stored; a credential helper (such as Git Credential Manager) may store it.", ["OK", "Cancel"])
+                ? new DialogRequest(prompt.Title, prompt.Text.Trim(), [yes, no]) { DefaultButton = no }
+                : new DialogRequest(prompt.Title, Localizer.Format("msg.hosting.passedToGitOnceNotStored", "{0}\n\nThis is passed to git once and not stored; a credential helper (such as Git Credential Manager) may store it.", prompt.Text.Trim()), [ok, Localizer.Get("msg.hosting.cancel", "Cancel")])
                 {
                     Input = string.Empty,
                     IsPassword = prompt.IsSecret,
                 };
             var answer = await Dialogs.ShowAsync(request).ConfigureAwait(true);
             return prompt.IsConfirmation
-                ? answer.Button == "Yes" ? "yes" : null
-                : answer.Button == "OK" ? answer.Input ?? string.Empty : null;
+                ? answer.Button == yes ? "yes" : null
+                : answer.Button == ok ? answer.Input ?? string.Empty : null;
         });
 
     // ------------------------------------------------------------------ worktrees
@@ -1041,8 +1068,12 @@ public sealed partial class ShellHost : IHostingActions
                     await RemoveWorktreeAsync(row).ConfigureAwait(true);
                     break;
                 case "lock" when row is not null:
-                    var reason = await Dialogs.ShowAsync(new DialogRequest("Lock Worktree", $"Why {row.Name} is locked (optional): git won't prune or remove it.", ["Lock", "Cancel"]) { Input = string.Empty }).ConfigureAwait(true);
-                    if (reason.Button == "Lock")
+                    var lockButton = Localizer.Get("msg.hosting.lock", "Lock");
+                    var reason = await Dialogs.ShowAsync(new DialogRequest(
+                        Localizer.Get("msg.hosting.lockWorktree", "Lock Worktree"),
+                        Localizer.Format("msg.hosting.whyIsLocked", "Why {0} is locked (optional): git won't prune or remove it.", row.Name),
+                        [lockButton, Localizer.Get("msg.hosting.cancel", "Cancel")]) { Input = string.Empty }).ConfigureAwait(true);
+                    if (reason.Button == lockButton)
                     {
                         await Git.LockWorktreeAsync(row.Worktree.Path, reason.Input?.Trim()).ConfigureAwait(true);
                     }
@@ -1068,16 +1099,16 @@ public sealed partial class ShellHost : IHostingActions
         var root = Git.Root!;
         var worktrees = await Git.WorktreesAsync().ConfigureAwait(true);
         var checkedOut = worktrees.Select(w => w.Branch).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        var items = new List<QuickPickItem> { new("+ New Branch…") { Tag = "new" } };
+        var items = new List<QuickPickItem> { new(Localizer.Get("msg.hosting.newBranchItem", "+ New Branch…")) { Tag = "new" } };
         items.AddRange((await Git.BranchesAsync().ConfigureAwait(true))
             .Where(b => !b.IsRemote && !checkedOut.Contains(b.Name))
-            .Select(b => new QuickPickItem(b.Name) { Tag = b.Name, Detail = "branch" }));
-        var picked = await Palette.ShowAsync(items, "A worktree for").ConfigureAwait(true);
+            .Select(b => new QuickPickItem(b.Name) { Tag = b.Name, Detail = Localizer.Get("msg.hosting.branch", "branch") }));
+        var picked = await Palette.ShowAsync(items, Localizer.Get("msg.hosting.aWorktreeFor", "A worktree for")).ConfigureAwait(true);
         string? newBranch = null, existing = null;
         switch (picked?.Tag)
         {
             case "new":
-                newBranch = await AskNameAsync("Add Worktree", $"A new branch from {Git.Status?.Branch ?? "HEAD"} for the worktree:", "Next").ConfigureAwait(true);
+                newBranch = await AskNameAsync(Localizer.Get("msg.hosting.addWorktree", "Add Worktree"), Localizer.Format("msg.hosting.aNewBranchFromForTheWorktree", "A new branch from {0} for the worktree:", Git.Status?.Branch ?? "HEAD"), Localizer.Get("msg.hosting.next", "Next")).ConfigureAwait(true);
                 if (newBranch is null)
                 {
                     return;
@@ -1094,17 +1125,21 @@ public sealed partial class ShellHost : IHostingActions
         var branch = newBranch ?? existing!;
         var parent = Path.GetDirectoryName(root.TrimEnd(Path.DirectorySeparatorChar))!;
         var suggested = Path.Combine(parent, $"{Path.GetFileName(root.TrimEnd(Path.DirectorySeparatorChar))}-{branch.Replace('/', '-')}");
-        var location = await Dialogs.ShowAsync(new DialogRequest("Add Worktree", $"The folder for {branch}:", ["Add", "Cancel"])
+        var add = Localizer.Get("msg.hosting.add", "Add");
+        var location = await Dialogs.ShowAsync(new DialogRequest(
+            Localizer.Get("msg.hosting.addWorktree", "Add Worktree"),
+            Localizer.Format("msg.hosting.theFolderFor", "The folder for {0}:", branch),
+            [add, Localizer.Get("msg.hosting.cancel", "Cancel")])
         {
             Input = suggested,
-            Validate = path => string.IsNullOrWhiteSpace(path) ? "Enter a folder." : Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any() ? "That folder isn't empty." : null,
+            Validate = path => string.IsNullOrWhiteSpace(path) ? Localizer.Get("msg.hosting.enterAFolder", "Enter a folder.") : Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any() ? Localizer.Get("msg.hosting.thatFolderIsntEmpty", "That folder isn't empty.") : null,
         }).ConfigureAwait(true);
-        if (location is not { Button: "Add", Input: { } folder })
+        if (location.Button != add || location.Input is not { } folder)
         {
             return;
         }
 
-        await GitActionAsync(() => Git.AddWorktreeAsync(folder.Trim(), newBranch, existing), "Adding the worktree…").ConfigureAwait(true);
+        await GitActionAsync(() => Git.AddWorktreeAsync(folder.Trim(), newBranch, existing), Localizer.Get("msg.hosting.addingTheWorktree", "Adding the worktree…")).ConfigureAwait(true);
         Layout.ShowToolWindow(WorktreesViewModel.ToolWindowId, focus: false);
         await Worktrees.ReloadAsync().ConfigureAwait(true);
     }
@@ -1158,7 +1193,7 @@ public sealed partial class ShellHost : IHostingActions
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            Workbench.Notifications.Error("Could not start a new window: " + ex.Message);
+            Workbench.Notifications.Error(Localizer.Format("msg.hosting.couldNotStartANewWindow", "Could not start a new window: {0}", ex.Message));
         }
     }
 
@@ -1235,7 +1270,7 @@ public sealed partial class ShellHost : IHostingActions
         var lfs = GitChanges.Lfs;
         if (lfs.LocksError is { } error)
         {
-            StatusBar.ShowMessage("Git LFS locks: " + error, TimeSpan.FromSeconds(6));
+            StatusBar.ShowMessage(Localizer.Format("msg.hosting.gitLfsLocksError", "Git LFS locks: {0}", error), TimeSpan.FromSeconds(6));
             return;
         }
 
@@ -1245,12 +1280,18 @@ public sealed partial class ShellHost : IHostingActions
             return;
         }
 
-        if (await Palette.ShowAsync([.. lfs.Locks.Select(l => new QuickPickItem(l.RelativePath) { Tag = l, Detail = "locked by " + l.Owner })], "Git LFS locks (pick one to unlock)").ConfigureAwait(true) is { Tag: GitLfsLock picked })
+        if (await Palette.ShowAsync([.. lfs.Locks.Select(l => new QuickPickItem(l.RelativePath) { Tag = l, Detail = Localizer.Format("msg.hosting.lockedBy", "locked by {0}", l.Owner) })], Localizer.Get("msg.hosting.gitLfsLocksPickOneToUnlock", "Git LFS locks (pick one to unlock)")).ConfigureAwait(true) is { Tag: GitLfsLock picked })
         {
-            var force = await Dialogs.ShowAsync(new DialogRequest("Unlock", $"Unlock {picked.RelativePath}, locked by {picked.Owner}?", ["Unlock", "Force Unlock", "Cancel"]) { DefaultButton = "Cancel" }).ConfigureAwait(true);
-            if (force.Button is "Unlock" or "Force Unlock")
+            var unlock = Localizer.Get("msg.hosting.unlock", "Unlock");
+            var forceUnlock = Localizer.Get("msg.hosting.forceUnlock", "Force Unlock");
+            var cancel = Localizer.Get("msg.hosting.cancel", "Cancel");
+            var force = await Dialogs.ShowAsync(new DialogRequest(
+                Localizer.Get("msg.hosting.unlock", "Unlock"),
+                Localizer.Format("msg.hosting.unlockLockedBy", "Unlock {0}, locked by {1}?", picked.RelativePath, picked.Owner),
+                [unlock, forceUnlock, cancel]) { DefaultButton = cancel }).ConfigureAwait(true);
+            if (force.Button == unlock || force.Button == forceUnlock)
             {
-                await Git.UnlockFileAsync(picked.Path, force.Button == "Force Unlock").ConfigureAwait(true);
+                await Git.UnlockFileAsync(picked.Path, force.Button == forceUnlock).ConfigureAwait(true);
                 _locksRead = DateTime.MinValue;
                 await RefreshLfsAsync().ConfigureAwait(true);
             }
@@ -1273,11 +1314,11 @@ public sealed partial class ShellHost : IHostingActions
 
                 _locksRead = DateTime.MinValue;
                 await RefreshLfsAsync().ConfigureAwait(true);
-                StatusBar.ShowMessage($"{(unlock ? "Unlocked" : "Locked")} {Path.GetFileName(path)}.", TimeSpan.FromSeconds(4));
+                StatusBar.ShowMessage(unlock ? Localizer.Format("msg.hosting.unlockedFile", "Unlocked {0}.", Path.GetFileName(path)) : Localizer.Format("msg.hosting.lockedFile", "Locked {0}.", Path.GetFileName(path)), TimeSpan.FromSeconds(4));
             })
             : Task.CompletedTask;
 
-    public Task LfsPullAsync() => GitActionAsync(() => Git.LfsPullAsync(), "Downloading Git LFS files…");
+    public Task LfsPullAsync() => GitActionAsync(() => Git.LfsPullAsync(), Localizer.Get("msg.hosting.downloadingGitLfsFiles", "Downloading Git LFS files…"));
 
     // ------------------------------------------------------------------ plugins' authentication providers (API 1.0)
 
@@ -1293,7 +1334,10 @@ public sealed partial class ShellHost : IHostingActions
 
         _authenticationHooked = true;
         Plugins.AskConsent = async message =>
-            await Workbench.Notifications.Info(message, "Allow", "Deny").Result.ConfigureAwait(false) == "Allow";
+        {
+            var allow = Localizer.Get("msg.hosting.allow", "Allow");
+            return await Workbench.Notifications.Info(message, allow, Localizer.Get("msg.hosting.deny", "Deny")).Result.ConfigureAwait(false) == allow;
+        };
         Plugins.AuthenticationChanged += (_, _) => Ui.Post(() => _ = RefreshAuthenticationSessionsAsync());
     }
 

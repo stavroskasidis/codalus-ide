@@ -72,8 +72,9 @@ public sealed partial class ShellHost
                 // comes first: it ends the first start too, and the open leaves this notification to say it (M49).
                 Ui.Post(async () =>
                 {
-                    var why = Solutions.LastHostMessage is { Length: > 0 } message ? message : "No .NET SDK was found.";
-                    if (await Workbench.Notifications.Error("The solution can't be loaded: " + why, "Check Environment").Result.ConfigureAwait(true) == "Check Environment")
+                    var why = Solutions.LastHostMessage is { Length: > 0 } message ? message : Localizer.Get("msg.solutions.noDotnetSdkWasFound", "No .NET SDK was found.");
+                    var checkEnvironment = Localizer.Get("msg.solutions.checkEnvironment", "Check Environment");
+                    if (await Workbench.Notifications.Error(Localizer.Format("msg.solutions.theSolutionCantBeLoaded", "The solution can't be loaded: {0}", why), checkEnvironment).Result.ConfigureAwait(true) == checkEnvironment)
                     {
                         OpenCheckEnvironment();
                     }
@@ -95,8 +96,8 @@ public sealed partial class ShellHost
 
             Workbench.Notifications.Show(
                 e.WillRestart ? NotificationSeverity.Warning : NotificationSeverity.Error,
-                e.WillRestart ? $"The build host stopped unexpectedly (exit code {e.ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "?"}). Reopening the solution…"
-                              : "The build host crashed repeatedly and was stopped. Reopen the solution to try again.");
+                e.WillRestart ? Localizer.Format("msg.solutions.theBuildHostStoppedUnexpectedly", "The build host stopped unexpectedly (exit code {0}). Reopening the solution…", e.ExitCode?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "?")
+                              : Localizer.Get("msg.solutions.theBuildHostCrashedRepeatedly", "The build host crashed repeatedly and was stopped. Reopen the solution to try again."));
         };
         Solutions.HostRestarted += (_, _) => Workbench.Notifications.Info(Localizer.Get("msg.solutions.theBuildHostRestartedAndThe", "The build host restarted and the solution was reopened."));
         UpdateSolutionStatus();
@@ -152,17 +153,18 @@ public sealed partial class ShellHost
         trusted ??= Trust.IsTrusted(folder) ? true : null;
         if (trusted is null)
         {
+            var trustAndOpen = Localizer.Get("msg.solutions.trustAndOpen", "Trust and Open");
+            var cancel = Localizer.Get("msg.solutions.cancel", "Cancel");
             var choice = await Dialogs.ShowAsync(new DialogRequest(
-                "Do you trust the authors of this folder?",
-                $"Opening a solution runs code from it: MSBuild evaluates its project files and imports, and restore runs NuGet package targets.\n\n{RemoteDisplay(folder)}\n\n"
-                + "Trust it to load projects and restore packages. Without trust, you see the solution's structure only.",
-                ["Trust and Open", "Open Without Trusting", "Cancel"])).ConfigureAwait(true);
-            if (choice.Button is null or "Cancel")
+                Localizer.Get("msg.solutions.doYouTrustTheAuthors", "Do you trust the authors of this folder?"),
+                Localizer.Format("msg.solutions.openingASolutionRunsCode", "Opening a solution runs code from it: MSBuild evaluates its project files and imports, and restore runs NuGet package targets.\n\n{0}\n\nTrust it to load projects and restore packages. Without trust, you see the solution's structure only.", RemoteDisplay(folder)),
+                [trustAndOpen, Localizer.Get("msg.solutions.openWithoutTrusting", "Open Without Trusting"), cancel])).ConfigureAwait(true);
+            if (choice.Button is null || choice.Button == cancel)
             {
                 return false;
             }
 
-            trusted = choice.Button == "Trust and Open";
+            trusted = choice.Button == trustAndOpen;
             if (trusted == true)
             {
                 Trust.Trust(folder);
@@ -218,7 +220,7 @@ public sealed partial class ShellHost
             if (!ReportHostRuntimeMissing(ex))
             {
                 // Not the IDE's own build host (CODALUS_BUILDHOST elsewhere), or nothing says it: the open's own error.
-                ReportError($"Could not open {Path.GetFileName(path)}: {ex.Message}");
+                ReportError(Localizer.Format("msg.solutions.couldNotOpen", "Could not open {0}: {1}", Path.GetFileName(path), ex.Message), BuildHostLog);
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException or IOException or System.ComponentModel.Win32Exception)
@@ -228,7 +230,7 @@ public sealed partial class ShellHost
             if (ex is not HostExitedException { ExitCode: SolutionService.NoSdkExitCode })
             {
                 // No SDK (exit 3): the crash handler's notification says why, with Check Environment; not twice.
-                ReportError($"Could not open {Path.GetFileName(path)}: {ex.Message}");
+                ReportError(Localizer.Format("msg.solutions.couldNotOpen", "Could not open {0}: {1}", Path.GetFileName(path), ex.Message), BuildHostLog);
             }
         }
 
@@ -329,7 +331,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        if (await Palette.ShowAsync(items, "Open a recent solution").ConfigureAwait(true) is { Tag: string path })
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.solutions.openARecentSolution", "Open a recent solution")).ConfigureAwait(true) is { Tag: string path })
         {
             await OpenRecentEntryAsync(path).ConfigureAwait(true); // checked as the start window's entries are (M56)
         }
@@ -346,9 +348,9 @@ public sealed partial class ShellHost
             return;
         }
 
-        var items = solution.Configurations.Select(c => new QuickPickItem(c.Name) { Tag = c, Detail = c == solution.Active ? "active" : null }).ToList();
+        var items = solution.Configurations.Select(c => new QuickPickItem(c.Name) { Tag = c, Detail = c == solution.Active ? Localizer.Get("msg.solutions.active", "active") : null }).ToList();
         var active = Math.Max(0, items.FindIndex(i => (SolutionConfigurationInfo)i.Tag! == solution.Active));
-        if (await Palette.ShowAsync(items, "Select the solution configuration", active).ConfigureAwait(true) is { Tag: SolutionConfigurationInfo picked } && picked != solution.Active)
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.solutions.selectTheSolutionConfiguration", "Select the solution configuration"), active).ConfigureAwait(true) is { Tag: SolutionConfigurationInfo picked } && picked != solution.Active)
         {
             await Solutions.SetConfigurationAsync(picked, CancellationToken.None).ConfigureAwait(true);
         }
@@ -510,11 +512,14 @@ public sealed partial class ShellHost
     {
         if (e.State == "failed")
         {
-            var notification = Workbench.Notifications.Error($"Restore failed{(e.Message is null ? "." : ": " + e.Message)}", "Show Output");
+            var showOutput = Localizer.Get("msg.solutions.showOutput", "Show Output");
+            var notification = Workbench.Notifications.Error(
+                e.Message is null ? Localizer.Get("msg.solutions.restoreFailed", "Restore failed.") : Localizer.Format("msg.solutions.restoreFailedWith", "Restore failed: {0}", e.Message),
+                showOutput);
             _ = notification.Result.ContinueWith(
                 t =>
                 {
-                    if (t.Result == "Show Output")
+                    if (t.Result == showOutput)
                     {
                         Ui.Post(() => Workbench.Output.Show(RestoreLog));
                     }
@@ -567,7 +572,7 @@ public sealed partial class ShellHost
             Workbench.StatusBar.Set(new StatusBarItem(ProgressItem, progress, StatusBarAlignment.Left, 40, source)
             {
                 Command = command,
-                Tooltip = command == "solution.trust" ? "Projects aren't loaded until you trust this folder (click to trust)" : null,
+                Tooltip = command == "solution.trust" ? Localizer.Get("msg.solutions.projectsNotLoadedUntilTrusted", "Projects aren't loaded until you trust this folder (click to trust)") : null,
             });
         }
     }

@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Codalus.Debugging;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Debugging.Remote;
 
@@ -140,7 +141,7 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
         var platform = parts.Length == 3 ? Platform(parts[1], parts[2]) : null;
         if (platform is null || (given ?? CodalusBundle(platform)) is not { } bundle)
         {
-            progress?.Report($"The Codalus debugger has no bundle here for {target.Display} ({answer["system ".Length..]}): netcoredbg debugs there.");
+            progress?.Report(Localizer.Format("msg.remoteDebuggers.noBundleForTarget", "The Codalus debugger has no bundle here for {0} ({1}): netcoredbg debugs there.", target.Display, answer["system ".Length..]));
             return null;
         }
 
@@ -158,7 +159,7 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
             return found[3..];
         }
 
-        if (!await consent($"The Codalus debugger ({id}, MIT) isn't on {target.Display}. Copy its {platform} bundle (with its own .NET runtime, about 40 MB there) to {folder}?").ConfigureAwait(false))
+        if (!await consent(Localizer.Format("msg.remoteDebuggers.copyCodalusDebugger", "The Codalus debugger ({0}, MIT) isn't on {1}. Copy its {2} bundle (with its own .NET runtime, about 40 MB there) to {3}?", id, target.Display, platform, folder)).ConfigureAwait(false))
         {
             throw new OperationCanceledException("The debugger wasn't copied.");
         }
@@ -166,7 +167,7 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
         var archive = bundle.IsArchive ? bundle.Path : await PackAsync(bundle.Path, cancellationToken, CodalusFolder).ConfigureAwait(false);
         try
         {
-            progress?.Report($"Copying the Codalus debugger to {target.Display}…");
+            progress?.Report(Localizer.Format("msg.remoteDebuggers.copyingTheCodalusDebugger", "Copying the Codalus debugger to {0}…", target.Display));
             await using var stream = File.OpenRead(archive);
             var install = await RemoteShell.RunAsync(
                 target,
@@ -213,7 +214,7 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
             throw new InvalidOperationException($"netcoredbg has no build for {target.Display} ({answer["missing ".Length..]}).");
         }
 
-        if (!await consent($"The debugger (netcoredbg {Version}, MIT) isn't on {target.Display}. Copy the {platform} build to {folder} there?").ConfigureAwait(false))
+        if (!await consent(Localizer.Format("msg.remoteDebuggers.copyNetcoredbg", "The debugger (netcoredbg {0}, MIT) isn't on {1}. Copy the {2} build to {3} there?", Version, target.Display, platform, folder)).ConfigureAwait(false))
         {
             throw new OperationCanceledException("The debugger wasn't copied.");
         }
@@ -221,7 +222,7 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
         var archive = await ArchiveAsync(platform, progress, cancellationToken).ConfigureAwait(false);
         try
         {
-            progress?.Report($"Copying netcoredbg to {target.Display}…");
+            progress?.Report(Localizer.Format("msg.remoteDebuggers.copyingNetcoredbg", "Copying netcoredbg to {0}…", target.Display));
             await using var stream = File.OpenRead(archive.Path);
             var install = await RemoteShell.RunAsync(
                 target,
@@ -300,7 +301,7 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
     private async Task DownloadAsync(string asset, string sha256, string target, IProgress<string>? progress, CancellationToken cancellationToken)
     {
         var url = $"https://github.com/Samsung/netcoredbg/releases/download/{Version}/{asset}";
-        progress?.Report($"Downloading {url}…");
+        progress?.Report(Localizer.Format("msg.remoteDebuggers.downloading", "Downloading {0}…", url));
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var temporary = target + ".download";
         var client = http ?? new HttpClient();

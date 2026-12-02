@@ -86,7 +86,7 @@ public sealed partial class ShellHost
         }
 
         // With several repositories, the title says whose history it is; its commands run there.
-        title ??= "History";
+        title ??= Localizer.Get("msg.gitDepth.history", "History");
         if (git != Git || GitChanges.IsAllRepositories)
         {
             title = $"{title} ({git.Name})";
@@ -118,6 +118,20 @@ public sealed partial class ShellHost
         return path is null
             ? Task.CompletedTask
             : ShowHistoryAsync(new GitLogQuery { Path = path }, "History: " + Path.GetFileName(path));
+    }
+
+    /// <summary>
+    /// Peek Change (ADR 0008): the working-tree diff under the caret's change in the active editor, as a change marker's
+    /// click opens it; closes it when it is open there. The status bar says so when the line has no change.
+    /// </summary>
+    public Task PeekChangeAsync()
+    {
+        if (ActiveEditor?.View is { } view && !view.ToggleChangePeek())
+        {
+            StatusBar.ShowMessage(Localizer.Get("msg.gitDepth.noChangeOnThisLine", "This line has no changes to peek at."), TimeSpan.FromSeconds(4));
+        }
+
+        return Task.CompletedTask;
     }
 
     /// <summary>The commits that changed the selected lines (or the caret's line).</summary>
@@ -161,16 +175,17 @@ public sealed partial class ShellHost
             return;
         }
 
-        var items = new List<QuickPickItem> { new("HEAD") { Tag = "HEAD", Detail = "the last commit" } };
-        items.AddRange((await Repo.BranchesAsync().ConfigureAwait(true)).Where(b => !b.IsCurrent).Select(b => new QuickPickItem(b.Name) { Tag = b.Name, Detail = b.IsRemote ? "remote branch" : "branch" }));
-        items.AddRange((await Repo.TagsAsync().ConfigureAwait(true)).Select(t => new QuickPickItem(t.Name) { Tag = t.Name, Detail = "tag" }));
-        items.Add(new QuickPickItem("Another Commit…") { Tag = "commit" });
-        var picked = await Palette.ShowAsync(items, $"Compare {model.Name} with").ConfigureAwait(true);
+        var items = new List<QuickPickItem> { new("HEAD") { Tag = "HEAD", Detail = Localizer.Get("msg.gitDepth.theLastCommit", "the last commit") } };
+        items.AddRange((await Repo.BranchesAsync().ConfigureAwait(true)).Where(b => !b.IsCurrent).Select(b => new QuickPickItem(b.Name) { Tag = b.Name, Detail = b.IsRemote ? Localizer.Get("msg.gitDepth.remoteBranch", "remote branch") : Localizer.Get("msg.gitDepth.branch", "branch") }));
+        items.AddRange((await Repo.TagsAsync().ConfigureAwait(true)).Select(t => new QuickPickItem(t.Name) { Tag = t.Name, Detail = Localizer.Get("msg.gitDepth.tag", "tag") }));
+        items.Add(new QuickPickItem(Localizer.Get("msg.gitDepth.anotherCommit", "Another Commit…")) { Tag = "commit" });
+        var picked = await Palette.ShowAsync(items, Localizer.Format("msg.gitDepth.compareWith", "Compare {0} with", model.Name)).ConfigureAwait(true);
         var revision = picked?.Tag as string;
         if (revision == "commit")
         {
-            var answer = await Dialogs.ShowAsync(new DialogRequest("Compare with Commit", "A commit hash or revision (main~3, v1.0^…):", ["Compare", "Cancel"]) { Input = string.Empty }).ConfigureAwait(true);
-            revision = answer is { Button: "Compare", Input: { Length: > 0 } input } ? input.Trim() : null;
+            var compare = Localizer.Get("msg.gitDepth.compare", "Compare");
+            var answer = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.gitDepth.compareWithCommit", "Compare with Commit"), Localizer.Get("msg.gitDepth.aCommitHashOrRevision", "A commit hash or revision (main~3, v1.0^…):"), [compare, Localizer.Get("msg.gitDepth.cancel", "Cancel")]) { Input = string.Empty }).ConfigureAwait(true);
+            revision = answer.Button == compare && answer.Input is { Length: > 0 } input ? input.Trim() : null;
         }
 
         if (revision is null)
@@ -185,7 +200,7 @@ public sealed partial class ShellHost
 
         var path = model.Path;
         var git = Git.ServiceFor(path);
-        await OpenRevisionDiffAsync(path, $"{revision}↔{path}", revision, async () => await git.ShowAsync(path, revision).ConfigureAwait(true) ?? string.Empty, "Working tree", () => Task.FromResult(model.Text.Text)).ConfigureAwait(true);
+        await OpenRevisionDiffAsync(path, $"{revision}↔{path}", revision, async () => await git.ShowAsync(path, revision).ConfigureAwait(true) ?? string.Empty, Localizer.Get("msg.gitDepth.workingTree", "Working tree"), () => Task.FromResult(model.Text.Text)).ConfigureAwait(true);
     });
 
     private async Task OpenRevisionDiffAsync(string path, string key, string oldTitle, Func<Task<string>> oldText, string newTitle, Func<Task<string>> newText)
@@ -208,7 +223,7 @@ public sealed partial class ShellHost
                 await Repo.CheckoutAsync(commit.Hash).ConfigureAwait(true);
                 break;
             case "branch":
-                if (await AskNameAsync("New Branch", $"A new branch at {commit.ShortHash} (and switch to it):", "Create") is { } branch)
+                if (await AskNameAsync(Localizer.Get("msg.gitDepth.newBranch", "New Branch"), Localizer.Format("msg.gitDepth.aNewBranchAtAndSwitch", "A new branch at {0} (and switch to it):", commit.ShortHash), Localizer.Get("msg.gitDepth.create", "Create")) is { } branch)
                 {
                     await Repo.CreateBranchAtAsync(branch, commit.Hash, switchTo: true).ConfigureAwait(true);
                 }
@@ -218,20 +233,22 @@ public sealed partial class ShellHost
                 await CreateTagAsync(commit.Hash).ConfigureAwait(true);
                 break;
             case "cherryPick":
-                await StopOnConflictAsync(() => Repo.CherryPickAsync(commit.Hash), "Cherry-picking").ConfigureAwait(true);
+                await StopOnConflictAsync(() => Repo.CherryPickAsync(commit.Hash), Localizer.Get("msg.gitDepth.cherryPicking", "Cherry-picking")).ConfigureAwait(true);
                 break;
             case "revert":
-                await StopOnConflictAsync(() => Repo.RevertAsync(commit.Hash), "Reverting").ConfigureAwait(true);
+                await StopOnConflictAsync(() => Repo.RevertAsync(commit.Hash), Localizer.Get("msg.gitDepth.reverting", "Reverting")).ConfigureAwait(true);
                 break;
             case "reset-soft" or "reset-mixed":
                 await Repo.ResetAsync(commit.Hash, action[6..]).ConfigureAwait(true);
                 break;
             case "reset-hard":
+                var reset = Localizer.Get("msg.gitDepth.reset", "Reset");
+                var cancelReset = Localizer.Get("msg.gitDepth.cancel", "Cancel");
                 var answer = await Dialogs.ShowAsync(new DialogRequest(
-                    $"Reset {Repo.Status?.Branch ?? "HEAD"} to {commit.ShortHash}?",
-                    "Every uncommitted change will be lost, and the commits after it leave the branch.",
-                    ["Reset", "Cancel"]) { DefaultButton = "Cancel" }).ConfigureAwait(true);
-                if (answer.Button == "Reset")
+                    Localizer.Format("msg.gitDepth.resetTo", "Reset {0} to {1}?", Repo.Status?.Branch ?? "HEAD", commit.ShortHash),
+                    Localizer.Get("msg.gitDepth.everyUncommittedChangeWillBeLost", "Every uncommitted change will be lost, and the commits after it leave the branch."),
+                    [reset, cancelReset]) { DefaultButton = cancelReset }).ConfigureAwait(true);
+                if (answer.Button == reset)
                 {
                     await Repo.ResetAsync(commit.Hash, "hard").ConfigureAwait(true);
                 }
@@ -276,11 +293,11 @@ public sealed partial class ShellHost
 
     private async Task<string?> AskNameAsync(string title, string message, string button, string initial = "")
     {
-        var answer = await Dialogs.ShowAsync(new DialogRequest(title, message, [button, "Cancel"])
+        var answer = await Dialogs.ShowAsync(new DialogRequest(title, message, [button, Localizer.Get("msg.gitDepth.cancel", "Cancel")])
         {
             Input = initial,
-            Validate = name => string.IsNullOrWhiteSpace(name) ? "Enter a name."
-                : name.Any(c => char.IsWhiteSpace(c) || c is '~' or '^' or ':' or '?' or '*' or '[' or '\\') || name.Contains("..", StringComparison.Ordinal) ? "Not a valid name."
+            Validate = name => string.IsNullOrWhiteSpace(name) ? Localizer.Get("msg.gitDepth.enterAName", "Enter a name.")
+                : name.Any(c => char.IsWhiteSpace(c) || c is '~' or '^' or ':' or '?' or '*' or '[' or '\\') || name.Contains("..", StringComparison.Ordinal) ? Localizer.Get("msg.gitDepth.notAValidName", "Not a valid name.")
                 : null,
         }).ConfigureAwait(true);
         return answer.Button == button ? answer.Input?.Trim() : null;
@@ -295,7 +312,7 @@ public sealed partial class ShellHost
             throw new GitException("Resolve the conflicts first (open each in the merge editor, or stage it).", -1);
         }
 
-        await StopOnConflictAsync(() => Repo.ContinueAsync(), "Continuing").ConfigureAwait(true);
+        await StopOnConflictAsync(() => Repo.ContinueAsync(), Localizer.Get("msg.gitDepth.continuing", "Continuing")).ConfigureAwait(true);
         await RefreshHistoryAsync().ConfigureAwait(true);
     }));
 
@@ -305,7 +322,7 @@ public sealed partial class ShellHost
         await RefreshHistoryAsync().ConfigureAwait(true);
     }));
 
-    public Task SkipOperationAsync() => InRepositoryAsync(_repository.Value ?? OperationRepository(), () => GitActionAsync(() => StopOnConflictAsync(() => Repo.SkipAsync(), "Continuing")));
+    public Task SkipOperationAsync() => InRepositoryAsync(_repository.Value ?? OperationRepository(), () => GitActionAsync(() => StopOnConflictAsync(() => Repo.SkipAsync(), Localizer.Get("msg.gitDepth.continuing", "Continuing"))));
 
     /// <summary>Opens a conflicted file in the merge editor.</summary>
     public Task<MergeEditorDocument?> OpenMergeEditorAsync(string path) => GitActionResultAsync(async () =>
@@ -485,12 +502,13 @@ public sealed partial class ShellHost
 
     public Task StashAsync() => GitChanges.IsAllRepositories && _repository.Value is null ? StashAllRepositoriesAsync() : GitActionAsync(async () =>
     {
-        var answer = await Dialogs.ShowAsync(new DialogRequest("Stash Changes", "A message for the stash (optional):", ["Stash", "Cancel"])
+        var stashButton = Localizer.Get("msg.gitDepth.stash", "Stash");
+        var answer = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.gitDepth.stashChanges", "Stash Changes"), Localizer.Get("msg.gitDepth.aMessageForTheStashOptional", "A message for the stash (optional):"), [stashButton, Localizer.Get("msg.gitDepth.cancel", "Cancel")])
         {
             Input = string.Empty,
-            Choices = [new DialogChoice("untracked", "Include untracked files", false)],
+            Choices = [new DialogChoice("untracked", Localizer.Get("msg.gitDepth.includeUntrackedFiles", "Include untracked files"), false)],
         }).ConfigureAwait(true);
-        if (answer.Button == "Stash")
+        if (answer.Button == stashButton)
         {
             await Repo.StashAsync(answer.Input?.Trim(), answer.Checked.Contains("untracked")).ConfigureAwait(true);
             StatusBar.ShowMessage(Localizer.Get("msg.gitDepth.changesStashed", "Changes stashed."), TimeSpan.FromSeconds(4));
@@ -507,12 +525,12 @@ public sealed partial class ShellHost
             return;
         }
 
-        if (await Palette.ShowAsync([.. stashes.Select(s => new QuickPickItem(s.Message) { Detail = s.Name, Tag = s })], "Stashes").ConfigureAwait(true) is not { Tag: GitStash stash })
+        if (await Palette.ShowAsync([.. stashes.Select(s => new QuickPickItem(s.Message) { Detail = s.Name, Tag = s })], Localizer.Get("msg.gitDepth.stashes", "Stashes")).ConfigureAwait(true) is not { Tag: GitStash stash })
         {
             return;
         }
 
-        switch ((await Palette.ShowAsync([new("Apply") { Tag = "apply" }, new("Pop (apply and drop)") { Tag = "pop" }, new("Drop") { Tag = "drop" }], stash.Message).ConfigureAwait(true))?.Tag)
+        switch ((await Palette.ShowAsync([new(Localizer.Get("msg.gitDepth.apply", "Apply")) { Tag = "apply" }, new(Localizer.Get("msg.gitDepth.popApplyAndDrop", "Pop (apply and drop)")) { Tag = "pop" }, new(Localizer.Get("msg.gitDepth.drop", "Drop")) { Tag = "drop" }], stash.Message).ConfigureAwait(true))?.Tag)
         {
             case "apply":
                 await Repo.ApplyStashAsync(stash, pop: false).ConfigureAwait(true);
@@ -534,11 +552,13 @@ public sealed partial class ShellHost
             return;
         }
 
+        var drop = Localizer.Get("msg.gitDepth.drop", "Drop");
+        var cancel = Localizer.Get("msg.gitDepth.cancel", "Cancel");
         var choice = await Dialogs.ShowAsync(new DialogRequest(
             Localizer.Format("msg.gitDepth.dropStash", "Drop {0}?", stash.Name),
             Localizer.Format("msg.gitDepth.theStashWillBeDeleted", "“{0}” will be deleted.", stash.Message),
-            ["Drop", "Cancel"]) { DefaultButton = "Cancel" }).ConfigureAwait(true);
-        if (choice.Button == "Drop")
+            [drop, cancel]) { DefaultButton = cancel }).ConfigureAwait(true);
+        if (choice.Button == drop)
         {
             await Repo.DropStashAsync(stash).ConfigureAwait(true);
         }
@@ -554,11 +574,13 @@ public sealed partial class ShellHost
             return;
         }
 
+        var dropAll = Localizer.Get("msg.gitDepth.dropAll", "Drop All");
+        var cancel = Localizer.Get("msg.gitDepth.cancel", "Cancel");
         var choice = await Dialogs.ShowAsync(new DialogRequest(
             Localizer.Get("msg.gitDepth.dropAllStashes", "Drop all stashes?"),
             Localizer.Format("msg.gitDepth.allStashesWillBeDeleted", "{0} stash(es) will be deleted. This can't be undone.", count.ToString(CultureInfo.CurrentCulture)),
-            ["Drop All", "Cancel"]) { DefaultButton = "Cancel" }).ConfigureAwait(true);
-        if (choice.Button == "Drop All")
+            [dropAll, cancel]) { DefaultButton = cancel }).ConfigureAwait(true);
+        if (choice.Button == dropAll)
         {
             await Repo.ClearStashesAsync().ConfigureAwait(true);
         }
@@ -569,9 +591,9 @@ public sealed partial class ShellHost
     public Task RebaseAsync() => GitActionAsync(async () =>
     {
         var branches = (await Repo.BranchesAsync().ConfigureAwait(true)).Where(b => !b.IsCurrent).ToList();
-        if (await Palette.ShowAsync([.. branches.Select(b => new QuickPickItem(b.Name) { Tag = b.Name, Detail = b.IsRemote ? "remote" : null })], $"Rebase {Repo.Status?.Branch ?? "HEAD"} onto").ConfigureAwait(true) is { Tag: string onto })
+        if (await Palette.ShowAsync([.. branches.Select(b => new QuickPickItem(b.Name) { Tag = b.Name, Detail = b.IsRemote ? Localizer.Get("msg.gitDepth.remote", "remote") : null })], Localizer.Format("msg.gitDepth.rebaseOnto", "Rebase {0} onto", Repo.Status?.Branch ?? "HEAD")).ConfigureAwait(true) is { Tag: string onto })
         {
-            await StopOnConflictAsync(() => Repo.RebaseAsync(onto), "The rebase").ConfigureAwait(true);
+            await StopOnConflictAsync(() => Repo.RebaseAsync(onto), Localizer.Get("msg.gitDepth.theRebase", "The rebase")).ConfigureAwait(true);
             await RefreshHistoryAsync().ConfigureAwait(true);
         }
     });
@@ -580,9 +602,9 @@ public sealed partial class ShellHost
     public Task InteractiveRebaseAsync() => GitActionAsync(async () =>
     {
         var branches = (await Repo.BranchesAsync().ConfigureAwait(true)).Where(b => !b.IsCurrent).ToList();
-        var items = new List<QuickPickItem> { new("HEAD~5") { Tag = "HEAD~5", Detail = "the last five commits" } };
-        items.AddRange(branches.Select(b => new QuickPickItem(b.Name) { Tag = b.Name, Detail = b.IsRemote ? "remote" : null }));
-        if (await Palette.ShowAsync(items, "Rebase interactively onto (or pick a commit in the history)").ConfigureAwait(true) is { Tag: string onto })
+        var items = new List<QuickPickItem> { new("HEAD~5") { Tag = "HEAD~5", Detail = Localizer.Get("msg.gitDepth.theLastFiveCommits", "the last five commits") } };
+        items.AddRange(branches.Select(b => new QuickPickItem(b.Name) { Tag = b.Name, Detail = b.IsRemote ? Localizer.Get("msg.gitDepth.remote", "remote") : null }));
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.gitDepth.rebaseInteractivelyOnto", "Rebase interactively onto (or pick a commit in the history)")).ConfigureAwait(true) is { Tag: string onto })
         {
             await InteractiveRebaseAsync(onto, onto).ConfigureAwait(true);
         }
@@ -635,32 +657,33 @@ public sealed partial class ShellHost
 
     private async Task CreateTagAsync(string? hash)
     {
-        var answer = await Dialogs.ShowAsync(new DialogRequest("Create Tag", $"A tag at {(hash is null ? "HEAD" : hash[..Math.Min(8, hash.Length)])} (a message makes it annotated):", ["Create", "Cancel"])
+        var create = Localizer.Get("msg.gitDepth.create", "Create");
+        var answer = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.gitDepth.createTag", "Create Tag"), Localizer.Format("msg.gitDepth.aTagAtAMessageMakesIt", "A tag at {0} (a message makes it annotated):", hash is null ? "HEAD" : hash[..Math.Min(8, hash.Length)]), [create, Localizer.Get("msg.gitDepth.cancel", "Cancel")])
         {
             Input = string.Empty,
-            Validate = name => string.IsNullOrWhiteSpace(name) || name.Any(char.IsWhiteSpace) ? "Enter a name without spaces." : null,
+            Validate = name => string.IsNullOrWhiteSpace(name) || name.Any(char.IsWhiteSpace) ? Localizer.Get("msg.gitDepth.enterANameWithoutSpaces", "Enter a name without spaces.") : null,
         }).ConfigureAwait(true);
-        if (answer is not { Button: "Create", Input: { } name })
+        if (answer.Button != create || answer.Input is not { } name)
         {
             return;
         }
 
-        var message = await Dialogs.ShowAsync(new DialogRequest("Tag Message", $"A message for {name.Trim()} (empty: a lightweight tag):", ["OK"]) { Input = string.Empty }).ConfigureAwait(true);
+        var message = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.gitDepth.tagMessage", "Tag Message"), Localizer.Format("msg.gitDepth.aMessageForEmptyALightweight", "A message for {0} (empty: a lightweight tag):", name.Trim()), [Localizer.Get("msg.gitDepth.ok", "OK")]) { Input = string.Empty }).ConfigureAwait(true);
         await Repo.CreateTagAsync(name.Trim(), hash, message.Input?.Trim()).ConfigureAwait(true);
     }
 
     /// <summary>Tags: create, push, delete.</summary>
     public Task ManageTagsAsync() => GitActionAsync(async () =>
     {
-        var items = new List<QuickPickItem> { new("+ Create Tag…") { Tag = "create" } };
+        var items = new List<QuickPickItem> { new(Localizer.Get("msg.gitDepth.createTagItem", "+ Create Tag…")) { Tag = "create" } };
         items.AddRange((await Repo.TagsAsync().ConfigureAwait(true)).Select(t => new QuickPickItem(t.Name) { Tag = t, Detail = t.Message ?? t.Commit[..Math.Min(8, t.Commit.Length)] }));
-        switch (await Palette.ShowAsync(items, "Tags").ConfigureAwait(true))
+        switch (await Palette.ShowAsync(items, Localizer.Get("msg.gitDepth.tags", "Tags")).ConfigureAwait(true))
         {
             case { Tag: "create" }:
                 await CreateTagAsync(null).ConfigureAwait(true);
                 break;
             case { Tag: GitTag tag }:
-                switch ((await Palette.ShowAsync([new("Push to origin") { Tag = "push" }, new("Delete") { Tag = "delete" }, new("Delete from origin") { Tag = "deleteRemote" }], tag.Name).ConfigureAwait(true))?.Tag)
+                switch ((await Palette.ShowAsync([new(Localizer.Get("msg.gitDepth.pushToOrigin", "Push to origin")) { Tag = "push" }, new(Localizer.Get("msg.gitDepth.delete", "Delete")) { Tag = "delete" }, new(Localizer.Get("msg.gitDepth.deleteFromOrigin", "Delete from origin")) { Tag = "deleteRemote" }], tag.Name).ConfigureAwait(true))?.Tag)
                 {
                     case "push":
                         await Repo.PushTagAsync(tag.Name).ConfigureAwait(true);
@@ -680,30 +703,34 @@ public sealed partial class ShellHost
     /// <summary>Remotes: add, rename, change the URL, remove.</summary>
     public Task ManageRemotesAsync() => GitActionAsync(async () =>
     {
-        var items = new List<QuickPickItem> { new("+ Add Remote…") { Tag = "add" } };
+        var items = new List<QuickPickItem> { new(Localizer.Get("msg.gitDepth.addRemoteItem", "+ Add Remote…")) { Tag = "add" } };
         items.AddRange((await Repo.RemotesAsync().ConfigureAwait(true)).Select(r => new QuickPickItem(r.Name) { Tag = r, Detail = r.FetchUrl }));
-        switch (await Palette.ShowAsync(items, "Remotes").ConfigureAwait(true))
+        switch (await Palette.ShowAsync(items, Localizer.Get("msg.gitDepth.remotes", "Remotes")).ConfigureAwait(true))
         {
             case { Tag: "add" }:
-                if (await AskNameAsync("Add Remote", "The remote's name:", "Next", "origin") is { } name
-                    && await Dialogs.ShowAsync(new DialogRequest("Add Remote", $"The URL of {name}:", ["Add", "Cancel"]) { Input = string.Empty }).ConfigureAwait(true) is { Button: "Add", Input: { Length: > 0 } url })
+                var add = Localizer.Get("msg.gitDepth.add", "Add");
+                if (await AskNameAsync(Localizer.Get("msg.gitDepth.addRemote", "Add Remote"), Localizer.Get("msg.gitDepth.theRemotesName", "The remote's name:"), Localizer.Get("msg.gitDepth.next", "Next"), "origin") is { } name
+                    && await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.gitDepth.addRemote", "Add Remote"), Localizer.Format("msg.gitDepth.theUrlOf", "The URL of {0}:", name), [add, Localizer.Get("msg.gitDepth.cancel", "Cancel")]) { Input = string.Empty }).ConfigureAwait(true) is { Button: var addButton, Input: { Length: > 0 } url }
+                    && addButton == add)
                 {
                     await Repo.AddRemoteAsync(name, url.Trim()).ConfigureAwait(true);
                 }
 
                 break;
             case { Tag: GitRemote remote }:
-                switch ((await Palette.ShowAsync([new("Rename…") { Tag = "rename" }, new("Change URL…") { Tag = "url" }, new("Remove") { Tag = "remove" }], remote.Name).ConfigureAwait(true))?.Tag)
+                switch ((await Palette.ShowAsync([new(Localizer.Get("msg.gitDepth.renameItem", "Rename…")) { Tag = "rename" }, new(Localizer.Get("msg.gitDepth.changeUrlItem", "Change URL…")) { Tag = "url" }, new(Localizer.Get("msg.gitDepth.remove", "Remove")) { Tag = "remove" }], remote.Name).ConfigureAwait(true))?.Tag)
                 {
                     case "rename":
-                        if (await AskNameAsync("Rename Remote", $"A new name for {remote.Name}:", "Rename", remote.Name) is { } newName)
+                        if (await AskNameAsync(Localizer.Get("msg.gitDepth.renameRemote", "Rename Remote"), Localizer.Format("msg.gitDepth.aNewNameFor", "A new name for {0}:", remote.Name), Localizer.Get("msg.gitDepth.rename", "Rename"), remote.Name) is { } newName)
                         {
                             await Repo.RenameRemoteAsync(remote.Name, newName).ConfigureAwait(true);
                         }
 
                         break;
                     case "url":
-                        if (await Dialogs.ShowAsync(new DialogRequest("Change URL", $"The URL of {remote.Name}:", ["Change", "Cancel"]) { Input = remote.FetchUrl }).ConfigureAwait(true) is { Button: "Change", Input: { Length: > 0 } newUrl })
+                        var change = Localizer.Get("msg.gitDepth.change", "Change");
+                        if (await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.gitDepth.changeUrl", "Change URL"), Localizer.Format("msg.gitDepth.theUrlOf", "The URL of {0}:", remote.Name), [change, Localizer.Get("msg.gitDepth.cancel", "Cancel")]) { Input = remote.FetchUrl }).ConfigureAwait(true) is { Button: var changeButton, Input: { Length: > 0 } newUrl }
+                            && changeButton == change)
                         {
                             await Repo.SetRemoteUrlAsync(remote.Name, newUrl.Trim()).ConfigureAwait(true);
                         }
@@ -725,16 +752,19 @@ public sealed partial class ShellHost
     /// <summary>Clones a repository, then opens its solution when it has one.</summary>
     public async Task CloneRepositoryAsync()
     {
-        var url = await Dialogs.ShowAsync(new DialogRequest("Clone Repository", "The repository's URL:", ["Next", "Cancel"]) { Input = string.Empty }).ConfigureAwait(true);
-        if (url is not { Button: "Next", Input: { Length: > 0 } address })
+        var next = Localizer.Get("msg.gitDepth.next", "Next");
+        var cancel = Localizer.Get("msg.gitDepth.cancel", "Cancel");
+        var url = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.gitDepth.cloneRepository", "Clone Repository"), Localizer.Get("msg.gitDepth.theRepositorysUrl", "The repository's URL:"), [next, cancel]) { Input = string.Empty }).ConfigureAwait(true);
+        if (url.Button != next || url.Input is not { Length: > 0 } address)
         {
             return;
         }
 
         var name = Path.GetFileNameWithoutExtension(address.Trim().TrimEnd('/'));
         var parent = Solutions.Solution is { } solution ? Path.GetDirectoryName(solution.Directory)! : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "source", "repos");
-        var target = await Dialogs.ShowAsync(new DialogRequest("Clone Repository", "Clone into:", ["Clone", "Cancel"]) { Input = Path.Combine(parent, name) }).ConfigureAwait(true);
-        if (target is not { Button: "Clone", Input: { Length: > 0 } destination })
+        var clone = Localizer.Get("msg.gitDepth.clone", "Clone");
+        var target = await Dialogs.ShowAsync(new DialogRequest(Localizer.Get("msg.gitDepth.cloneRepository", "Clone Repository"), Localizer.Get("msg.gitDepth.cloneInto", "Clone into:"), [clone, cancel]) { Input = Path.Combine(parent, name) }).ConfigureAwait(true);
+        if (target.Button != clone || target.Input is not { Length: > 0 } destination)
         {
             return;
         }
@@ -761,7 +791,9 @@ public sealed partial class ShellHost
         }
         else
         {
-            Workbench.Notifications.Info($"Cloned into {destination.Trim()}." + (solutions.Count == 0 ? " It has no solution at its root; open one with File → Open." : " Open one of its solutions with File → Open."));
+            Workbench.Notifications.Info(solutions.Count == 0
+                ? Localizer.Format("msg.gitDepth.clonedIntoItHasNoSolution", "Cloned into {0}. It has no solution at its root; open one with File → Open.", destination.Trim())
+                : Localizer.Format("msg.gitDepth.clonedIntoOpenOneOfIts", "Cloned into {0}. Open one of its solutions with File → Open.", destination.Trim()));
         }
     }
 
@@ -797,5 +829,5 @@ public sealed partial class ShellHost
     public Task AddToGitignoreAsync() =>
         Explorer.Selected?.Node.Path is { } path ? GitActionAsync(() => Git.ServiceFor(path).IgnoreAsync(path)) : Task.CompletedTask;
 
-    public Task UpdateSubmodulesAsync() => GitActionAsync(() => Repo.UpdateSubmodulesAsync(), "Updating submodules…");
+    public Task UpdateSubmodulesAsync() => GitActionAsync(() => Repo.UpdateSubmodulesAsync(), Localizer.Get("msg.gitDepth.updatingSubmodules", "Updating submodules…"));
 }

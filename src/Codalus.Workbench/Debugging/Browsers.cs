@@ -140,6 +140,96 @@ public static class Browsers
             .FirstOrDefault();
     }
 
+    /// <summary>How many profiles <see cref="FreeProfile"/> tries: as many pages as a session can hold, and more.</summary>
+    private const int MaxProfiles = 64;
+
+    /// <summary>
+    /// The profile a new debugging browser starts on (#622): <paramref name="baseFolder"/>, or else the first of
+    /// <c>baseFolder-2</c>, <c>baseFolder-3</c>… that <paramref name="taken"/> doesn't name and no running browser holds
+    /// (<paramref name="inUse"/>, <see cref="ProfileInUse"/> by default). A Chromium browser started on a profile that
+    /// another one holds hands its page to that one and exits, so js-debug never connects to it and its launch times out.
+    /// </summary>
+    public static string FreeProfile(string baseFolder, Func<string, bool> taken, Func<string, bool>? inUse = null)
+    {
+        inUse ??= ProfileInUse;
+        for (var n = 1; n <= MaxProfiles; n++)
+        {
+            var folder = n == 1 ? baseFolder : baseFolder + "-" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!taken(folder) && !inUse(folder))
+            {
+                return folder;
+            }
+        }
+
+        return baseFolder; // every one is held: the page opens in the first's browser, as before
+    }
+
+    /// <summary>
+    /// Whether a running Chromium browser holds the profile in <paramref name="profile"/>: on Windows it keeps the
+    /// profile's <c>lockfile</c> open; elsewhere its <c>SingletonLock</c> is a link to <c>host-pid</c>, which a browser
+    /// that crashed leaves behind.
+    /// </summary>
+    public static bool ProfileInUse(string profile)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var lockFile = Path.Combine(profile, "lockfile");
+                if (!File.Exists(lockFile))
+                {
+                    return false;
+                }
+
+                using (new FileStream(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    return false; // left behind by a browser that ended
+                }
+            }
+
+            return new FileInfo(Path.Combine(profile, "SingletonLock")).LinkTarget is { } target
+                && SingletonLockHeld(target, Environment.MachineName, IsRunning);
+        }
+        catch (FileNotFoundException)
+        {
+            return false; // the browser ended meanwhile
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true; // the browser keeps it open
+        }
+    }
+
+    /// <summary>
+    /// Whether a <c>SingletonLock</c> pointing at <paramref name="target"/> (<c>host-pid</c>) is held: by a process that
+    /// runs on this machine (<paramref name="machine"/>), or by a browser on another (a home folder that machines share).
+    /// </summary>
+    internal static bool SingletonLockHeld(string target, string machine, Func<int, bool> isRunning)
+    {
+        var dash = target.LastIndexOf('-');
+        if (dash <= 0 || !int.TryParse(target.AsSpan(dash + 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var processId))
+        {
+            return true; // a form it doesn't know: taken, to be safe
+        }
+
+        // Chromium writes the full host name, .NET the part before the first dot.
+        static string Short(string host) => host.Split('.')[0];
+        return !string.Equals(Short(target[..dash]), Short(machine), StringComparison.OrdinalIgnoreCase) || isRunning(processId);
+    }
+
+    private static bool IsRunning(int processId)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(processId);
+            return !process.HasExited;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// The script that starts the Flatpak <paramref name="app"/> with read and write access to
     /// <paramref name="profileFolder"/> (and read access to <paramref name="pageFolder"/>), passing its own arguments on.

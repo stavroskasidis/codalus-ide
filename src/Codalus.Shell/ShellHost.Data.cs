@@ -44,8 +44,8 @@ public sealed partial class ShellHost
         Data.Log += (_, line) => DataLog.AppendLine(line);
         Data.Changed += (_, _) => Ui.Post(SyncDataTree);
         Data.HostCrashed += (_, restarting) => Ui.Post(() => Workbench.Notifications.Warning(restarting
-            ? "The data host stopped unexpectedly and is restarting; running queries were canceled."
-            : "The data host keeps crashing and was stopped. Reopen the Database Explorer to try again."));
+            ? Localizer.Get("msg.data.hostRestarting", "The data host stopped unexpectedly and is restarting; running queries were canceled.")
+            : Localizer.Get("msg.data.hostKeepsCrashing", "The data host keeps crashing and was stopped. Reopen the Database Explorer to try again.")));
         DbExplorer.SelectionChanged += (_, node) => Workbench.Context.Set("dataNodeKind", node?.Kind);
         _connectionDiscovery = Debouncer(() => _ = DiscoverConnectionsInBackgroundAsync(), TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(3));
         Solutions.SolutionChanged += (_, _) => _connectionDiscovery.Request();
@@ -167,7 +167,7 @@ public sealed partial class ShellHost
 
         if (Data.DiscoveredConnections.Count > 0)
         {
-            var group = new DbNodeViewModel(DbNodeKinds.Group, "From the solution", "solution") { Tooltip = "Connection strings in the solution's appsettings files, user secrets and Aspire AppHost" };
+            var group = new DbNodeViewModel(DbNodeKinds.Group, Localizer.Get("msg.data.fromTheSolution", "From the solution"), "solution") { Tooltip = Localizer.Get("msg.data.fromTheSolutionTooltip", "Connection strings in the solution's appsettings files, user secrets and Aspire AppHost") };
             foreach (var connection in Data.DiscoveredConnections)
             {
                 group.Children.Add(ConnectionNode(connection));
@@ -177,7 +177,7 @@ public sealed partial class ShellHost
             DbExplorer.Roots.Add(group);
         }
 
-        DbExplorer.Message = DbExplorer.Roots.Count == 0 ? "No connections yet. Add one, or open a solution whose appsettings files or user secrets have connection strings." : null;
+        DbExplorer.Message = DbExplorer.Roots.Count == 0 ? Localizer.Get("msg.data.noConnectionsYet", "No connections yet. Add one, or open a solution whose appsettings files or user secrets have connection strings.") : null;
     }
 
     private DbNodeViewModel ConnectionNode(DataConnection connection) =>
@@ -208,7 +208,7 @@ public sealed partial class ShellHost
             {
                 ConnectionId = connection.Id,
                 Database = isCurrent ? null : database,
-                Description = isCurrent ? "current" : null,
+                Description = isCurrent ? Localizer.Get("msg.data.current", "current") : null,
             };
             node.Children.Add(child);
             if (isCurrent)
@@ -223,7 +223,7 @@ public sealed partial class ShellHost
     {
         var schema = await Data.SchemaAsync(id, database, refresh: false, CancellationToken.None).ConfigureAwait(true);
         node.Children.Clear();
-        foreach (var (kind, title, icon) in new[] { (DbObjectKinds.Table, "Tables", "table"), (DbObjectKinds.View, "Views", "view"), (DbObjectKinds.Procedure, "Procedures", "procedure"), (DbObjectKinds.Function, "Functions", "function") })
+        foreach (var (kind, title, icon) in new[] { (DbObjectKinds.Table, Localizer.Get("msg.data.tables", "Tables"), "table"), (DbObjectKinds.View, Localizer.Get("msg.data.views", "Views"), "view"), (DbObjectKinds.Procedure, Localizer.Get("msg.data.procedures", "Procedures"), "procedure"), (DbObjectKinds.Function, Localizer.Get("msg.data.functions", "Functions"), "function") })
         {
             var objects = schema.Objects.Where(o => o.Kind == kind).ToList();
             if (objects.Count == 0 && kind is DbObjectKinds.Procedure or DbObjectKinds.Function)
@@ -259,13 +259,13 @@ public sealed partial class ShellHost
             {
                 ConnectionId = id,
                 Database = database,
-                Description = column.Type + (column.Nullable ? ", null" : ", not null") + (column.IsIdentity ? ", identity" : string.Empty) + (foreign.Contains(column.Name) ? ", FK" : string.Empty),
+                Description = column.Type + (column.Nullable ? Localizer.Get("msg.data.columnNull", ", null") : Localizer.Get("msg.data.columnNotNull", ", not null")) + (column.IsIdentity ? Localizer.Get("msg.data.columnIdentity", ", identity") : string.Empty) + (foreign.Contains(column.Name) ? ", FK" : string.Empty),
             });
         }
 
         if (o.Keys.Length > 0)
         {
-            var keys = new DbNodeViewModel(DbNodeKinds.Folder, "Keys", "folder");
+            var keys = new DbNodeViewModel(DbNodeKinds.Folder, Localizer.Get("msg.data.keys", "Keys"), "folder");
             foreach (var key in o.Keys)
             {
                 keys.Children.Add(new DbNodeViewModel(DbNodeKinds.Key, key.Name, "key")
@@ -279,10 +279,10 @@ public sealed partial class ShellHost
 
         if (o.Indexes.Length > 0)
         {
-            var indexes = new DbNodeViewModel(DbNodeKinds.Folder, "Indexes", "folder");
+            var indexes = new DbNodeViewModel(DbNodeKinds.Folder, Localizer.Get("msg.data.indexes", "Indexes"), "folder");
             foreach (var index in o.Indexes)
             {
-                indexes.Children.Add(new DbNodeViewModel(DbNodeKinds.Index, index.Name, "list") { Description = (index.IsUnique ? "unique (" : "(") + string.Join(", ", index.Columns) + ")" });
+                indexes.Children.Add(new DbNodeViewModel(DbNodeKinds.Index, index.Name, "list") { Description = index.IsUnique ? Localizer.Format("msg.data.uniqueIndex", "unique ({0})", string.Join(", ", index.Columns)) : "(" + string.Join(", ", index.Columns) + ")" });
             }
 
             node.Children.Add(indexes);
@@ -302,8 +302,9 @@ public sealed partial class ShellHost
             }
             catch (DataPasswordRequiredException)
             {
-                var answer = await Dialogs.ShowAsync(new DialogRequest("Connect", $"The password for {connection.Label}:", ["Connect", "Cancel"]) { Input = string.Empty, IsPassword = true }).ConfigureAwait(true);
-                if (answer.Button != "Connect" || answer.Input is null)
+                var connect = Localizer.Get("msg.data.connect", "Connect");
+                var answer = await Dialogs.ShowAsync(new DialogRequest(connect, Localizer.Format("msg.data.thePasswordFor", "The password for {0}:", connection.Label), [connect, Localizer.Get("msg.data.cancel", "Cancel")]) { Input = string.Empty, IsPassword = true }).ConfigureAwait(true);
+                if (answer.Button != connect || answer.Input is null)
                 {
                     throw new OperationCanceledException();
                 }
@@ -347,7 +348,7 @@ public sealed partial class ShellHost
         var node = DbExplorer.Selected;
         if (node?.ConnectionId is not { } id || Data.Find(id) is not { } connection)
         {
-            ShowMessage("Select a connection, a database or tables in the Database Explorer.");
+            ShowMessage(Localizer.Get("msg.data.selectAConnectionDatabaseOrTables", "Select a connection, a database or tables in the Database Explorer."));
             return;
         }
 
@@ -409,11 +410,11 @@ public sealed partial class ShellHost
         try
         {
             var result = await Data.TestAsync(form.Engine, connectionString, CancellationToken.None).ConfigureAwait(true);
-            return result.Succeeded ? $"Connected: {DatabaseEngines.DisplayName(form.Engine)} {result.ServerVersion}." : "Couldn't connect: " + result.Error;
+            return result.Succeeded ? Localizer.Format("msg.data.connectedEngineVersion", "Connected: {0} {1}.", DatabaseEngines.DisplayName(form.Engine), result.ServerVersion) : Localizer.Format("msg.data.couldntConnect", "Couldn't connect: {0}", result.Error);
         }
         catch (Exception ex) when (ex is InvalidOperationException or Rpc.JsonRpcRemoteException or Rpc.JsonRpcConnectionLostException)
         {
-            return "Couldn't connect: " + ex.Message;
+            return Localizer.Format("msg.data.couldntConnect", "Couldn't connect: {0}", ex.Message);
         }
     }
 
@@ -439,7 +440,7 @@ public sealed partial class ShellHost
     {
         if (SelectedConnection() is not { IsDiscovered: false } connection)
         {
-            ShowMessage("Select one of your connections to remove (the solution's come from its files).");
+            ShowMessage(Localizer.Get("msg.data.selectAConnectionToRemove", "Select one of your connections to remove (the solution's come from its files)."));
             return;
         }
 
@@ -453,7 +454,7 @@ public sealed partial class ShellHost
     {
         if (SelectedConnection() is not { IsDiscovered: false } connection)
         {
-            ShowMessage("Select one of your connections to edit.");
+            ShowMessage(Localizer.Get("msg.data.selectAConnectionToEdit", "Select one of your connections to edit."));
             return;
         }
 
@@ -492,7 +493,7 @@ public sealed partial class ShellHost
         node ??= DbExplorer.Selected;
         if (node?.Table is not { } table || node.ConnectionId is not { } id || Data.Find(id) is not { } connection)
         {
-            ShowMessage("Select a table or a view in the Database Explorer.");
+            ShowMessage(Localizer.Get("msg.data.selectATableOrView", "Select a table or a view in the Database Explorer."));
             return null;
         }
 
@@ -534,7 +535,7 @@ public sealed partial class ShellHost
         {
             if (action == "export")
             {
-                if (await Window.SaveFileAsync("Export Table", table.Table.Name + ".csv", "CSV or JSON", ["*.csv", "*.json"]).ConfigureAwait(true) is not { } path)
+                if (await Window.SaveFileAsync(Localizer.Get("msg.data.exportTable", "Export Table"), table.Table.Name + ".csv", Localizer.Get("msg.data.csvOrJson", "CSV or JSON"), ["*.csv", "*.json"]).ConfigureAwait(true) is not { } path)
                 {
                     return;
                 }
@@ -544,13 +545,13 @@ public sealed partial class ShellHost
             }
             else if (action == "import")
             {
-                if (await Window.PickFileAsync("Import Rows", "CSV or JSON", ["*.csv", "*.json"]).ConfigureAwait(true) is not { } path)
+                if (await Window.PickFileAsync(Localizer.Get("msg.data.importRows", "Import Rows"), Localizer.Get("msg.data.csvOrJson", "CSV or JSON"), ["*.csv", "*.json"]).ConfigureAwait(true) is not { } path)
                 {
                     return;
                 }
 
                 var result = await Data.ImportAsync(new ImportParams(table.ConnectionId, table.Database, table.Table, Format(path), path), CancellationToken.None).ConfigureAwait(true);
-                table.Message = $"Imported {result.Rows:N0} row(s) from {Path.GetFileName(path)}.";
+                table.Message = Localizer.Format("msg.data.importedRowSFrom", "Imported {0:N0} row(s) from {1}.", result.Rows, Path.GetFileName(path));
                 await table.LoadAsync().ConfigureAwait(true);
             }
         }
@@ -619,18 +620,18 @@ public sealed partial class ShellHost
     {
         if (SqlEditor is not { } editor)
         {
-            ShowMessage("Open a .sql file (or New Query) first.");
+            ShowMessage(Localizer.Get("msg.data.openASqlFileFirst", "Open a .sql file (or New Query) first."));
             return false;
         }
 
         var items = Data.Connections.Select(c => new QuickPickItem(c.Label) { Tag = c.Id, Detail = c.Description }).ToList();
         if (items.Count == 0)
         {
-            ShowMessage("There are no connections: add one in the Database Explorer.");
+            ShowMessage(Localizer.Get("msg.data.noConnections", "There are no connections: add one in the Database Explorer."));
             return false;
         }
 
-        if (await Palette.ShowAsync(items, "Connection for " + Path.GetFileName(editor.Model.Path)).ConfigureAwait(true) is not { Tag: string id })
+        if (await Palette.ShowAsync(items, Localizer.Format("msg.data.connectionFor", "Connection for {0}", Path.GetFileName(editor.Model.Path))).ConfigureAwait(true) is not { Tag: string id })
         {
             return false;
         }
@@ -649,7 +650,7 @@ public sealed partial class ShellHost
     {
         if (SqlEditor is not { Controller: { } controller } editor)
         {
-            ShowMessage("Open a .sql file (or New Query) to run SQL.");
+            ShowMessage(Localizer.Get("msg.data.openASqlFileToRunSql", "Open a .sql file (or New Query) to run SQL."));
             return null;
         }
 
@@ -664,7 +665,7 @@ public sealed partial class ShellHost
         var query = selection ?? (statementOnly || plan != PlanKinds.None ? StatementAt(text, controller.Editor.CaretOffset) : text);
         if (query.Trim().Length == 0)
         {
-            ShowMessage("There is nothing to run.");
+            ShowMessage(Localizer.Get("msg.data.nothingToRun", "There is nothing to run."));
             return null;
         }
 
@@ -672,7 +673,7 @@ public sealed partial class ShellHost
         _queryCancellation?.Cancel();
         var cancellation = _queryCancellation = new CancellationTokenSource();
         QueryResults.IsRunning = true;
-        QueryResults.Status = "Running…";
+        QueryResults.Status = Localizer.Get("msg.data.queryRunning", "Running…");
         Workbench.Context.Set("queryRunning", true);
         try
         {
@@ -688,7 +689,7 @@ public sealed partial class ShellHost
         }
         catch (OperationCanceledException)
         {
-            QueryResults.ShowError("The query was canceled.");
+            QueryResults.ShowError(Localizer.Get("msg.data.theQueryWasCanceled", "The query was canceled."));
             return null;
         }
         catch (Exception ex) when (ex is Rpc.JsonRpcRemoteException or InvalidOperationException or Rpc.JsonRpcConnectionLostException or DataPasswordRequiredException)
@@ -793,7 +794,7 @@ public sealed partial class ShellHost
     {
         if (QueryResults.PlanRaw is not { Length: > 0 } raw)
         {
-            ShowMessage("Run Estimated Plan or Actual Plan first.");
+            ShowMessage(Localizer.Get("msg.data.runAPlanFirst", "Run Estimated Plan or Actual Plan first."));
             return;
         }
 
@@ -822,13 +823,13 @@ public sealed partial class ShellHost
         var label = editor is not null && _queryConnections.TryGetValue(editor.Model.Path, out var association) && Data.Find(association.Id) is { } connection
             ? connection.Label + (association.Database is { } database ? " / " + database : string.Empty)
             : null;
-        QueryResults.ConnectionLabel = editor is null ? null : label ?? "No connection: choose one";
+        QueryResults.ConnectionLabel = editor is null ? null : label ?? Localizer.Get("msg.data.noConnectionChooseOne", "No connection: choose one");
         if (ActiveEditor is { Model.LanguageId: SqlLanguageId })
         {
-            Workbench.StatusBar.Set(new StatusBarItem(SqlConnectionStatusItem, "$(database) " + (label ?? "No connection"), StatusBarAlignment.Right, 50, Codalus.Workbench.Commands.ContributionSource.Shell.Id)
+            Workbench.StatusBar.Set(new StatusBarItem(SqlConnectionStatusItem, label is null ? Localizer.Get("msg.data.statusNoConnection", "$(database) No connection") : "$(database) " + label, StatusBarAlignment.Right, 50, Codalus.Workbench.Commands.ContributionSource.Shell.Id)
             {
-                Tooltip = "The connection this SQL editor runs on: click to change it",
-                AccessibleName = "SQL connection: " + (label ?? "none"),
+                Tooltip = Localizer.Get("msg.data.statusTooltip", "The connection this SQL editor runs on: click to change it"),
+                AccessibleName = label is null ? Localizer.Get("msg.data.statusAccessibleNameNone", "SQL connection: none") : Localizer.Format("msg.data.statusAccessibleName", "SQL connection: {0}", label),
                 Command = "data.chooseConnection",
             });
         }

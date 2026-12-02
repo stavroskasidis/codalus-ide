@@ -34,6 +34,15 @@ At the default 1280 × 800 window the group beside the file is about 380 px wide
 | The place | Beside, the view made to fit; back to the bottom group; a tab among the documents | **Beside, the view made to fit.** Narrower than 720 px the history goes under the response (at most 220 px, or two fifths of the height, its splitter across); the width the user dragged it to comes back with a wider window. A response narrower than 520 px shows its version, time and size on a line under the status chip, and the toolbar's buttons go into its overflow menu. A failed request's error has a line of its own, wrapped. |
 | The website's Aspire picture | As the smoke test leaves the window; HTTP Response closed first | **Closed first**: the smoke step closes web.http's HTTP Response before Aspire's picture, so the page has the documents' width. |
 
+### The Plugins page in the main document group, in the Package Manager's shape (2026-11-30, the maintainer's report)
+
+The Plugins page opened in the document group the user was in last, so after Split Down it opened in the group below the documents; and its tabs (a plain list, and the gallery as a declarative form) looked unlike the rest of the IDE.
+
+| Question | Options | Verdict |
+|---|---|---|
+| Where it opens | The active document group (as before); the main group for the Plugins page; the main group for every page; the main group the first time, then where the user left it | **The main group, for the Plugins page.** Shown, it opens (or comes back, from another group or a floating window) as a tab of the main window's main document group, the one with the documents' id (`LayoutManager.MainDocumentsDock`), whichever group was active or held it last. Components, Aspire and Benchmarks keep the active group. |
+| Its shape | The NuGet Package Manager's (tabs, a list and details); one list that expands in place; the old tabs restyled | **The Package Manager's**: Browse, Installed and Updates over a search box, the plugins as rows with an avatar, a byline, a version and a state badge on the left, and the selected one's details on the right (its state or what waits for the next start, Install with a version, Update, Turn Off or On, Uninstall, its facts, permissions and contributions). Installed groups the user's plugins before the built-in ones and filters as you type; Browse lists the gallery when first shown and searches on Enter. The changes waiting for the next start are a bar above the list with Restart Now. The gallery is a view model of its own (`PluginsPageViewModel`), no longer a declarative view. |
+
 ## Consequences
 
 - The website's Aspire and HTTP pictures (`aspire.png`, `web-http.png`) show the new places once a CI run's smoke pictures are copied in.

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Mobile;
 
 namespace Codalus.Shell.ViewModels;
@@ -99,15 +100,17 @@ public sealed class DevicesViewModel(ShellHost shell) : ObservableObject
 
         Selected = Devices.FirstOrDefault(d => d.Device.Id == selected);
         var android = shell.Mobile.Android();
-        Toolchain = (android.Sdk is { } sdk ? "Android SDK: " + sdk : "No Android SDK found")
-            + " · " + (android.Jdk is { } jdk ? "JDK: " + jdk : "no JDK found")
-            + (android.Sdk is not null && android.Emulator is null ? " · the emulator isn't installed" : string.Empty);
+        var sdkText = android.Sdk is { } sdk ? Localizer.Format("msg.devicesViewModel.androidSdk", "Android SDK: {0}", sdk) : Localizer.Get("msg.devicesViewModel.noAndroidSdk", "No Android SDK found");
+        var jdkText = android.Jdk is { } jdk ? Localizer.Format("msg.devicesViewModel.jdk", "JDK: {0}", jdk) : Localizer.Get("msg.devicesViewModel.noJdk", "no JDK found");
+        Toolchain = android.Sdk is not null && android.Emulator is null
+            ? Localizer.Format("msg.devicesViewModel.toolchainNoEmulator", "{0} · {1} · the emulator isn't installed", sdkText, jdkText)
+            : $"{sdkText} · {jdkText}";
         CanInstallAndroid = !android.IsComplete && shell.MobileProjects().Any(p => MobileTargets.FrameworkFor(p, MobilePlatform.Android) is not null);
         if (!_busy)
         {
             Status = Devices.Count > 0 ? string.Empty
-                : android.Adb is null ? "No devices: the Android SDK isn't installed."
-                : "No devices. Connect a phone with USB debugging on, or create an emulator in the Android Device Manager (Tools → Android).";
+                : android.Adb is null ? Localizer.Get("msg.devicesViewModel.noDevicesNoSdk", "No devices: the Android SDK isn't installed.")
+                : Localizer.Get("msg.devicesViewModel.noDevices", "No devices. Connect a phone with USB debugging on, or create an emulator in the Android Device Manager (Tools → Android).");
         }
     }
 
@@ -122,7 +125,7 @@ public sealed class DevicesViewModel(ShellHost shell) : ObservableObject
 
         _busy = true;
         OnPropertyChanged(nameof(CanStart));
-        Status = $"Starting {row.Device.Name}…";
+        Status = Localizer.Format("msg.devicesViewModel.starting", "Starting {0}…", row.Device.Name);
         try
         {
             await shell.StartDeviceAsync(row.Device).ConfigureAwait(true);

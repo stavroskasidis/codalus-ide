@@ -484,6 +484,96 @@ public static class WordDiff
 }
 
 /// <summary>
+/// A replacement of a text's lines: <see cref="Count"/> lines from the 0-based line <see cref="Start"/> by
+/// <see cref="Lines"/>; with no lines replaced, an insertion before line <see cref="Start"/> (at the end when it is the
+/// line count).
+/// </summary>
+public sealed record LineEdit(int Start, int Count, IReadOnlyList<string> Lines);
+
+/// <summary>
+/// Undo Lines in the editor's change peek: the chosen rows of a working-tree diff put back to the old side's lines, as
+/// edits of the new text (the open buffer) that the editor's Undo can take back. The result is what discarding the same
+/// rows gives (the reverse patch of <see cref="DiffPatch.Build"/>): in each run of changed rows, the chosen rows' old
+/// lines, then the other rows' new lines.
+/// </summary>
+public static class DiffRevert
+{
+    /// <summary>The edits of the new text, top to bottom, one per run of changed rows with a chosen row in it.</summary>
+    public static IReadOnlyList<LineEdit> Edits(IReadOnlyList<DiffRow> rows, IReadOnlySet<int> chosen, IReadOnlyList<string> oldLines, IReadOnlyList<string> newLines)
+    {
+        var edits = new List<LineEdit>();
+        var next = 0; // the 0-based new line after the rows so far
+        var i = 0;
+        while (i < rows.Count)
+        {
+            if (!rows[i].IsChange)
+            {
+                next = rows[i].NewLine!.Value;
+                i++;
+                continue;
+            }
+
+            var end = i;
+            while (end < rows.Count && rows[end].IsChange)
+            {
+                end++;
+            }
+
+            var start = next;
+            var count = 0;
+            var lines = new List<string>();
+            var any = false;
+            for (var k = i; k < end; k++)
+            {
+                if (chosen.Contains(k))
+                {
+                    any = true;
+                    if (rows[k].OldLine is { } o)
+                    {
+                        lines.Add(oldLines[o - 1]);
+                    }
+                }
+            }
+
+            for (var k = i; k < end; k++)
+            {
+                if (rows[k].NewLine is { } n)
+                {
+                    count++;
+                    next = n;
+                    if (!chosen.Contains(k))
+                    {
+                        lines.Add(newLines[n - 1]);
+                    }
+                }
+            }
+
+            if (any)
+            {
+                edits.Add(new LineEdit(start, count, lines));
+            }
+
+            i = end;
+        }
+
+        return edits;
+    }
+
+    /// <summary>The lines with the edits made (tests, and what the editor's text becomes).</summary>
+    public static IReadOnlyList<string> Apply(IReadOnlyList<string> lines, IReadOnlyList<LineEdit> edits)
+    {
+        var result = lines.ToList();
+        foreach (var edit in edits.Reverse())
+        {
+            result.RemoveRange(edit.Start, edit.Count);
+            result.InsertRange(edit.Start, edit.Lines);
+        }
+
+        return result;
+    }
+}
+
+/// <summary>
 /// A patch made from a diff document's rows (#86, D45 question 7): the chosen changed rows over the exact bytes of the
 /// old text (the index, or HEAD) and the new text (the saved file, or the index), so what is staged is what is drawn,
 /// whatever git's own hunks or <c>diff.algorithm</c> would make of the same edit. Applied forward (staging, to the

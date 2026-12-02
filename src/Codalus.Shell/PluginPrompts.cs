@@ -1,6 +1,7 @@
 using Codalus.Plugins.Protocol;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Plugins;
 
 namespace Codalus.Shell;
@@ -18,7 +19,7 @@ internal sealed class PluginPrompts(ShellHost shell) : IPluginPrompts
                 Tag = index,
             }).ToList();
             using var registration = cancellationToken.Register(() => Ui.Post(shell.Palette.Cancel));
-            var picked = await shell.Palette.ShowAsync(entries, placeholder ?? $"{source}: pick an item").ConfigureAwait(true);
+            var picked = await shell.Palette.ShowAsync(entries, placeholder ?? Localizer.Format("msg.pluginPrompts.pickAnItem", "{0}: pick an item", source)).ConfigureAwait(true);
             return picked?.Tag as int?;
         }).Unwrap();
 

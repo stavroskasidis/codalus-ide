@@ -131,14 +131,16 @@ public sealed partial class ShellHost
                     }
 
                     var reason = verdict.Projects.FirstOrDefault(p => !p.UpToDate)?.Reason;
+                    var build = Localizer.Get("msg.buildDepth.build", "Build");
+                    var runAnyway = Localizer.Get("msg.buildDepth.runAnyway", "Run Anyway");
                     var answer = await Workbench.Notifications.Warning(
-                        Localizer.Format("msg.buildDepth.isOutOfDateBuildIt", "{0} is out of date ({1}). Build it first?", Path.GetFileNameWithoutExtension(project), reason), "Build", "Run Anyway").Result.ConfigureAwait(true);
-                    return answer switch
+                        Localizer.Format("msg.buildDepth.isOutOfDateBuildIt", "{0} is out of date ({1}). Build it first?", Path.GetFileNameWithoutExtension(project), reason), build, runAnyway).Result.ConfigureAwait(true);
+                    if (answer == build)
                     {
-                        "Build" => await BuildAsync(BuildTargets.Build, project).ConfigureAwait(true),
-                        "Run Anyway" => true,
-                        _ => false,
-                    };
+                        return await BuildAsync(BuildTargets.Build, project).ConfigureAwait(true);
+                    }
+
+                    return answer == runAnyway;
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException)
                 {
@@ -162,7 +164,7 @@ public sealed partial class ShellHost
         }
 
         var viewModel = new BatchBuildViewModel(ProjectManagement, BatchBuildAsync);
-        Layout.OpenDocument(new PageDocument("batchBuild", "Batch Build", "batchBuild", viewModel), focus: true);
+        Layout.OpenDocument(new PageDocument("batchBuild", Localizer.Get("msg.buildDepth.batchBuildTitle", "Batch Build"), "batchBuild", viewModel), focus: true);
         return viewModel;
     }
 
@@ -210,12 +212,12 @@ public sealed partial class ShellHost
             }
 
             Workbench.Output.Show(channel);
-            StatusBar.ShowMessage(result.UpToDate ? "Everything is up to date." : "Some projects are out of date (see Output → Build).", TimeSpan.FromSeconds(6));
+            StatusBar.ShowMessage(result.UpToDate ? Localizer.Get("msg.buildDepth.everythingIsUpToDate", "Everything is up to date.") : Localizer.Get("msg.buildDepth.someProjectsAreOutOfDate", "Some projects are out of date (see Output → Build)."), TimeSpan.FromSeconds(6));
             return result;
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException)
         {
-            Workbench.Notifications.Error("The up-to-date check failed: " + ex.Message);
+            Workbench.Notifications.Error(Localizer.Format("msg.buildDepth.theUpToDateCheckFailed", "The up-to-date check failed: {0}", ex.Message));
             return null;
         }
     }
@@ -236,7 +238,7 @@ public sealed partial class ShellHost
             OpenBinaryLog(path);
             return Task.CompletedTask;
         });
-        Layout.OpenDocument(new PageDocument("buildTimings", "Build Timings", "buildTimings", viewModel), focus: true);
+        Layout.OpenDocument(new PageDocument("buildTimings", Localizer.Get("msg.buildDepth.buildTimingsTitle", "Build Timings"), "buildTimings", viewModel), focus: true);
         return viewModel;
     }
 
@@ -278,7 +280,7 @@ public sealed partial class ShellHost
         var path = argument;
         if (path is null && Window is not null)
         {
-            path = await Window.PickFilesAsync("Open Binary Log").ConfigureAwait(true) is [var picked, ..] ? picked : null;
+            path = await Window.PickFilesAsync(Localizer.Get("msg.buildDepth.openBinaryLog", "Open Binary Log")).ConfigureAwait(true) is [var picked, ..] ? picked : null;
         }
 
         if (path is not null)
@@ -383,7 +385,7 @@ public sealed partial class ShellHost
         if (!result.Succeeded)
         {
             Workbench.Output.Show(channel);
-            var first = result.Diagnostics.FirstOrDefault(d => !d.IsWarning)?.Message ?? "it produced no output";
+            var first = result.Diagnostics.FirstOrDefault(d => !d.IsWarning)?.Message ?? Localizer.Get("msg.buildDepth.itProducedNoOutput", "it produced no output");
             Workbench.Notifications.Warning(Localizer.Format("msg.buildDepth.theCustomToolOfFailed2", "The custom tool of {0} failed: {1}", Path.GetFileName(result.Input), first));
         }
         else if (!quiet)

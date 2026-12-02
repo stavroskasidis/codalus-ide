@@ -120,21 +120,208 @@ public sealed class DotnetSdkPlannerTests
         Assert.Equal(["pkg", "dotnet-install"], DotnetSdkPlanner.InstallOptions(mac, AvailableDotnet.Sdk, "11.0.100").Select(o => o.Option));
     }
 
-    [Fact]
-    public void Windows_installs_and_removes_with_winget_by_version()
+    private const string ProgramFiles = @"C:\Program Files\dotnet";
+    private const string PackageCache = @"C:\ProgramData\Package Cache";
+
+    /// <summary>Windows' entry for an installer of .NET's own, its copy in the Package Cache (still there, unless said).</summary>
+    private static WindowsUninstallEntry Entry(string name, string file, bool exists = true) =>
+        new(name) { Installer = $@"{PackageCache}\{{0f5d3c1a}}\{file}", InstallerExists = exists };
+
+    /// <summary>Program Files' .NET (x64), not the folder the IDE uses, so nothing in it is the last SDK it has.</summary>
+    private static (DotnetSdkFacts Facts, DotnetInstallation Installation) WindowsFacts(string[] sdks, (string, string)[] runtimes, params WindowsUninstallEntry[] entries)
     {
-        var machine = new FakeDotnetMachine(PlatformKind.Windows, @"C:\Users\u").WithRoot(@"C:\Program Files\dotnet", ["10.0.110"], (DotnetFrameworks.NetCore, "10.0.10"));
-        var facts = Facts(machine, @"C:\Program Files\dotnet");
-        Assert.Equal(DotnetRootOwner.WindowsInstaller, facts.Target!.Owner);
+        var machine = new FakeDotnetMachine(PlatformKind.Windows, @"C:\Users\u").WithRoot(ProgramFiles, sdks, runtimes);
+        var facts = Facts(machine, ProgramFiles);
+        var installation = facts.Target! with { InUse = false };
+        return (facts with { Installations = [installation], UninstallEntries = entries, Install = facts.Install with { Arm64 = false } }, installation);
+    }
+
+    [Fact]
+    public void Windows_installs_with_winget_by_version()
+    {
+        var (facts, installation) = WindowsFacts(["10.0.110"], [(DotnetFrameworks.NetCore, "10.0.10")]);
+        Assert.Equal(DotnetRootOwner.WindowsInstaller, installation.Owner);
 
         var install = Assert.Single(DotnetSdkPlanner.InstallOptions(facts, AvailableDotnet.Sdk, "11.0.100"));
         Assert.StartsWith("winget install --id Microsoft.DotNet.SDK.11 --exact --version 11.0.100", install.Command, StringComparison.Ordinal);
-
-        var removal = DotnetSdkPlanner.RemoveSdk(facts with { Installations = [facts.Target with { InUse = false }] }, facts.Target with { InUse = false }, "10.0.110");
-        Assert.StartsWith("winget uninstall --id Microsoft.DotNet.SDK.10 --exact --version 10.0.110", removal.Command!.Command, StringComparison.Ordinal);
         Assert.Equal("Microsoft.DotNet.SDK.Preview", DotnetSdkPlanner.WingetId(AvailableDotnet.Sdk, "12.0.100-preview.1.27060.1"));
         Assert.Equal("Microsoft.DotNet.DesktopRuntime.10", DotnetSdkPlanner.WingetId(DotnetFrameworks.WindowsDesktop, "10.0.12"));
     }
+
+    [Fact]
+    public void Windows_removes_with_the_installer_of_its_entry_whoever_installed_it()
+    {
+        // Issue 611: an SDK from Microsoft's installer, not winget's, was "removed" with winget, which didn't know it.
+        var (facts, installation) = WindowsFacts(["10.0.110", "10.0.112"], [(DotnetFrameworks.NetCore, "10.0.10"), (DotnetFrameworks.NetCore, "10.0.12")],
+            Entry("Microsoft .NET SDK 10.0.110 (x86)", "dotnet-sdk-10.0.110-win-x86.exe"),
+            Entry("Microsoft .NET SDK 10.0.110 (x64)", "dotnet-sdk-10.0.110-win-x64.exe"),
+            Entry("Microsoft .NET SDK 10.0.112 (x64)", "dotnet-sdk-10.0.112-win-x64.exe"));
+
+        var removal = DotnetSdkPlanner.RemoveSdk(facts, installation, "10.0.110");
+
+        Assert.Null(removal.Refused);
+        var command = Assert.Single(removal.Commands);
+        Assert.Equal(InstallKind.Run, command.Kind);
+        Assert.Equal(DotnetSdkPlanner.WindowsUninstallOption, command.Option);
+        Assert.Equal($@"{PackageCache}\{{0f5d3c1a}}\dotnet-sdk-10.0.110-win-x64.exe", command.Program);
+        Assert.Equal(["/uninstall", "/quiet", "/norestart"], command.Arguments);
+        Assert.Equal($@"""{PackageCache}\{{0f5d3c1a}}\dotnet-sdk-10.0.110-win-x64.exe"" /uninstall /quiet /norestart", command.Command);
+        Assert.DoesNotContain("winget", command.Command, StringComparison.Ordinal);
+        Assert.Equal([ProgramFiles + @"\sdk\10.0.110"], removal.Checked);
+        Assert.Contains(removal.Kept, k => k.Contains("Its installer removes the runtimes", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Windows_refuses_without_an_entry_and_offers_settings()
+    {
+        var (facts, installation) = WindowsFacts(["10.0.110", "10.0.112"], [(DotnetFrameworks.NetCore, "10.0.10"), (DotnetFrameworks.NetCore, "10.0.12")],
+            Entry("Microsoft .NET SDK 10.0.112 (x64)", "dotnet-sdk-10.0.112-win-x64.exe"));
+
+        var removal = DotnetSdkPlanner.RemoveSdk(facts, installation, "10.0.110");
+
+        Assert.Contains("no uninstaller registered for .NET SDK 10.0.110", removal.Refused, StringComparison.Ordinal);
+        Assert.Empty(removal.Commands);
+        var offer = Assert.Single(removal.Offers);
+        Assert.Equal(InstallKind.OpenPage, offer.Kind);
+        Assert.Equal(DotnetSdkPlanner.AppsSettingsPage, offer.Command);
+    }
+
+    [Fact]
+    public void Windows_refuses_an_sdk_the_classic_ides_installer_brought()
+    {
+        // Its installer names its entry "… (x64) from <its name>" and would install it again.
+        var (facts, installation) = WindowsFacts(["10.0.110", "10.0.112"], [(DotnetFrameworks.NetCore, "10.0.10"), (DotnetFrameworks.NetCore, "10.0.12")],
+            new WindowsUninstallEntry("Microsoft .NET SDK 10.0.110 (x64) from Contoso Studio"));
+
+        var removal = DotnetSdkPlanner.RemoveSdk(facts, installation, "10.0.110");
+
+        Assert.Contains("came with the classic IDE", removal.Refused, StringComparison.Ordinal);
+        Assert.DoesNotContain("Contoso", removal.Refused, StringComparison.Ordinal);
+        Assert.Empty(removal.Offers);
+    }
+
+    [Fact]
+    public void Windows_refuses_when_its_installers_copy_is_gone_and_offers_settings_and_the_download_page()
+    {
+        var (facts, installation) = WindowsFacts(["10.0.110", "10.0.112"], [(DotnetFrameworks.NetCore, "10.0.10"), (DotnetFrameworks.NetCore, "10.0.12")],
+            Entry("Microsoft .NET SDK 10.0.110 (x64)", "dotnet-sdk-10.0.110-win-x64.exe", exists: false));
+
+        var removal = DotnetSdkPlanner.RemoveSdk(facts, installation, "10.0.110");
+
+        Assert.Contains("copy of the installer of .NET SDK 10.0.110 is missing", removal.Refused, StringComparison.Ordinal);
+        Assert.Equal([DotnetSdkPlanner.AppsSettingsPage, "https://dotnet.microsoft.com/download/dotnet/10.0"], removal.Offers.Select(o => o.Command));
+    }
+
+    [Fact]
+    public void Windows_removes_a_runtime_with_its_own_installer_and_refuses_one_an_sdks_installer_brought()
+    {
+        var (facts, installation) = WindowsFacts(["10.0.112"], [(DotnetFrameworks.NetCore, "10.0.10"), (DotnetFrameworks.NetCore, "10.0.12"), (DotnetFrameworks.AspNetCore, "10.0.10"), (DotnetFrameworks.AspNetCore, "10.0.12")],
+            Entry("Microsoft .NET Runtime - 10.0.10 (x64)", "dotnet-runtime-10.0.10-win-x64.exe"),
+            Entry("Microsoft .NET SDK 10.0.112 (x64)", "dotnet-sdk-10.0.112-win-x64.exe"));
+
+        var runtime = DotnetSdkPlanner.RemoveRuntime(facts, installation, new DotnetRuntime(DotnetFrameworks.NetCore, "10.0.10"));
+        Assert.Null(runtime.Refused);
+        Assert.EndsWith(@"dotnet-runtime-10.0.10-win-x64.exe"" /uninstall /quiet /norestart", Assert.Single(runtime.Commands).Command, StringComparison.Ordinal);
+        Assert.Equal([ProgramFiles + @"\shared\Microsoft.NETCore.App\10.0.10"], runtime.Checked);
+
+        // ASP.NET Core 10.0.10 has no entry of its own, and 10.0.12 came inside the SDK's installer.
+        Assert.Contains("no uninstaller registered", DotnetSdkPlanner.RemoveRuntime(facts, installation, new DotnetRuntime(DotnetFrameworks.AspNetCore, "10.0.10")).Refused, StringComparison.Ordinal);
+        Assert.Contains("came with the installer of the .NET SDK 10.0.112: remove that SDK", DotnetSdkPlanner.RemoveRuntime(facts, installation, new DotnetRuntime(DotnetFrameworks.AspNetCore, "10.0.12")).Refused, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Windows_removes_old_patches_with_each_installer_in_turn()
+    {
+        var (facts, installation) = WindowsFacts(["10.0.110", "10.0.111", "10.0.112"], [(DotnetFrameworks.NetCore, "10.0.10"), (DotnetFrameworks.NetCore, "10.0.11"), (DotnetFrameworks.NetCore, "10.0.12")],
+            Entry("Microsoft .NET SDK 10.0.110 (x64)", "dotnet-sdk-10.0.110-win-x64.exe"),
+            Entry("Microsoft .NET SDK 10.0.111 (x64)", "dotnet-sdk-10.0.111-win-x64.exe"));
+
+        var removal = DotnetSdkPlanner.RemoveSdks(facts, installation, ["10.0.110", "10.0.111"]);
+        Assert.Null(removal.Refused);
+        Assert.Equal(2, removal.Commands.Count);
+        Assert.Contains("10.0.110", removal.Commands[0].Command, StringComparison.Ordinal);
+        Assert.Contains("10.0.111", removal.Commands[1].Command, StringComparison.Ordinal);
+        Assert.Equal([ProgramFiles + @"\sdk\10.0.110", ProgramFiles + @"\sdk\10.0.111"], removal.Checked);
+
+        // One without an entry stays, named; with none, it's refused.
+        var one = DotnetSdkPlanner.RemoveSdks(facts with { UninstallEntries = [facts.UninstallEntries[1]] }, installation, ["10.0.110", "10.0.111"]);
+        Assert.Equal(".NET SDK 10.0.111", one.What);
+        Assert.Contains(one.Kept, k => k.Contains("no uninstaller registered for .NET SDK 10.0.110", StringComparison.Ordinal));
+        var none = DotnetSdkPlanner.RemoveSdks(facts with { UninstallEntries = [] }, installation, ["10.0.110", "10.0.111"]);
+        Assert.NotNull(none.Refused);
+        Assert.Equal([DotnetSdkPlanner.AppsSettingsPage], none.Offers.Select(o => o.Command));
+    }
+
+    [Fact]
+    public void Windows_reads_the_names_of_old_sdks_and_of_the_desktop_runtime()
+    {
+        // Names a Windows machine has (issue 611's validation): the dash of SDKs before 2.1.300, and the Windows Desktop
+        // Runtime's own installer, whose name has no ".NET".
+        var (facts, installation) = WindowsFacts(["2.1.202", "10.0.112"], [(DotnetFrameworks.NetCore, "10.0.12"), (DotnetFrameworks.WindowsDesktop, "9.0.23")],
+            Entry("Microsoft .NET Core SDK - 2.1.202 (x64)", "dotnet-sdk-2.1.202-win-x64.exe"),
+            Entry("Microsoft Windows Desktop Runtime - 9.0.23 (x64)", "windowsdesktop-runtime-9.0.23-win-x64.exe"));
+
+        Assert.EndsWith(@"dotnet-sdk-2.1.202-win-x64.exe"" /uninstall /quiet /norestart", Assert.Single(DotnetSdkPlanner.RemoveSdk(facts, installation, "2.1.202").Commands).Command, StringComparison.Ordinal);
+        Assert.EndsWith(@"windowsdesktop-runtime-9.0.23-win-x64.exe"" /uninstall /quiet /norestart",
+            Assert.Single(DotnetSdkPlanner.RemoveRuntime(facts, installation, new DotnetRuntime(DotnetFrameworks.WindowsDesktop, "9.0.23")).Commands).Command, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Microsoft .NET SDK 10.0.303 (x64)", true)]
+    [InlineData("Microsoft Windows Desktop Runtime - 8.0.34 (x64)", true)]
+    [InlineData("Microsoft ASP.NET Core 7.0.20 - Shared Framework (x86)", true)]
+    [InlineData("Contoso Tools 3.1", false)]
+    public void Windows_lists_the_entries_that_are_dotnets(string name, bool dotnet) =>
+        Assert.Equal(dotnet, WindowsUninstallEntries.IsDotnet(name));
+
+    [Fact]
+    public void Windows_matches_the_entry_of_the_folders_architecture()
+    {
+        var machine = new FakeDotnetMachine(PlatformKind.Windows, @"C:\Users\u").WithRoot(@"C:\Program Files (x86)\dotnet", ["10.0.110", "10.0.112"], (DotnetFrameworks.NetCore, "10.0.10"));
+        var facts = Facts(machine, @"C:\Program Files (x86)\dotnet");
+        var installation = facts.Target! with { InUse = false };
+        facts = facts with
+        {
+            Installations = [installation],
+            UninstallEntries = [Entry("Microsoft .NET SDK 10.0.110 (x64)", "x64.exe"), Entry("Microsoft .NET SDK 10.0.110 (x86)", "x86.exe")],
+        };
+
+        Assert.EndsWith(@"x86.exe"" /uninstall /quiet /norestart", Assert.Single(DotnetSdkPlanner.RemoveSdk(facts, installation, "10.0.110").Commands).Command, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, true, null)]
+    [InlineData(3010, true, "Restart Windows")]
+    [InlineData(1602, false, "cancelled")]
+    [InlineData(1618, false, "Another installation")]
+    [InlineData(1603, false, null)]
+    public void A_net_installers_exit_code_says_how_it_went(int code, bool succeeded, string? why)
+    {
+        var plan = new InstallPlan("dotnet", InstallKind.Run, "Removing", "x", "x.exe") { Option = DotnetSdkPlanner.WindowsUninstallOption };
+        var outcome = DotnetSdkPlanner.Outcome(plan, code);
+        Assert.Equal(succeeded, outcome.Succeeded);
+        if (why is null)
+        {
+            Assert.Null(outcome.Why);
+        }
+        else
+        {
+            Assert.Contains(why, outcome.Why, StringComparison.Ordinal);
+        }
+
+        // winget's own code for no matching package; another tool's 3010 is a failure.
+        Assert.Contains("no installed package", DotnetSdkPlanner.Outcome(plan with { Option = "winget" }, unchecked((int)0x8A150014)).Why, StringComparison.Ordinal);
+        Assert.False(DotnetSdkPlanner.Outcome(plan with { Option = "package" }, 3010).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(@"""C:\ProgramData\Package Cache\{1}\dotnet-sdk-10.0.110-win-x64.exe"" /uninstall /quiet", @"C:\ProgramData\Package Cache\{1}\dotnet-sdk-10.0.110-win-x64.exe")]
+    [InlineData(@"C:\ProgramData\Package Cache\{1}\dotnet-sdk-10.0.110-win-x64.exe /uninstall", @"C:\ProgramData\Package Cache\{1}\dotnet-sdk-10.0.110-win-x64.exe")]
+    [InlineData("MsiExec.exe /X{0F5D3C1A-0000-0000-0000-000000000000}", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void An_entrys_uninstall_command_names_its_installer(string? command, string? installer) =>
+        Assert.Equal(installer, WindowsUninstallEntries.InstallerOf(command));
 
     [Fact]
     public void Removing_an_old_patch_takes_the_runtimes_only_it_brought_with_their_packs_and_templates()

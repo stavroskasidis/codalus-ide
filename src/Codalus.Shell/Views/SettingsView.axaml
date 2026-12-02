@@ -246,7 +246,7 @@
             <DockPanel>
               <controls:Icon Kind="{Binding Icon}" Margin="0,0,6,0" VerticalAlignment="Center" />
               <TextBlock DockPanel.Dock="Right" Classes="muted small" Text="{Binding Count}" Margin="8,0,4,0" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding Name}" Classes.group="{Binding IsExpanded}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Title}" Classes.group="{Binding IsExpanded}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" VerticalAlignment="Center" />
             </DockPanel>
           </TreeDataTemplate>
         </TreeView.ItemTemplate>

@@ -9,6 +9,7 @@ using Codalus.Shell.Docking;
 using Codalus.Shell.Editor;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell;
 
@@ -32,7 +33,7 @@ public sealed class ViewLocator : IDataTemplate
         ResxEditorDocument document => new PaneHost(document, new ResxEditorView { DataContext = document }),
         WinFormsDesignerDocument document => new PaneHost(document, new WinFormsDesignerView(document)),
         EditorConfigDocument document => new PaneHost(document, new EditorConfigView { DataContext = document }),
-        CustomEditorDocument document => new PaneHost(document, new DeclarativeViewHost(document.ViewId, document.Plugins, activate: false)),
+        CustomEditorDocument document => new PaneHost(document, new DeclarativeViewHost(document.ViewId, document.Plugins, activate: false, document.RowMenu)),
         GitHistoryDocument document => new PaneHost(document, new GitHistoryView { DataContext = document.ViewModel }),
         GitCompareDocument document => new PaneHost(document, new GitCompareView { DataContext = document.ViewModel }),
         GitRepositoryDocument document => new PaneHost(document, new GitRepositoryView { DataContext = document.ViewModel }),
@@ -115,7 +116,7 @@ public sealed class ViewLocator : IDataTemplate
         PerformanceProfilerViewModel vm => new PerformanceProfilerView { DataContext = vm },
         ProfilingReportViewModel vm => new ProfilingReportView { DataContext = vm },
         ProfilingComparisonViewModel vm => new ProfilingComparisonView { DataContext = vm },
-        _ => new TextBlock { Text = "This view is not available.", Margin = new Thickness(12) },
+        _ => new TextBlock { Text = Localizer.Get("msg.viewLocator.viewNotAvailable", "This view is not available."), Margin = new Thickness(12) },
     };
 
     private static Control BuildToolContent(object? content) => content switch
@@ -123,11 +124,10 @@ public sealed class ViewLocator : IDataTemplate
         OutputViewModel vm => new OutputView { DataContext = vm },
         CodeSearchViewModel vm => new CodeSearchView { DataContext = vm, IsToolWindow = true },
         NotificationsViewModel vm => new NotificationsView { DataContext = vm },
-        PluginsPageViewModel vm => new PluginsPageView { DataContext = vm, GalleryView = new ShellHost.PluginGalleryView(vm.Gallery.Shell) },
-        PluginsViewModel vm => new PluginsView { DataContext = vm },
+        PluginsPageViewModel vm => new PluginsPageView { DataContext = vm },
         TreeToolViewModel vm => new TreeToolView { DataContext = vm },
         MarkdownToolViewModel vm => new MarkdownToolView { DataContext = vm },
-        DeclarativeToolViewModel vm => new DeclarativeViewHost(vm.ViewId, vm.Plugins, activate: true),
+        DeclarativeToolViewModel vm => new DeclarativeViewHost(vm.ViewId, vm.Plugins, activate: true, vm.RowMenu),
         ShellHost.SourceControlProvidersContent scm => new ShellHost.SourceControlProvidersView(scm.Shell),
         ShellHost.ComponentsContent components => new ShellHost.ComponentsView(components.Shell),
         ShellHost.DotnetSdksContent sdks => DotnetSdks(sdks),
@@ -189,7 +189,7 @@ public sealed class ViewLocator : IDataTemplate
         EntityFrameworkViewModel vm => new EntityFrameworkView { DataContext = vm },
         DatabaseExplorerViewModel vm => new DatabaseExplorerView { DataContext = vm },
         QueryResultsViewModel vm => new QueryResultsView(vm, vm.Font!),
-        _ => new TextBlock { Text = "This tool window is not available.", Margin = new Thickness(12) },
+        _ => new TextBlock { Text = Localizer.Get("msg.viewLocator.toolWindowNotAvailable", "This tool window is not available."), Margin = new Thickness(12) },
     };
 }
 

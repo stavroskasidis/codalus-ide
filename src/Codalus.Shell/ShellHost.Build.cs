@@ -89,8 +89,9 @@ public sealed partial class ShellHost
 
         if (!solution.Trusted)
         {
-            var notification = Workbench.Notifications.Warning(Localizer.Get("msg.build.buildsRunOnlyInTrustedFolders", "Builds run only in trusted folders."), "Trust Folder");
-            if (await notification.Result.ConfigureAwait(true) == "Trust Folder")
+            var trustFolder = Localizer.Get("msg.build.trustFolder", "Trust Folder");
+            var notification = Workbench.Notifications.Warning(Localizer.Get("msg.build.buildsRunOnlyInTrustedFolders", "Builds run only in trusted folders."), trustFolder);
+            if (await notification.Result.ConfigureAwait(true) == trustFolder)
             {
                 await TrustSolutionAsync().ConfigureAwait(true);
             }
@@ -170,17 +171,23 @@ public sealed partial class ShellHost
     private void OnBuildStarted(BuildRequest request)
     {
         Workbench.Context.Set("buildRunning", true);
-        var what = request.Project is { } project ? Path.GetFileNameWithoutExtension(project) : "solution";
-        var verb = request.Target switch { BuildTargets.Rebuild => "Rebuilding", BuildTargets.Clean => "Cleaning", BuildTargets.Pack => "Packing", _ => "Building" };
+        var what = request.Project is { } project ? Path.GetFileNameWithoutExtension(project) : Localizer.Get("msg.build.solution", "solution");
         if (_launch is { IsCanceled: false })
         {
             Toolbar?.SetLaunching(Localizer.Format("msg.build.launchBuilding", "Building {0}…", what));
         }
 
-        Workbench.StatusBar.Set(new StatusBarItem(BuildStatusItem, $"$(refresh) {verb} {what}…", StatusBarAlignment.Left, 45, ContributionSource.Shell.Id)
+        var running = request.Target switch
+        {
+            BuildTargets.Rebuild => Localizer.Format("msg.build.rebuilding", "Rebuilding {0}…", what),
+            BuildTargets.Clean => Localizer.Format("msg.build.cleaning", "Cleaning {0}…", what),
+            BuildTargets.Pack => Localizer.Format("msg.build.packing", "Packing {0}…", what),
+            _ => Localizer.Format("msg.build.launchBuilding", "Building {0}…", what),
+        };
+        Workbench.StatusBar.Set(new StatusBarItem(BuildStatusItem, "$(refresh) " + running, StatusBarAlignment.Left, 45, ContributionSource.Shell.Id)
         {
             Command = "build.cancel",
-            Tooltip = "Click to cancel the build (Ctrl+Break)",
+            Tooltip = Localizer.Get("msg.build.clickToCancelTheBuild", "Click to cancel the build (Ctrl+Break)"),
         });
     }
 
@@ -193,16 +200,28 @@ public sealed partial class ShellHost
         }
 
         var result = completed.Result;
-        var verb = completed.Request.Target switch { BuildTargets.Rebuild => "Rebuild", BuildTargets.Clean => "Clean", BuildTargets.Pack => "Pack", _ => "Build" };
-        var text = result.Canceled ? $"$(warning) {verb} cancelled"
-            : result.Succeeded ? $"$(check) {verb} succeeded"
-            : $"$(error) {verb} failed";
-        var counts = $"{result.Errors.ToString(CultureInfo.InvariantCulture)} error(s), {result.Warnings.ToString(CultureInfo.InvariantCulture)} warning(s)";
+        var outcome = (completed.Request.Target, result.Canceled, result.Succeeded) switch
+        {
+            (BuildTargets.Rebuild, true, _) => Localizer.Get("msg.build.rebuildCancelled", "Rebuild cancelled"),
+            (BuildTargets.Rebuild, _, true) => Localizer.Get("msg.build.rebuildSucceeded", "Rebuild succeeded"),
+            (BuildTargets.Rebuild, _, _) => Localizer.Get("msg.build.rebuildFailed", "Rebuild failed"),
+            (BuildTargets.Clean, true, _) => Localizer.Get("msg.build.cleanCancelled", "Clean cancelled"),
+            (BuildTargets.Clean, _, true) => Localizer.Get("msg.build.cleanSucceeded", "Clean succeeded"),
+            (BuildTargets.Clean, _, _) => Localizer.Get("msg.build.cleanFailed", "Clean failed"),
+            (BuildTargets.Pack, true, _) => Localizer.Get("msg.build.packCancelled", "Pack cancelled"),
+            (BuildTargets.Pack, _, true) => Localizer.Get("msg.build.packSucceeded", "Pack succeeded"),
+            (BuildTargets.Pack, _, _) => Localizer.Get("msg.build.packFailed", "Pack failed"),
+            (_, true, _) => Localizer.Get("msg.build.buildCancelled", "Build cancelled"),
+            (_, _, true) => Localizer.Get("msg.build.buildSucceeded", "Build succeeded"),
+            _ => Localizer.Get("msg.build.buildFailed", "Build failed"),
+        };
+        var text = (result.Canceled ? "$(warning) " : result.Succeeded ? "$(check) " : "$(error) ") + outcome;
+        var counts = Localizer.Format("msg.build.errorsAndWarnings", "{0} error(s), {1} warning(s)", result.Errors.ToString(CultureInfo.InvariantCulture), result.Warnings.ToString(CultureInfo.InvariantCulture));
         Workbench.StatusBar.Set(new StatusBarItem(BuildStatusItem, text, StatusBarAlignment.Left, 45, ContributionSource.Shell.Id)
         {
             Command = "workbench.view.output",
-            Tooltip = $"{counts}, {TimeSpan.FromMilliseconds(result.ElapsedMilliseconds):mm\\:ss\\.f}. Click to show the build output.",
-            AccessibleName = $"{text[(text.IndexOf(' ', StringComparison.Ordinal) + 1)..]}: {counts}",
+            Tooltip = Localizer.Format("msg.build.buildFinishedTooltip", "{0}, {1}. Click to show the build output.", counts, TimeSpan.FromMilliseconds(result.ElapsedMilliseconds).ToString("mm\\:ss\\.f", CultureInfo.CurrentCulture)),
+            AccessibleName = $"{outcome}: {counts}",
         });
         if (!result.Succeeded && !result.Canceled && result.Errors > 0)
         {
@@ -247,8 +266,8 @@ public sealed partial class ShellHost
         if (project is null)
         {
             Workbench.Notifications.Warning(Solutions.IsOpen
-                ? "There is no startup project: the solution has no executable project. Set one with 'Set as Startup Project'."
-                : "Open a solution to run it.");
+                ? Localizer.Get("msg.build.thereIsNoStartupProject", "There is no startup project: the solution has no executable project. Set one with 'Set as Startup Project'.")
+                : Localizer.Get("msg.build.openASolutionToRunIt", "Open a solution to run it."));
             return;
         }
 
@@ -258,7 +277,7 @@ public sealed partial class ShellHost
         {
             if (hotReload)
             {
-                Workbench.Notifications.Warning(reason + " Start Without Debugging (Ctrl+F5) runs it without Hot Reload.");
+                Workbench.Notifications.Warning(Localizer.Format("msg.build.startWithoutDebuggingRunsItWithoutHotReload", "{0} Start Without Debugging (Ctrl+F5) runs it without Hot Reload.", reason));
                 return;
             }
 
@@ -475,7 +494,7 @@ public sealed partial class ShellHost
             .Select(p => new QuickPickItem(p.Name)
             {
                 Tag = p.Path,
-                Detail = !Runs.MultipleStartup && SolutionService.PathComparer.Equals(p.Path, current) ? "startup project" : Runs.IsExecutable(p.Path) ? null : "not executable",
+                Detail = !Runs.MultipleStartup && SolutionService.PathComparer.Equals(p.Path, current) ? Localizer.Get("msg.build.startupProject", "startup project") : Runs.IsExecutable(p.Path) ? null : Localizer.Get("msg.build.notExecutable", "not executable"),
             })
             .Concat(LaunchSetChoices().Select(c => new QuickPickItem(c.Name)
             {
@@ -484,7 +503,7 @@ public sealed partial class ShellHost
             }))
             .ToList();
         var active = Math.Max(0, items.FindIndex(i => (string)i.Tag! == current));
-        if (await Palette.ShowAsync(items, "Select the startup project", active).ConfigureAwait(true) is { Tag: string picked })
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.build.selectTheStartupProject", "Select the startup project"), active).ConfigureAwait(true) is { Tag: string picked })
         {
             SelectToolbarStartup(picked);
         }
@@ -510,7 +529,7 @@ public sealed partial class ShellHost
             (_, profiles, var error) = await Runs.GetProfilesAsync(project, CancellationToken.None).ConfigureAwait(true);
             if (error is not null)
             {
-                Workbench.Notifications.Warning("The launch settings could not be read: " + error);
+                Workbench.Notifications.Warning(Localizer.Format("msg.build.theLaunchSettingsCouldNotBeRead", "The launch settings could not be read: {0}", error));
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonRpcRemoteException or JsonRpcConnectionLostException)
@@ -530,11 +549,11 @@ public sealed partial class ShellHost
             .Select(p => new QuickPickItem(p.Name)
             {
                 Tag = p.Name,
-                Detail = p.IsRunnable ? p.CommandLineArgs : $"'{p.CommandName}' profiles can't run in Codalus IDE",
+                Detail = p.IsRunnable ? p.CommandLineArgs : Localizer.Format("msg.build.profilesCantRunInCodalus", "'{0}' profiles can't run in Codalus IDE", p.CommandName),
             })
             .ToList();
         var active = Math.Max(0, items.FindIndex(i => (string)i.Tag! == current));
-        if (await Palette.ShowAsync(items, $"Select the launch profile of {Path.GetFileNameWithoutExtension(project)}", active).ConfigureAwait(true) is { Tag: string picked })
+        if (await Palette.ShowAsync(items, Localizer.Format("msg.build.selectTheLaunchProfileOf", "Select the launch profile of {0}", Path.GetFileNameWithoutExtension(project)), active).ConfigureAwait(true) is { Tag: string picked })
         {
             Runs.SetProfile(project, picked);
             SaveEditorSession();
@@ -562,12 +581,14 @@ public sealed partial class ShellHost
         var name = Path.GetFileNameWithoutExtension(startup);
         var profile = Runs.ChosenProfile(startup);
         var label = Runs.MultipleStartup ? Runs.ActiveLaunchSet?.Name ?? MultipleStartupProjectsLabel : profile is null ? name : $"{name}: {profile}";
-        var text = running.Count > 0 ? $"$(stop) {label} (running)" : $"$(play) {label}";
+        var text = running.Count > 0 ? "$(stop) " + Localizer.Format("msg.build.startupRunning", "{0} (running)", label) : $"$(play) {label}";
         Workbench.StatusBar.Set(new StatusBarItem(StartupStatusItem, text, StatusBarAlignment.Left, 48, ContributionSource.Shell.Id)
         {
             Command = running.Count > 0 ? "run.stop" : "run.selectLaunchProfile",
-            Tooltip = running.Count > 0 ? "Click to stop the program (Shift+F5)" : "Startup project and launch profile (click to change the profile; Ctrl+F5 runs it)",
-            AccessibleName = running.Count > 0 ? $"{label} is running" : $"Startup project {label}",
+            Tooltip = running.Count > 0
+                ? Localizer.Get("msg.build.clickToStopTheProgram", "Click to stop the program (Shift+F5)")
+                : Localizer.Get("msg.build.startupProjectAndLaunchProfile", "Startup project and launch profile (click to change the profile; Ctrl+F5 runs it)"),
+            AccessibleName = running.Count > 0 ? Localizer.Format("msg.build.startupIsRunning", "{0} is running", label) : Localizer.Format("msg.build.startupProjectLabel", "Startup project {0}", label),
         });
     }
 }

@@ -147,6 +147,15 @@ public sealed class DiffViewModel : ObservableObject
     public Action<DiffViewModel>? SaveStagingControls { get; set; }
 
     /// <summary>
+    /// The editor's change peek (ADR 0008): Discard is Undo, an edit of the open document that the editor's Undo takes
+    /// back, without saving or asking.
+    /// </summary>
+    public bool UndoesInBuffer { get; init; }
+
+    /// <summary>The new side's 1-based line whose change the view shows first, instead of the first change (the change peek's).</summary>
+    public int? StartLine { get; set; }
+
+    /// <summary>
     /// Whether the staging column shows each change's Stage and Discard (or Unstage) buttons (D45 question 5, the
     /// <c>git.diff.showStagingControls</c> setting, off by default). Hidden, the commands are still on the context menu.
     /// </summary>
@@ -353,9 +362,9 @@ public sealed class DiffViewModel : ObservableObject
         private set => SetField(ref _summary, value);
     }
 
-    public string OldTitle => _oldTitle ?? LeftPath ?? (Staged ? "HEAD" : "Index");
+    public string OldTitle => _oldTitle ?? LeftPath ?? (Staged ? "HEAD" : Localizer.Get("diff.index", "Index"));
 
-    public string NewTitle => _newTitle ?? (IsFileComparison ? Path : Staged ? "Index (staged)" : "Working tree");
+    public string NewTitle => _newTitle ?? (IsFileComparison ? Path : Staged ? Localizer.Get("diff.indexStaged", "Index (staged)") : Localizer.Get("diff.workingTree", "Working tree"));
 
     public bool CanStage => !Staged && IsGitDiff;
 
@@ -398,7 +407,7 @@ public sealed class DiffViewModel : ObservableObject
             await SetTextsAsync(revisionsGated ? Text(string.Empty) : Text(oldText), revisionsGated ? Text(string.Empty) : Text(newText)).ConfigureAwait(true);
             SetSides(_oldTitle ?? string.Empty, null, _newTitle ?? string.Empty, null);
             SetState(revisionsGated);
-            Summary = AddedLines + RemovedLines == 0 ? "The files are identical." : $"+{AddedLines} −{RemovedLines}";
+            Summary = AddedLines + RemovedLines == 0 ? Localizer.Get("diff.identical", "The files are identical.") : $"+{AddedLines} −{RemovedLines}";
             Loaded();
             return;
         }
@@ -413,7 +422,7 @@ public sealed class DiffViewModel : ObservableObject
             await SetTextsAsync(filesGated ? Text(string.Empty) : TextFiles.Decode(oldFile), filesGated ? Text(string.Empty) : TextFiles.Decode(newFile)).ConfigureAwait(true);
             SetSides(Folder(LeftPath!), null, Folder(Path), null);
             SetState(filesGated);
-            Summary = AddedLines + RemovedLines == 0 ? "The files are identical." : $"+{AddedLines} −{RemovedLines}";
+            Summary = AddedLines + RemovedLines == 0 ? Localizer.Get("diff.identical", "The files are identical.") : $"+{AddedLines} −{RemovedLines}";
             Loaded();
             return;
         }
@@ -471,7 +480,10 @@ public sealed class DiffViewModel : ObservableObject
         OffersStagedChanges = !Staged && status is { IsStaged: true };
         SetState(gated);
         var changes = Changes.Count;
-        Summary = Diff is null ? "No changes." : Diff.IsBinary ? "Binary file." : $"{changes} change{(changes == 1 ? string.Empty : "s")}: +{AddedLines} −{RemovedLines}";
+        Summary = Diff is null ? Localizer.Get("diff.summaryNoChanges", "No changes.")
+            : Diff.IsBinary ? Localizer.Get("diff.summaryBinaryFile", "Binary file.")
+            : changes == 1 ? Localizer.Format("diff.summaryOneChange", "1 change: +{0} −{1}", AddedLines, RemovedLines)
+            : Localizer.Format("diff.summaryChanges", "{0} changes: +{1} −{2}", changes, AddedLines, RemovedLines);
         Loaded();
     }
 
@@ -577,13 +589,14 @@ public sealed class DiffViewModel : ObservableObject
         }
     }
 
-    /// <summary>A side named in a sentence: "the index", "the working tree", "HEAD", a revision.</summary>
-    private static string Where(DiffSide side) => side.Label switch
-    {
-        "Index" => Localizer.Get("diff.theIndex", "the index"),
-        "Working tree" => Localizer.Get("diff.theWorkingTree", "the working tree"),
-        var label => label,
-    };
+    /// <summary>
+    /// A side named in a sentence: "the index", "the working tree", "HEAD", a revision. The sides' labels are translated
+    /// (<see cref="SetSides"/>), so they're compared with the same translations.
+    /// </summary>
+    private static string Where(DiffSide side) =>
+        side.Label == Localizer.Get("diff.index", "Index") ? Localizer.Get("diff.theIndex", "the index")
+        : side.Label == Localizer.Get("diff.workingTree", "Working tree") ? Localizer.Get("diff.theWorkingTree", "the working tree")
+        : side.Label;
 
     private static int Count(ReadOnlySpan<byte> text) => text.Count((byte)'\n') + (text.Length > 0 && text[^1] != (byte)'\n' ? 1 : 0);
 
@@ -982,6 +995,38 @@ public sealed class DiffViewModel : ObservableObject
             : Localizer.Format("diff.changes", "{0} changes", Changes.Count);
     }
 
+    /// <summary>
+    /// The first row of the change at a 1-based line of the new side: the change showing the line, else the nearest
+    /// (removed lines are between the lines around them). Null without changes.
+    /// </summary>
+    public int? ChangeAtNewLine(int line)
+    {
+        DiffChange? best = null;
+        var distance = int.MaxValue;
+        foreach (var change in Changes)
+        {
+            var lines = Enumerable.Range(change.FirstRow, change.LastRow - change.FirstRow + 1).Select(r => Rows[r].NewLine).OfType<int>().ToList();
+            int d;
+            if (lines.Count > 0)
+            {
+                d = line < lines[0] ? lines[0] - line : line > lines[^1] ? line - lines[^1] : 0;
+            }
+            else
+            {
+                // Removed lines alone: between the line before them and the line after them.
+                var after = change.LastRow + 1 < Rows.Count ? Rows[change.LastRow + 1].NewLine ?? NewLines.Count + 1 : NewLines.Count + 1;
+                d = line == after || line == after - 1 ? 0 : Math.Min(Math.Abs(line - after), Math.Abs(line - (after - 1)));
+            }
+
+            if (d < distance)
+            {
+                (best, distance) = (change, d);
+            }
+        }
+
+        return best?.FirstRow;
+    }
+
     /// <summary>The rows of the change at a row (none on an unchanged row).</summary>
     public IReadOnlyList<int> ChangeRows(int row) =>
         ChangeIndexAt(row) is var index and >= 0 ? [.. Enumerable.Range(Changes[index].FirstRow, Changes[index].LastRow - Changes[index].FirstRow + 1)] : [];
@@ -1034,6 +1079,11 @@ public sealed class DiffViewModel : ObservableObject
             return false;
         }
 
+        if (action == DiffAction.Discard && UndoesInBuffer)
+        {
+            return await UndoInBufferAsync(chosen).ConfigureAwait(true);
+        }
+
         IsBusy = true;
         BusyText = action switch
         {
@@ -1068,6 +1118,73 @@ public sealed class DiffViewModel : ObservableObject
             BusyText = null;
             await LoadAsync().ConfigureAwait(true);
         }
+    }
+
+    /// <summary>
+    /// Undo in the change peek: the chosen rows back to the index's lines in the open document, as one edit that the
+    /// editor's Undo takes back; nothing is saved or asked. False (and the diff read again) when the file isn't open, or
+    /// its text isn't the text drawn (an edit since).
+    /// </summary>
+    private async Task<bool> UndoInBufferAsync(IReadOnlySet<int> chosen)
+    {
+        if (Services?.OpenDocument(Path) is not { IsReadOnly: false } model)
+        {
+            return false;
+        }
+
+        var document = model.Text;
+        if (document.TextLength != NewText.Length || document.Text != NewText || document.LineCount - NewLines.Count is not (0 or 1))
+        {
+            await LoadAsync().ConfigureAwait(true);
+            return false;
+        }
+
+        var edits = DiffRevert.Edits(Rows, chosen, OldLines, NewLines);
+        DocumentEdits.Apply(document, OffsetsOf(document, edits, model.Format.LineEnding));
+        await LoadAsync().ConfigureAwait(true);
+        return true;
+    }
+
+    /// <summary>
+    /// Line edits as a document's text edits (ascending): a run of lines replaced, removed with its line breaks, or lines
+    /// inserted before a line (or at the end), with the document's own line ending.
+    /// </summary>
+    internal static IReadOnlyList<(int Offset, int Length, string Text)> OffsetsOf(AvaloniaEdit.Document.TextDocument document, IReadOnlyList<LineEdit> edits, string fallbackNewline)
+    {
+        string NewlineAt(int number)
+        {
+            var line = document.GetLineByNumber(Math.Clamp(number, 1, document.LineCount));
+            if (line.DelimiterLength == 0 && line.PreviousLine is { } previous)
+            {
+                line = previous;
+            }
+
+            return line.DelimiterLength == 0 ? fallbackNewline : document.GetText(line.EndOffset, line.DelimiterLength);
+        }
+
+        var result = new List<(int Offset, int Length, string Text)>(edits.Count);
+        foreach (var edit in edits)
+        {
+            var newline = NewlineAt(edit.Start + 1);
+            var text = string.Join(newline, edit.Lines);
+            if (edit.Count > 0)
+            {
+                var first = document.GetLineByNumber(edit.Start + 1);
+                var last = document.GetLineByNumber(edit.Start + edit.Count);
+                result.Add(edit.Lines.Count > 0 ? (first.Offset, last.EndOffset - first.Offset, text)
+                    : last.NextLine is { } next ? (first.Offset, next.Offset - first.Offset, string.Empty)
+                    : first.PreviousLine is { } previous ? (previous.EndOffset, last.EndOffset - previous.EndOffset, string.Empty)
+                    : (0, document.TextLength, string.Empty));
+            }
+            else if (edit.Lines.Count > 0)
+            {
+                result.Add(edit.Start + 1 <= document.LineCount
+                    ? (document.GetLineByNumber(edit.Start + 1).Offset, 0, text + newline)
+                    : (document.TextLength, 0, newline + text));
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Stage All: the whole file into the index, the open document saved first.</summary>
@@ -1168,7 +1285,9 @@ public sealed class DiffDocument : ShellDocument
             ? $"{System.IO.Path.GetFileName(viewModel.Path)} ({viewModel.OldTitle} → {viewModel.NewTitle})"
             : viewModel.LeftPath is { } leftPath
                 ? $"{System.IO.Path.GetFileName(leftPath)} ↔ {System.IO.Path.GetFileName(viewModel.Path)}"
-                : $"{System.IO.Path.GetFileName(viewModel.Path)} ({(viewModel.Staged ? "Staged" : "Working Tree")})";
+                : viewModel.Staged
+                    ? Localizer.Format("diff.titleStaged", "{0} (Staged)", System.IO.Path.GetFileName(viewModel.Path))
+                    : Localizer.Format("diff.titleWorkingTree", "{0} (Working Tree)", System.IO.Path.GetFileName(viewModel.Path));
     }
 
     public static string IdFor(string path, bool staged) => $"diff:{(staged ? "staged" : "worktree")}:{path}";

@@ -8,6 +8,7 @@ using Codalus.Platform;
 using Codalus.Shell.Controls;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.Input;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Menus;
 using MenuItem = Avalonia.Controls.MenuItem;
 
@@ -136,7 +137,8 @@ internal static class MenuBuilder
 
         foreach (var item in menu.Items.OfType<NativeMenuItem>().ToList())
         {
-            if (item.Header?.StartsWith("About ", StringComparison.Ordinal) == true || item.Header == "Settings…")
+            // Avalonia's own About (English), and ours from an earlier window (in the display language).
+            if (item.Header?.StartsWith("About ", StringComparison.Ordinal) == true || item.Header == "Settings…" || s_applicationEntries.TryGetValue(item, out _))
             {
                 menu.Items.Remove(item);
             }
@@ -154,9 +156,9 @@ internal static class MenuBuilder
 
         NativeMenuItemBase[] entries =
         [
-            new NativeMenuItem("About " + ShellInfo.ProductName) { Command = shell.CommandFor("help.about") },
+            new NativeMenuItem(Localizer.Format("msg.menuBuilder.aboutProduct", "About {0}", ShellInfo.ProductName)) { Command = shell.CommandFor("help.about") },
             new NativeMenuItemSeparator(),
-            new NativeMenuItem("Settings…") { Command = shell.CommandFor("workbench.openOptions"), Gesture = new KeyGesture(Key.OemComma, Avalonia.Input.KeyModifiers.Meta) },
+            new NativeMenuItem(Localizer.Get("msg.menuBuilder.settings", "Settings…")) { Command = shell.CommandFor("workbench.openOptions"), Gesture = new KeyGesture(Key.OemComma, Avalonia.Input.KeyModifiers.Meta) },
         ];
         for (var i = 0; i < entries.Length; i++)
         {

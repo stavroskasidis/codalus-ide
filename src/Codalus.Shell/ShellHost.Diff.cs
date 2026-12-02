@@ -109,6 +109,22 @@ public sealed partial class ShellHost
     public Task OnDiffAsync(Func<DiffView, Task> action) =>
         Layout.ActiveDocument is DiffDocument { View: { } view } ? action(view) : Task.CompletedTask;
 
+    /// <summary>The editor's change peek (ADR 0008): the file's working-tree diff, set up as a diff document's, with Undo for Discard.</summary>
+    DiffViewModel? IEditorServices.NewChangePeekDiff(string path)
+    {
+        if (Git.RepositoryFor(path) is null)
+        {
+            return null;
+        }
+
+        var viewModel = new DiffViewModel(Git.ServiceFor(path), path, staged: false) { UndoesInBuffer = true };
+        ConfigureDiff(viewModel);
+        return viewModel;
+    }
+
+    /// <summary>The change peek's Open: the file's working-tree diff as a document.</summary>
+    Task IEditorServices.OpenWorkingTreeDiffAsync(string path) => OpenDiffAsync(path, staged: false);
+
     /// <summary>A diff document for a view model: the shell's services, the layout from the settings, shortcuts and opening files.</summary>
     private DiffDocument NewDiffDocument(DiffViewModel viewModel)
     {

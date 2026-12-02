@@ -209,6 +209,8 @@ internal sealed partial class SmokeTest
                 ShellRoot = Workbench.Setup.InstallPlans.MacPackageRoot,
                 Arm64 = true,
             }))),
+            // Checkout with uncommitted changes (the classic IDE's question): one file the branch changes too.
+            ("dialog-checkout-changes", ShellHost.SwitchChangesQuestion("feature/sign-in", [new Workbench.Git.GitSwitchPreview(3, ["src/Greeter.cs"], [])])),
         };
         foreach (var (name, request) in dialogs)
         {

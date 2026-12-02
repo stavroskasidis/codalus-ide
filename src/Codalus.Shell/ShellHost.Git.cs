@@ -104,7 +104,7 @@ public sealed partial class ShellHost
     private void ReportGitError(Exception ex)
     {
         GitLog.AppendLine("error: " + ex.Message);
-        Workbench.Notifications.Error("Git: " + ex.Message);
+        Workbench.Notifications.Error(Localizer.Format("msg.git.gitError", "Git: {0}", ex.Message));
     }
 
     /// <summary>Runs a Git action, reporting git's errors as notifications (never throws for them).</summary>
@@ -206,14 +206,16 @@ public sealed partial class ShellHost
             return;
         }
 
-        var branch = status.Branch ?? "(detached)";
+        var branch = status.Branch ?? Localizer.Get("msg.git.detachedBranch", "(detached)");
         var sync = status.Upstream is null ? string.Empty : $" ↑{status.Ahead.ToString(CultureInfo.InvariantCulture)} ↓{status.Behind.ToString(CultureInfo.InvariantCulture)}";
         var changes = status.Files.Count;
         Workbench.StatusBar.Set(new StatusBarItem(BranchStatusItem, $"$(branch) {branch}{sync}{(changes > 0 ? "  •" + changes.ToString(CultureInfo.InvariantCulture) : string.Empty)}", StatusBarAlignment.Right, 950, ContributionSource.Shell.Id)
         {
             Command = "git.switchBranch",
-            Tooltip = $"Branch {branch}{(status.Upstream is { } upstream ? $" (tracking {upstream})" : " (not published)")}; {changes.ToString(CultureInfo.InvariantCulture)} changed file(s). Click to switch branches.",
-            AccessibleName = $"Git branch {branch}, {changes.ToString(CultureInfo.InvariantCulture)} changes",
+            Tooltip = status.Upstream is { } upstream
+                ? Localizer.Format("msg.git.branchStatusTrackingTooltip", "Branch {0} (tracking {1}); {2} changed file(s). Click to switch branches.", branch, upstream, changes.ToString(CultureInfo.InvariantCulture))
+                : Localizer.Format("msg.git.branchStatusNotPublishedTooltip", "Branch {0} (not published); {1} changed file(s). Click to switch branches.", branch, changes.ToString(CultureInfo.InvariantCulture)),
+            AccessibleName = Localizer.Format("msg.git.branchStatusAccessibleName", "Git branch {0}, {1} changes", branch, changes.ToString(CultureInfo.InvariantCulture)),
         });
     }
 
@@ -331,16 +333,18 @@ public sealed partial class ShellHost
         var name = Path.GetFileName(path);
         var git = Git.ServiceFor(path);
         var untracked = git.Status?.Files.Any(f => f.IsUntracked && Codalus.Workbench.Projects.SolutionService.PathComparer.Equals(f.Path, path)) == true;
+        var discard = Localizer.Get("msg.git.discard", "Discard");
+        var cancel = Localizer.Get("msg.git.cancel", "Cancel");
         var choice = await Dialogs.ShowAsync(new DialogRequest(
-            $"Discard changes to {name}?",
-            untracked ? $"{name} is not tracked by git: it will be deleted." : $"The changes to {name} that are not staged will be lost.",
-            ["Discard", "Cancel"])
+            Localizer.Format("msg.git.discardChangesTo", "Discard changes to {0}?", name),
+            untracked ? Localizer.Format("msg.git.notTrackedWillBeDeleted", "{0} is not tracked by git: it will be deleted.", name) : Localizer.Format("msg.git.unstagedChangesWillBeLost", "The changes to {0} that are not staged will be lost.", name),
+            [discard, cancel])
         {
-            DefaultButton = "Cancel",
+            DefaultButton = cancel,
             IsDanger = true,
             Details = unsavedEditsLost ? [new DetailLine(Localizer.Format("msg.git.unsavedEditsLostToo", "{0} also has unsaved edits, and they will be lost too.", name), "note")] : null,
         }).ConfigureAwait(true);
-        if (choice.Button != "Discard")
+        if (choice.Button != discard)
         {
             return false;
         }
@@ -381,36 +385,37 @@ public sealed partial class ShellHost
     {
         var branches = await Git.BranchesAsync().ConfigureAwait(true);
         var locals = branches.Where(b => !b.IsRemote).Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
-        var items = new List<QuickPickItem> { new("+ Create New Branch…") { Tag = "create" } };
+        var items = new List<QuickPickItem> { new(Localizer.Get("msg.git.createNewBranchItem", "+ Create New Branch…")) { Tag = "create" } };
         items.AddRange(branches
             .Where(b => !b.IsRemote || !locals.Contains(b.Name[(b.Name.IndexOf('/', StringComparison.Ordinal) + 1)..]))
             .OrderBy(b => b.IsRemote)
             .ThenBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(b => new QuickPickItem(b.Name) { Tag = b, Detail = b.IsCurrent ? "current" : b.IsRemote ? "remote" : b.Upstream }));
-        switch (await Palette.ShowAsync(items, "Switch to a branch", Math.Max(0, items.FindIndex(i => i.Tag is GitBranch { IsCurrent: true }))).ConfigureAwait(true))
+            .Select(b => new QuickPickItem(b.Name) { Tag = b, Detail = b.IsCurrent ? Localizer.Get("msg.git.current", "current") : b.IsRemote ? Localizer.Get("msg.git.remote", "remote") : b.Upstream }));
+        switch (await Palette.ShowAsync(items, Localizer.Get("msg.git.switchToABranch", "Switch to a branch"), Math.Max(0, items.FindIndex(i => i.Tag is GitBranch { IsCurrent: true }))).ConfigureAwait(true))
         {
             case { Tag: "create" }:
                 await CreateBranchAsync().ConfigureAwait(true);
                 break;
             case { Tag: GitBranch { IsCurrent: false } branch }:
-                await Git.SwitchAsync(branch).ConfigureAwait(true);
+                await SwitchWithChangesAsync(Git, branch).ConfigureAwait(true);
                 break;
         }
     });
 
     public async Task CreateBranchAsync()
     {
+        var create = Localizer.Get("msg.git.create", "Create");
         var result = await Dialogs.ShowAsync(new DialogRequest(
-            "Create Branch",
-            $"New branch from {Git.Status?.Branch ?? "HEAD"} (and switch to it):",
-            ["Create", "Cancel"])
+            Localizer.Get("msg.git.createBranch", "Create Branch"),
+            Localizer.Format("msg.git.newBranchFromAndSwitch", "New branch from {0} (and switch to it):", Git.Status?.Branch ?? "HEAD"),
+            [create, Localizer.Get("msg.git.cancel", "Cancel")])
         {
             Input = string.Empty,
-            Validate = name => string.IsNullOrWhiteSpace(name) ? "Enter a name."
-                : name.Any(c => char.IsWhiteSpace(c) || c is '~' or '^' or ':' or '?' or '*' or '[' or '\\') || name.Contains("..", StringComparison.Ordinal) ? "Not a valid branch name."
+            Validate = name => string.IsNullOrWhiteSpace(name) ? Localizer.Get("msg.git.enterAName", "Enter a name.")
+                : name.Any(c => char.IsWhiteSpace(c) || c is '~' or '^' or ':' or '?' or '*' or '[' or '\\') || name.Contains("..", StringComparison.Ordinal) ? Localizer.Get("msg.git.notAValidBranchName", "Not a valid branch name.")
                 : null,
         }).ConfigureAwait(true);
-        if (result is { Button: "Create", Input: { } name })
+        if (result.Button == create && result.Input is { } name)
         {
             await GitActionAsync(() => Git.CreateBranchAsync(name.Trim(), switchTo: true)).ConfigureAwait(true);
         }
@@ -419,8 +424,8 @@ public sealed partial class ShellHost
     public Task MergeBranchAsync() => GitActionAsync(async () =>
     {
         var branches = (await Git.BranchesAsync().ConfigureAwait(true)).Where(b => !b.IsCurrent).ToList();
-        var items = branches.Select(b => new QuickPickItem(b.Name) { Tag = b.Name, Detail = b.IsRemote ? "remote" : null }).ToList();
-        if (await Palette.ShowAsync(items, $"Merge a branch into {Git.Status?.Branch ?? "HEAD"}").ConfigureAwait(true) is { Tag: string branch })
+        var items = branches.Select(b => new QuickPickItem(b.Name) { Tag = b.Name, Detail = b.IsRemote ? Localizer.Get("msg.git.remote", "remote") : null }).ToList();
+        if (await Palette.ShowAsync(items, Localizer.Format("msg.git.mergeABranchInto", "Merge a branch into {0}", Git.Status?.Branch ?? "HEAD")).ConfigureAwait(true) is { Tag: string branch })
         {
             try
             {
@@ -547,7 +552,7 @@ public sealed partial class ShellHost
                 }
 
                 var diverged = Workbench.Notifications.Warning(divergedText, checkout);
-                _ = diverged.Result.ContinueWith(t => { if (t.Result == checkout) { Ui.Post(() => _ = GitActionAsync(() => Git.SwitchAsync(branch))); } }, TaskScheduler.Default);
+                _ = diverged.Result.ContinueWith(t => { if (t.Result == checkout) { Ui.Post(() => _ = GitActionAsync(() => SwitchWithChangesAsync(Git, branch))); } }, TaskScheduler.Default);
                 break;
             case GitBranchUpdateOutcome.CheckedOutElsewhere:
                 var where = update.WorktreePath ?? Localizer.Get("msg.git.anotherWorktree", "another worktree");

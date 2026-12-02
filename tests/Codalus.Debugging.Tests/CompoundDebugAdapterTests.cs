@@ -294,7 +294,7 @@ public sealed class CompoundDebugAdapterTests
 
         await second.RaiseAsync(DapEvents.Exited, new ExitedEvent(3), DapJsonContext.Default.ExitedEvent);
         await second.RaiseAsync(DapEvents.Terminated, new ExitedEvent(0), DapJsonContext.Default.ExitedEvent);
-        Assert.Contains(Events(events, DapEvents.Output, DapJsonContext.Default.OutputEvent), o => o.Output.Contains("[Worker] The program has exited with code 3", StringComparison.Ordinal));
+        Assert.Contains(Events(events, DapEvents.Output, DapJsonContext.Default.OutputEvent), o => o.Program == "Worker" && o.Output.StartsWith("The program has exited with code 3", StringComparison.Ordinal));
         Assert.DoesNotContain("disconnect True", first.Requests); // the other program goes on
         Assert.DoesNotContain(events, e => e.Name == DapEvents.Terminated);
         Assert.False(compound.Closed.IsCompleted);
@@ -417,6 +417,41 @@ public sealed class CompoundDebugAdapterTests
         await session.DisposeAsync();
         Assert.True(page.Disposed);
         Assert.True(first.Disposed);
+    }
+
+    [Fact]
+    public async Task Each_programs_output_carries_its_name_once_the_session_names_its_programs()
+    {
+        // #648: the Debug Console's picker and [Program] prefixes go by the program each output event names. A session of
+        // one project (F5) names none until a second program joins, as its threads; a web app's group is one program, its
+        // server's and its page's output both its; and a name an adapter sent itself isn't taken.
+        var api = new FakeAdapter([new DapThread(1, "Main Thread")]);
+        var server = new FakeAdapter([new DapThread(2, "Main Thread")]);
+        var page = new FakeAdapter([new DapThread(3, "localhost:5000")]);
+        var session = new CompoundDebugAdapter(api, "Api", independent: true) { NamesSoleProgram = false };
+        var events = new List<DapEvent>();
+        session.EventReceived += e =>
+        {
+            lock (events)
+            {
+                events.Add(e);
+            }
+
+            return Task.CompletedTask;
+        };
+
+        await api.RaiseAsync(DapEvents.Output, new OutputEvent("alone\n", "stdout", Program: "Spoofed"), DapJsonContext.Default.OutputEvent);
+
+        var group = new CompoundDebugAdapter(server, "Server", slots: CompoundDebugAdapter.GroupSlots);
+        await session.AddAsync("Web", _ => Task.FromResult<IDebugAdapter>(group), _ => Task.CompletedTask, static (_, _, _) => Task.FromResult(false), index: 1, Ct);
+        await group.AddAsync(page, "Browser", _ => Task.CompletedTask, Ct);
+        await api.RaiseAsync(DapEvents.Output, new OutputEvent("from the api\n", "stdout"), DapJsonContext.Default.OutputEvent);
+        await server.RaiseAsync(DapEvents.Output, new OutputEvent("from the server\n", "stderr", Program: "Spoofed"), DapJsonContext.Default.OutputEvent);
+        await page.RaiseAsync(DapEvents.Output, new OutputEvent("from the page\n", "console"), DapJsonContext.Default.OutputEvent);
+
+        Assert.Equal(
+            [(null, "alone\n"), ("Api", "from the api\n"), ("Web", "from the server\n"), ("Web", "from the page\n")],
+            Events(events, DapEvents.Output, DapJsonContext.Default.OutputEvent).Select(o => (o.Program, o.Output)));
     }
 
     [Fact]
@@ -876,6 +911,50 @@ public sealed class CompoundDebugAdapterTests
     }
 
     [Fact]
+    public async Task A_line_about_one_program_names_it_on_the_program_log_and_isnt_a_line_of_the_sessions()
+    {
+        // The Debug Console shows a line about one program in that program's view (#648). Written to the session's log
+        // with "[App]" before it, it was a shared line, in every program's view with its prefix (DebugSessionsTests on
+        // Windows CI, run 46835732387: "[Partner] Not paused with the other program" in Partner's view).
+        var first = new FakeAdapter([new DapThread(1, "Main Thread")]) { PauseError = new DapConnectionLostException("The debug adapter ended.") };
+        var second = new FakeAdapter([new DapThread(1, "Main Thread")]);
+        await using var compound = new CompoundDebugAdapter(first, "App", independent: true);
+        var log = new List<string>();
+        var programs = new List<CompoundProgramLog>();
+        compound.Log += (_, line) =>
+        {
+            lock (log)
+            {
+                log.Add(line);
+            }
+        };
+        compound.ProgramLog += (_, line) =>
+        {
+            lock (programs)
+            {
+                programs.Add(line);
+            }
+        };
+        await compound.AddAsync(second, "Worker", _ => Task.CompletedTask, Ct);
+        first.RaiseLog("a line of the first adapter's own");
+        second.RaiseLog("a line of the second adapter's own");
+
+        await compound.PauseAsync(0, Ct);
+
+        lock (programs)
+        {
+            Assert.Contains(new CompoundProgramLog("App", "Pause failed: The debug adapter ended."), programs);
+            Assert.Contains(new CompoundProgramLog("App", "a line of the first adapter's own"), programs);
+            Assert.Contains(new CompoundProgramLog("Worker", "a line of the second adapter's own"), programs);
+        }
+
+        lock (log)
+        {
+            Assert.DoesNotContain(log, line => line.Contains("Pause failed", StringComparison.Ordinal) || line.Contains("adapter's own", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public async Task A_start_made_again_keeps_the_programs_place_and_drops_the_abandoned_attempt()
     {
         var first = new FakeAdapter([new DapThread(1, "Main Thread")]);
@@ -1071,6 +1150,8 @@ public sealed class CompoundDebugAdapterTests
         public event Func<DapEvent, Task>? EventReceived;
 
         public event EventHandler<string>? Log;
+
+        public void RaiseLog(string line) => Log?.Invoke(this, line);
 
         public Task RaiseAsync<T>(string name, T body, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> type) =>
             EventReceived?.Invoke(new DapEvent(name, JsonSerializer.SerializeToElement(body, type))) ?? Task.CompletedTask;

@@ -70,6 +70,18 @@ public sealed class ToolbarViewModel : ObservableObject
 
     public event EventHandler? CustomizationChanged;
 
+    /// <summary>
+    /// Plugins' controls (plugin API 1.5.0): those on the standard toolbar (a null title), then each plugin toolbar's, drawn
+    /// after the user's groups. The shell builds the controls and keeps them across updates.
+    /// </summary>
+    public IReadOnlyList<(string? Title, IReadOnlyList<Avalonia.Controls.Control> Controls)> PluginGroups { get; private set; } = [];
+
+    public void SetPluginGroups(IReadOnlyList<(string? Title, IReadOnlyList<Avalonia.Controls.Control> Controls)> groups)
+    {
+        PluginGroups = groups;
+        CustomizationChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void ApplyCustomization(IReadOnlySet<string> removed, IReadOnlyList<(string? Toolbar, IReadOnlyList<ToolbarCommandItem> Items)> extra)
     {
         Removed = removed;

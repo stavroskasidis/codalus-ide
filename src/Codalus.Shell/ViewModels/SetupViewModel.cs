@@ -21,10 +21,10 @@ public enum SetupStep
     Ai,
 }
 
-/// <summary>What the setup window shows: the welcome page (at a first start only), one of the steps, or the summary.</summary>
+/// <summary>What the setup window shows: the welcome page, one of the steps, or the summary.</summary>
 public enum SetupPage
 {
-    /// <summary>"Welcome to Codalus IDE", with where the user comes from. Before the steps, at a first start.</summary>
+    /// <summary>"Welcome to Codalus IDE", with the display language and where the user comes from. Before the steps.</summary>
     Welcome,
 
     /// <summary>The current <see cref="SetupStep"/>.</summary>
@@ -391,8 +391,10 @@ public sealed class SetupIntegrationChoice : ObservableObject
 /// Your settings (import from VS Code, a <c>.vssettings</c> file or an export, or settings sync from a folder or a Git
 /// repository), Tools (M37's check; nothing installs without a yes; and M51's System Integration, off unless checked)
 /// and AI (ADR 0096: no AI, which is preselected, a coding agent, or the built-in assistant with a provider).
-/// A first start opens on a welcome page (<see cref="SetupPage.Welcome"/>) that asks where the user comes from, which
-/// preselects the keyboard scheme and marks the matching importer; the steps end on a summary
+/// The setup opens on a welcome page (<see cref="SetupPage.Welcome"/>), at a first start and from Help alike, that offers the
+/// display language (#620: English unless chosen, saved as it's chosen and shown after the restart the setup's end brings
+/// at a first start, or offers when run again) and asks where the user comes
+/// from, which preselects the keyboard scheme and marks the matching importer; the steps end on a summary
 /// (<see cref="SetupPage.Finish"/>).
 /// Leaving a step with Next or Back saves its choice, except AI's, which is applied only when the summary's button ends
 /// the setup (the shell then opens Connect, or asks for the provider's key and model, in the main window);
@@ -421,6 +423,8 @@ public sealed class SetupViewModel : ObservableObject
     private IReadOnlyList<SetupChoice>? _uiFonts;
     private IReadOnlyList<ThemePictureCodeLine> _codeSample = [];
     private string? _origin;
+    private string _language = "en";
+    private readonly string _languageAtOpen;
     private string? _originScheme;
     private string _summaryScheme = "default";
     private bool _aiLoaded;
@@ -443,6 +447,19 @@ public sealed class SetupViewModel : ObservableObject
     {
         _shell = shell;
         IsFirstStart = firstStart;
+        // The language the IDE shows is English unless chosen (#620): the picker starts on what the setting chooses.
+        _language = _languageAtOpen = shell.ChosenLocale;
+        Languages = [.. shell.DisplayLanguages.Select(l => new SetupChoice(l.Locale, l.Name, string.Empty, SelectLanguage))];
+        if (!Languages.Any(l => string.Equals(l.Id, _language, StringComparison.OrdinalIgnoreCase)))
+        {
+            _language = "en"; // a pseudo-language, or a catalogue that's gone: the picker shows English, and nothing changes unless chosen
+        }
+
+        foreach (var language in Languages)
+        {
+            language.IsSelected = string.Equals(language.Id, _language, StringComparison.OrdinalIgnoreCase);
+        }
+
         const int stepCount = 5;
         Steps =
         [
@@ -550,10 +567,7 @@ public sealed class SetupViewModel : ObservableObject
             new(OsIntegrationFeature.FileTypes, shell.Workbench.Platform),
         ];
         Enter(SetupStep.Appearance);
-        if (firstStart)
-        {
-            Show(SetupPage.Welcome, SetupStep.Appearance);
-        }
+        Show(SetupPage.Welcome, SetupStep.Appearance); // run again from Help too: it has the display language
     }
 
     /// <summary>Raised when the setup is done or skipped (the window closes).</summary>
@@ -615,13 +629,8 @@ public sealed class SetupViewModel : ObservableObject
 
     public bool IsAi => _page == SetupPage.Steps && _current == SetupStep.Ai;
 
-    /// <summary>Back: from the summary to AI, from a step to the one before, from the first step to the welcome page (a first start has one).</summary>
-    public bool CanGoBack => _page switch
-    {
-        SetupPage.Welcome => false,
-        SetupPage.Finish => true,
-        _ => _current != SetupStep.Appearance || IsFirstStart,
-    };
+    /// <summary>Back: from the summary to AI, from a step to the one before, from the first step to the welcome page.</summary>
+    public bool CanGoBack => _page != SetupPage.Welcome;
 
     /// <summary>Skip setup shows until the summary, where everything but AI is saved and the button ends the setup.</summary>
     public bool CanSkip => _page != SetupPage.Finish;
@@ -641,8 +650,11 @@ public sealed class SetupViewModel : ObservableObject
         },
     };
 
-    /// <summary>"Use the defaults" on the welcome page (nothing was chosen yet), "Skip setup" on a step.</summary>
-    public string SkipTitle => _page == SetupPage.Welcome
+    /// <summary>
+    /// "Use the defaults" on a first start's welcome page (nothing was chosen yet), "Skip setup" on a step and when the setup
+    /// runs again, as it keeps what was saved.
+    /// </summary>
+    public string SkipTitle => _page == SetupPage.Welcome && IsFirstStart
         ? Localizer.Get("msg.firstRun.useTheDefaults", "Use the defaults")
         : Localizer.Get("msg.firstRun.skipSetup", "Skip setup");
 
@@ -980,6 +992,76 @@ public sealed class SetupViewModel : ObservableObject
         OnPropertyChanged(nameof(SuggestedImport));
         OnPropertyChanged(nameof(SuggestsVsCode));
         OnPropertyChanged(nameof(SuggestsVsSettings));
+    }
+
+    // ------------------------------------------------------------------ language
+
+    /// <summary>The languages the IDE can show, each named in itself, English first (the welcome page's picker, #620).</summary>
+    public IReadOnlyList<SetupChoice> Languages { get; }
+
+    /// <summary>The chosen language's index in <see cref="Languages"/>, which the welcome page's list binds.</summary>
+    public int SelectedLanguageIndex
+    {
+        get
+        {
+            for (var i = 0; i < Languages.Count; i++)
+            {
+                if (string.Equals(Languages[i].Id, _language, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+        set
+        {
+            if (value >= 0 && value < Languages.Count)
+            {
+                SelectLanguage(Languages[value]);
+            }
+        }
+    }
+
+    /// <summary>The chosen language's locale.</summary>
+    public string SelectedLanguage => _language;
+
+    /// <summary>
+    /// The language changed during the setup: it shows when the IDE starts again, which the shell does (or offers) once the
+    /// setup ends.
+    /// </summary>
+    public bool LanguageChanged => !string.Equals(_shell.ChosenLocale, _languageAtOpen, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Saved as soon as it's chosen, so Use the defaults and Skip setup keep it too: a language can't be previewed (it
+    /// applies at the next start), and a user who picked theirs expects to get it.
+    /// </summary>
+    private void SelectLanguage(SetupChoice choice)
+    {
+        if (choice.Id is not { } locale || string.Equals(locale, _language, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _language = locale;
+        foreach (var language in Languages)
+        {
+            language.IsSelected = ReferenceEquals(language, choice);
+        }
+
+        OnPropertyChanged(nameof(SelectedLanguageIndex));
+        OnPropertyChanged(nameof(SelectedLanguage));
+        _ = SaveLanguageAsync(locale);
+    }
+
+    private async Task SaveLanguageAsync(string locale)
+    {
+        if (!string.Equals(_shell.ChosenLocale, locale, StringComparison.OrdinalIgnoreCase))
+        {
+            await _shell.Workbench.Settings.SetAsync(ShellHost.LocaleSetting, locale, SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+        }
+
+        OnPropertyChanged(nameof(LanguageChanged));
     }
 
     /// <summary>
@@ -1508,6 +1590,12 @@ public sealed class SetupViewModel : ObservableObject
             "blue" => Localizer.Get("msg.firstRun.blue", "Blue"),
             var variant => Modes.FirstOrDefault(m => m.Id == variant)?.Title ?? variant,
         };
+        if (LanguageChanged)
+        {
+            var language = Languages.FirstOrDefault(l => string.Equals(l.Id, _shell.ChosenLocale, StringComparison.OrdinalIgnoreCase))?.Title ?? _shell.ChosenLocale;
+            Summary.Add(new(Localizer.Get("msg.firstRun.summaryLanguage", "Language"), Localizer.Format("msg.firstRun.summaryLanguageValue", "{0}, when Codalus IDE starts again", language)));
+        }
+
         Summary.Add(new(Localizer.Get("msg.firstRun.summaryTheme", "Theme"), family is null ? _shell.Theme.Setting : $"{family}, {mode}"));
 
         var scheme = settings.GetString(BuiltIns.KeyboardSchemeSetting, "default");

@@ -30,6 +30,9 @@ public sealed record SourceControlState(IReadOnlyList<SourceControlGroup> Groups
 /// A source control system a plugin provides (API 1.0, M22a): Mercurial, Perforce, Subversion. The Source Control
 /// Providers window shows its state (<see cref="ISourceControl.Update"/>); its commit box calls
 /// <see cref="AcceptAsync"/>, and opening a file compares it with <see cref="GetOriginalAsync"/>. Git is built in.
+/// Since API 1.3.0 a file's menu there is the manifest's menu location <c>sourceControl/resource</c>: its commands get the
+/// file's path, its group's id and the provider's id, and its when-clauses read <c>scmProvider</c>, <c>scmResourceGroup</c>
+/// and <c>scmResourceStatus</c>.
 /// </summary>
 public interface ISourceControlProvider
 {

@@ -1,6 +1,6 @@
 # Plugin API reference
 
-The plugin API, version 1.2.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
+The plugin API, version 1.5.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
 
 ## Codalus.Plugins
 
@@ -98,6 +98,7 @@ The plugin API, version 1.2.0: every public type and member of `Codalus.Plugins.
 - [`TestRunProfileKind`](#testrunprofilekind)
 - [`TestRunRequest`](#testrunrequest)
 - [`TestTrait`](#testtrait)
+- [`ToolbarItemState`](#toolbaritemstate)
 - [`TreeDataChangedEventArgs<T>`](#treedatachangedeventargst)
 - [`TreeItem`](#treeitem)
 - [`TreeItemCollapsibleState`](#treeitemcollapsiblestate)
@@ -678,7 +679,7 @@ Source control providers (API 1.0, M22a).
 
 `interface Codalus.Plugins.ISourceControlProvider`
 
-A source control system a plugin provides (API 1.0, M22a): Mercurial, Perforce, Subversion. The Source Control Providers window shows its state (`ISourceControl.Update`); its commit box calls `ISourceControlProvider.AcceptAsync`, and opening a file compares it with `ISourceControlProvider.GetOriginalAsync`. Git is built in.
+A source control system a plugin provides (API 1.0, M22a): Mercurial, Perforce, Subversion. The Source Control Providers window shows its state (`ISourceControl.Update`); its commit box calls `ISourceControlProvider.AcceptAsync`, and opening a file compares it with `ISourceControlProvider.GetOriginalAsync`. Git is built in. Since API 1.3.0 a file's menu there is the manifest's menu location `sourceControl/resource`: its commands get the file's path, its group's id and the provider's id, and its when-clauses read `scmProvider`, `scmResourceGroup` and `scmResourceStatus`.
 
 | Member | Description |
 |---|---|
@@ -809,6 +810,7 @@ The parts of the workbench UI a plugin can contribute to.
 | `IDisposable RegisterTreeDataProvider<T>(string viewId, ITreeDataProvider<T> provider)` | Supplies the content of a tool window declared with `"kind": "tree"`. |
 | `void SetCustomEditorText(string viewId, string text)` | A custom editor's file has new text: its document shows as modified, and Save writes it (since 1.0). |
 | `void SetMarkdown(string viewId, string markdown)` | Sets the content of a tool window declared with `"kind": "markdown"`. |
+| `void SetToolbarItem(string id, ToolbarItemState state)` | Sets a toolbar or status bar control's state (since API 1.5.0): one the manifest's `contributes.toolbarItems` declares, by its id. The state's nulls keep what the control has. |
 | `void SetView(string viewId, ViewNode root)` | Sets a declarative view's content (since 1.0): a tool window of kind `view`, or a custom editor's document. Setting it again replaces it; the user's input in elements that stay (by `ViewNode.Id`) is kept. |
 | `Task<string?> ShowInputBoxAsync(InputBoxOptions options, CancellationToken cancellationToken = default)` | Asks the user for a line of text. Completes with the text, or null when cancelled. Since API 0.1.1. |
 | `Task<string?> ShowNotificationAsync(NotificationSeverity severity, string message, IReadOnlyList<string>? actions = null, CancellationToken cancellationToken = default)` | Shows a notification. Completes with the chosen action, or null when the user dismissed it. |
@@ -970,7 +972,7 @@ Constants of this version of the plugin API.
 | Member | Description |
 |---|---|
 | `const string DeprecationDiagnostic = "CODALUS0001"` | The diagnostic id of deprecated API members (`[Obsolete(..., DiagnosticId = "CODALUS0001")]`). |
-| `const string Version = "1.2.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
+| `const string Version = "1.5.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
 
 ### `PluginInfo`
 
@@ -995,7 +997,7 @@ A plugin's own text in the display language (since API 0.2.9, M23c). The strings
 |---|---|
 | `const string LocaleVariable = "CODALUS_DISPLAY_LOCALE"` | The display language's environment variable (a BCP 47 name, or a pseudo-language). |
 | `static string Localize(IPluginContext context, string key, string english)` | The text for `key` in the display language, else `english`. |
-| `static string Localize(IPluginContext context, string key, string english, params object?[] args)` | `PluginLocalization.Localize` for a pattern with `{0}` placeholders. |
+| `static string Localize(IPluginContext context, string key, string english, params object?[] args)` | `PluginLocalization.Localize` for a pattern with `{0}` placeholders. A translation that isn't a valid pattern for these arguments shows `english` instead of throwing. |
 
 ### `PluginLogExtensions`
 
@@ -1429,6 +1431,22 @@ A trait (xUnit), category (NUnit, MSTest) or property; `TestTrait.Value` is null
 | `string Name { get; init; }` | The trait's or category's name. |
 | `string? Value { get; init; }` | Its value; null for a plain category. |
 
+### `ToolbarItemState`
+
+`record Codalus.Plugins.ToolbarItemState`
+
+A toolbar or status bar control's state at run time (since API 1.5.0, `IWindow.SetToolbarItem`). A null keeps what the control has: the manifest's, or what was set before.
+
+| Member | Description |
+|---|---|
+| `ToolbarItemState()` | Creates one. |
+| `bool? Checked { get; init; }` | A check box's state. |
+| `bool? Enabled { get; init; }` | Whether the user can use it. |
+| `IReadOnlyList<string>? Options { get; init; }` | A drop-down's options. |
+| `string? Text { get; init; }` | A button's, check box's or label's text. |
+| `string? Tooltip { get; init; }` | The text shown on hover. |
+| `string? Value { get; init; }` | A drop-down's chosen option, or a search box's text. |
+
 ### `TreeDataChangedEventArgs<T>`
 
 `sealed class Codalus.Plugins.TreeDataChangedEventArgs<T>` : EventArgs
@@ -1508,42 +1526,54 @@ What the user did in a declarative view: `click` (a button), `change` (a text bo
 | `ViewEvent(string ElementId, string Kind, string? Value = null, int? Row = null)` | What the user did in a declarative view: `click` (a button), `change` (a text box's text when confirmed, a check box, a dropdown: `ViewEvent.Value`), `select` (a table row, `ViewEvent.Row`) or `activate` (a table row double-clicked or Enter). |
 | `string ElementId { get; init; }` | The element's id. |
 | `string Kind { get; init; }` | What happened. |
-| `int? Row { get; init; }` | The table row, for a select or an activate. |
-| `string? Value { get; init; }` | The new value, for a change. |
+| `int? Row { get; init; }` | The table row, for a select (the first selected) or an activate. |
+| `string? Value { get; init; }` | The new value, for a change; for a select in a `ViewNode.MultiSelect` table, the selected rows' indexes, comma-separated. |
 
 ### `ViewNode`
 
 `record Codalus.Plugins.ViewNode`
 
-An element of a declarative view (D2, API 1.0, M22a). A plugin describes its view as a tree of these and the IDE renders it with its own controls, in its theme, with no plugin UI code. Use the factory methods; `ViewNode.Kind` is one of `stack`, `text`, `button`, `textbox`, `checkbox`, `dropdown`, `table`, `toolbar` and `separator`. Elements the user acts on need an `ViewNode.Id`.
+An element of a declarative view (D2, API 1.0, M22a). A plugin describes its view as a tree of these and the IDE renders it with its own controls, in its theme, with no plugin UI code. Use the factory methods; `ViewNode.Kind` is one of `stack`, `text`, `button`, `textbox`, `checkbox`, `dropdown`, `table`, `toolbar` and `separator`, and since API 1.5.0 `tree`, its `item`s and `menubutton`. Elements the user acts on need an `ViewNode.Id`.
 
 | Member | Description |
 |---|---|
-| `ViewNode(string Kind)` | An element of a declarative view (D2, API 1.0, M22a). A plugin describes its view as a tree of these and the IDE renders it with its own controls, in its theme, with no plugin UI code. Use the factory methods; `ViewNode.Kind` is one of `stack`, `text`, `button`, `textbox`, `checkbox`, `dropdown`, `table`, `toolbar` and `separator`. Elements the user acts on need an `ViewNode.Id`. |
+| `ViewNode(string Kind)` | An element of a declarative view (D2, API 1.0, M22a). A plugin describes its view as a tree of these and the IDE renders it with its own controls, in its theme, with no plugin UI code. Use the factory methods; `ViewNode.Kind` is one of `stack`, `text`, `button`, `textbox`, `checkbox`, `dropdown`, `table`, `toolbar` and `separator`, and since API 1.5.0 `tree`, its `item`s and `menubutton`. Elements the user acts on need an `ViewNode.Id`. |
 | `bool? Checked { get; init; }` | A check box's state. |
 | `IReadOnlyList<ViewNode>? Children { get; init; }` | A stack's or a toolbar's elements. |
 | `IReadOnlyList<string>? Columns { get; init; }` | A table's column headers. |
+| `string? Context { get; init; }` | A tree item's short value that the when-clauses of its row menu read as `viewRowContext` (since API 1.5.0). |
+| `string? Description { get; init; }` | A tree item's muted text after its label (since API 1.5.0): a folder's path, a change's kind. |
 | `bool Disabled { get; init; }` | The element is shown but can't be used. |
+| `bool? Expanded { get; init; }` | Whether a tree item with children starts expanded (since API 1.5.0; the default). |
+| `string? Icon { get; init; }` | A tree item's icon (since API 1.5.0): a name of the IDE's icon set (`folder`, `file`, `check`…), or `file:<name>` or `folder:<name>` for the icon theme's icon of that file or folder, as Solution Explorer shows it (`file:Program.cs`). |
 | `string? Id { get; init; }` | The element's id within its view: events name it, and input survives updates by it. |
 | `string Kind { get; init; }` | What the element is. |
+| `bool MultiSelect { get; init; }` | Whether several of a table's rows can be selected (Ctrl and Shift, since API 1.4.0): its row menu's commands get every selected row, and its `select` event the selected rows' indexes, comma-separated, as the value. |
 | `IReadOnlyList<string>? Options { get; init; }` | A dropdown's options. |
 | `string? Orientation { get; init; }` | A stack's direction: `vertical` (default) or `horizontal`. |
 | `string? Placeholder { get; init; }` | A text box's hint while it's empty. |
+| `IReadOnlyList<string>? RowContexts { get; init; }` | A table's short value per row that the when-clauses of its row menu read as `viewRowContext` (since API 1.4.0), `pending` or `excluded`, so a menu offers what applies to the row. |
+| `IReadOnlyList<string>? RowIds { get; init; }` | A table's id per row, in the order of `ViewNode.Rows` (since API 1.4.0): what the commands of its row menu (the manifest's menu location `view/row`) get for the chosen rows, a path or a key that stays the row's when the view is set again. Without it, a row's id is its index. |
 | `IReadOnlyList<IReadOnlyList<string>>? Rows { get; init; }` | A table's rows, one string per column. |
 | `string? Style { get; init; }` | Text: `heading`, `muted` or `code`; button: `primary`. |
 | `string? Text { get; init; }` | A text's text, a button's or a check box's label. |
-| `string? Value { get; init; }` | A text box's text, or a dropdown's selected option. |
+| `string? Value { get; init; }` | A text box's text, or a dropdown's selected option. A table's selected row's index (since 1.1), or with `ViewNode.MultiSelect` its selected rows' indexes, comma-separated (since 1.4.0). |
 | `static ViewNode Button(string id, string text, bool primary = false)` | A button: a `click` event. |
 | `static ViewNode CheckBox(string id, string text, bool isChecked)` | A check box: a `change` event with `true` or `false`. |
 | `static ViewNode Dropdown(string id, IReadOnlyList<string> options, string? selected = null)` | A dropdown: a `change` event with the chosen option. |
 | `static ViewNode Heading(string text)` | A heading. |
 | `static ViewNode Label(string text, string? style = null)` | A text, plain or `muted` or `code`. |
+| `static ViewNode Link(string id, string text)` | A button drawn as a link (since API 1.5.0): `Exclude All`, `Detected: 3 add(s)`. |
+| `static ViewNode MenuButton(string id, string text, params ViewNode[] items)` | A button that opens a menu of `items` (since API 1.5.0): `Actions ▾`. Choosing one raises its `click`; a `ViewNode.Separator` separates them. |
 | `static ViewNode Row(params ViewNode[] children)` | Elements side by side. |
 | `static ViewNode Separator()` | A line between elements. |
 | `static ViewNode Stack(params ViewNode[] children)` | Elements one under the other. |
 | `static ViewNode Table(string id, IReadOnlyList<string> columns, IReadOnlyList<IReadOnlyList<string>> rows)` | A table: `select` and `activate` events with the row's index. |
+| `static ViewNode TextArea(string id, string? value = null, string? placeholder = null)` | A text box of several lines (since API 1.5.0): Enter starts a new line, and Ctrl+Enter (Cmd+Enter on macOS) raises a `submit` event with the text, as a comment box's Check In. `change` comes when it loses the focus. |
 | `static ViewNode TextBox(string id, string? value = null, string? placeholder = null)` | A text box: a `change` event with its text when the user presses Enter or leaves it. |
 | `static ViewNode Toolbar(params ViewNode[] buttons)` | A row of buttons. |
+| `static ViewNode Tree(string id, params ViewNode[] items)` | A tree of `ViewNode.TreeItem`s (since API 1.5.0): `select` events with the selected items' ids, one per line, as the value; `activate` (double-click, Enter) with the item's id as the value. Its `ViewNode.Value` is the selected ids, one per line; with `ViewNode.MultiSelect` several are selected with Ctrl and Shift. Its row menu (`view/row`) gets the items' ids and reads their `ViewNode.Context`. |
+| `static ViewNode TreeItem(string id, string text, params ViewNode[] children)` | An item of a `ViewNode.Tree` (since API 1.5.0): its id (what events and row menus get), label and children. |
 
 ### `VisualizerView`
 

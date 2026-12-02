@@ -43,6 +43,7 @@
           <CheckBox Content="{l:T findReplace.matchCase}" IsChecked="{Binding MatchCase}" />
           <CheckBox Content="{l:T findReplace.matchWholeWord}" IsChecked="{Binding WholeWord}" />
           <CheckBox Content="{l:T findReplace.useRegularExpressions}" IsChecked="{Binding UseRegex}" />
+          <CheckBox Content="{l:T findReplace.preserveCase}" IsChecked="{Binding PreserveCase}" IsVisible="{Binding IsReplace}" />
         </StackPanel>
         <!--
           Look in and File types list choices (the scopes and folders, the presets), so the one in the text has the

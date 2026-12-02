@@ -13,6 +13,7 @@ using AvaloniaEdit.Rendering;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Controls;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Editor;
 
@@ -98,18 +99,18 @@ public sealed class NavigationBar : Border
                 new TextBlock { Text = entry.Display, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
             },
         });
-        _types.PlaceholderText = "Types";
-        _members.PlaceholderText = "Members";
+        _types.PlaceholderText = Localizer.Get("msg.editorChrome.types", "Types");
+        _members.PlaceholderText = Localizer.Get("msg.editorChrome.members", "Members");
         _types.ItemTemplate = template;
         _members.ItemTemplate = template;
-        AutomationProperties.SetName(_types, "Types");
-        AutomationProperties.SetName(_members, "Members");
+        AutomationProperties.SetName(_types, Localizer.Get("msg.editorChrome.types", "Types"));
+        AutomationProperties.SetName(_members, Localizer.Get("msg.editorChrome.members", "Members"));
         _types.SelectionChanged += (_, _) => OnPicked(_types, members: false);
         _members.SelectionChanged += (_, _) => OnPicked(_members, members: true);
         Grid.SetColumn(_members, 1);
         Child = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), Children = { _types, _members } };
-        ToolTip.SetTip(_types, "Types");
-        ToolTip.SetTip(_members, "Members");
+        ToolTip.SetTip(_types, Localizer.Get("msg.editorChrome.types", "Types"));
+        ToolTip.SetTip(_members, Localizer.Get("msg.editorChrome.members", "Members"));
         IsVisible = false;
     }
 
@@ -297,7 +298,7 @@ public sealed class StickyScroll : Border
         BoxShadow = new BoxShadows(new BoxShadow { OffsetY = 1, Blur = 3, Color = Color.FromArgb(0x30, 0, 0, 0) });
         Child = _lines;
         IsVisible = false;
-        AutomationProperties.SetName(this, "Sticky scroll");
+        AutomationProperties.SetName(this, Localizer.Get("msg.editorChrome.stickyScroll", "Sticky scroll"));
         ClipToBounds = true;
         Cursor = new Cursor(StandardCursorType.Arrow);
         // The text area's header: over its margins and text view, in the editor's own layer, so the find widget and
@@ -539,7 +540,7 @@ public sealed class StickyScroll : Border
             e.Handled = true;
         };
         var whole = string.Concat(line.Runs.Select(r => r.Text)).Trim();
-        AutomationProperties.SetName(row, $"Line {line.Number}: {whole}");
+        AutomationProperties.SetName(row, Localizer.Format("msg.editorChrome.stickyLine", "Line {0}: {1}", line.Number, whole));
         ToolTip.SetTip(code, whole);
         return row;
     }
@@ -588,7 +589,7 @@ public sealed class OverviewRuler : Control
         _find = find;
         Width = RulerWidth;
         Cursor = new Cursor(StandardCursorType.Arrow);
-        AutomationProperties.SetName(this, "Overview ruler");
+        AutomationProperties.SetName(this, Localizer.Get("msg.editorChrome.overviewRuler", "Overview ruler"));
         editor.TextArea.TextView.VisualLinesChanged += (_, _) => Invalidate();
         editor.TextArea.Caret.PositionChanged += (_, _) => Invalidate();
     }
@@ -657,7 +658,7 @@ public sealed class OverviewRuler : Control
         // Health: a red, yellow or green square.
         var (errors, warnings) = (_problems.Errors, _problems.Warnings);
         context.FillRectangle(errors > 0 ? error : warnings > 0 ? warning : added, new Rect(3, 3, RulerWidth - 5, HealthHeight - 5), 2);
-        ToolTip.SetTip(this, errors + warnings == 0 ? "No problems" : $"{errors} errors, {warnings} warnings (F8: next problem)");
+        ToolTip.SetTip(this, errors + warnings == 0 ? Localizer.Get("msg.editorChrome.noProblems", "No problems") : Localizer.Format("msg.editorChrome.problems", "{0} errors, {1} warnings (F8: next problem)", errors, warnings));
 
         // No shade for the visible area: beside the scroll bar's thumb and the minimap's, a third read as a second scroll
         // bar. The caret's line below still says where the editor is.

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "displayName": "GitLab",
   "publisher": "codalus",
-  "description": "Merge requests, review discussions, pipelines, issues and publishing for GitLab.com and self-managed GitLab. Inactive until you sign in.",
+  "description": "%description%",
   "engines": { "codalus": "^1.0.0" },
   "entry": { "runtime": "dotnet", "assembly": "Codalus.Plugins.GitLab.dll" },
   "contributes": {
@@ -14,15 +14,17 @@
       "title": "GitLab",
       "properties": {
         "gitlab.serverUrl": {
+          "title": "%setting.gitlab.serverUrl.title%",
           "type": "string",
           "default": "https://gitlab.com",
-          "description": "The GitLab server: https://gitlab.com, or a self-managed GitLab's address.",
+          "description": "%setting.gitlab.serverUrl.description%",
           "scope": "user"
         },
         "gitlab.oauthClientId": {
+          "title": "%setting.gitlab.oauthClientId.title%",
           "type": "string",
           "default": "2c35238ebaf91fb42707d52c576c1ea3bbba6c1ef885b938b29e8fdf754e9dfa",
-          "description": "The application id of the OAuth application used to sign in with a device code (GitLab 17.2 or later). The default is Codalus IDE's application on gitlab.com; a self-managed GitLab needs its own. Empty: sign in with a personal access token.",
+          "description": "%setting.gitlab.oauthClientId.description%",
           "scope": "user"
         }
       }

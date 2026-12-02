@@ -6,6 +6,7 @@ using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.Docking;
 using Codalus.Shell.Infrastructure;
 using Codalus.Shell.Theming;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Settings;
 
 namespace Codalus.Shell.ViewModels;
@@ -18,7 +19,7 @@ public sealed class FontsAndColorsDocument : ShellDocument
     public FontsAndColorsDocument(FontsAndColorsViewModel viewModel)
     {
         Id = DocumentId;
-        Title = "Fonts and Colors";
+        Title = Localizer.Get("fontsAndColors.fontsAndColors", "Fonts and Colors");
         ViewModel = viewModel;
     }
 
@@ -50,7 +51,12 @@ public sealed class ColorItemViewModel(FontsAndColorsViewModel owner, ColorItemK
 
     public string Title { get; } = title;
 
-    public string Group => Kind switch { ColorItemKind.Syntax => "Code", ColorItemKind.Editor => "Editor", _ => "Window" };
+    public string Group => Kind switch
+    {
+        ColorItemKind.Syntax => Localizer.Get("msg.fontsAndColors.groupCode", "Code"),
+        ColorItemKind.Editor => Localizer.Get("msg.fontsAndColors.groupEditor", "Editor"),
+        _ => Localizer.Get("msg.fontsAndColors.groupWindow", "Window"),
+    };
 
     public IBrush Swatch => new SolidColorBrush(_argb);
 
@@ -95,7 +101,7 @@ public sealed class ColorItemViewModel(FontsAndColorsViewModel owner, ColorItemK
             }
             else
             {
-                Error = "A color is #RGB, #RRGGBB or #RRGGBBAA.";
+                Error = Localizer.Get("msg.fontsAndColors.colorFormat", "A color is #RGB, #RRGGBB or #RRGGBBAA.");
             }
         }
     }
@@ -123,30 +129,44 @@ public sealed class ColorItemViewModel(FontsAndColorsViewModel owner, ColorItemK
 public sealed class FontsAndColorsViewModel : ObservableObject
 {
     /// <summary>The window's colors offered here (the theme has more; settings take any <c>Shell.*</c> key).</summary>
-    public static IReadOnlyList<(string Key, string Title)> WindowColors { get; } =
+    public static IReadOnlyList<(string Key, string Title)> WindowColors =>
     [
-        ("Shell.Background", "Window background"), ("Shell.Foreground", "Text"), ("Shell.MutedForeground", "Muted text"),
-        ("Shell.Panel", "Panels"), ("Shell.Border", "Borders"), ("Shell.Accent", "Accent"), ("Shell.Selection", "Selection"),
-        ("Shell.Hover", "Hover"), ("Shell.Link", "Links"), ("Shell.TitleBar", "Title bar"), ("Shell.Toolbar", "Toolbar"),
-        ("Shell.Tab.Active", "Active tab"), ("Shell.Tab.Inactive", "Other tabs"), ("Shell.StatusBar", "Status bar"),
-        ("Shell.StatusBar.Debugging", "Status bar while debugging"), ("Shell.Editor.Background", "Editor background"),
-        ("Shell.Editor.Foreground", "Editor text"), ("Shell.Editor.LineNumbers", "Line numbers"), ("Shell.Error", "Errors"),
-        ("Shell.Warning", "Warnings"), ("Shell.Info", "Information"),
+        ("Shell.Background", Localizer.Get("msg.fontsAndColors.windowBackground", "Window background")),
+        ("Shell.Foreground", Localizer.Get("msg.fontsAndColors.windowText", "Text")),
+        ("Shell.MutedForeground", Localizer.Get("msg.fontsAndColors.windowMutedText", "Muted text")),
+        ("Shell.Panel", Localizer.Get("msg.fontsAndColors.windowPanels", "Panels")),
+        ("Shell.Border", Localizer.Get("msg.fontsAndColors.windowBorders", "Borders")),
+        ("Shell.Accent", Localizer.Get("msg.fontsAndColors.windowAccent", "Accent")),
+        ("Shell.Selection", Localizer.Get("msg.fontsAndColors.windowSelection", "Selection")),
+        ("Shell.Hover", Localizer.Get("msg.fontsAndColors.windowHover", "Hover")),
+        ("Shell.Link", Localizer.Get("msg.fontsAndColors.windowLinks", "Links")),
+        ("Shell.TitleBar", Localizer.Get("msg.fontsAndColors.windowTitleBar", "Title bar")),
+        ("Shell.Toolbar", Localizer.Get("msg.fontsAndColors.windowToolbar", "Toolbar")),
+        ("Shell.Tab.Active", Localizer.Get("msg.fontsAndColors.windowActiveTab", "Active tab")),
+        ("Shell.Tab.Inactive", Localizer.Get("msg.fontsAndColors.windowOtherTabs", "Other tabs")),
+        ("Shell.StatusBar", Localizer.Get("msg.fontsAndColors.windowStatusBar", "Status bar")),
+        ("Shell.StatusBar.Debugging", Localizer.Get("msg.fontsAndColors.windowStatusBarWhileDebugging", "Status bar while debugging")),
+        ("Shell.Editor.Background", Localizer.Get("msg.fontsAndColors.windowEditorBackground", "Editor background")),
+        ("Shell.Editor.Foreground", Localizer.Get("msg.fontsAndColors.windowEditorText", "Editor text")),
+        ("Shell.Editor.LineNumbers", Localizer.Get("msg.fontsAndColors.windowLineNumbers", "Line numbers")),
+        ("Shell.Error", Localizer.Get("msg.fontsAndColors.windowErrors", "Errors")),
+        ("Shell.Warning", Localizer.Get("msg.fontsAndColors.windowWarnings", "Warnings")),
+        ("Shell.Info", Localizer.Get("msg.fontsAndColors.windowInformation", "Information")),
     ];
 
     /// <summary>The editor's elements, by their VS Code ids.</summary>
-    public static IReadOnlyDictionary<string, string> EditorColors { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    public static IReadOnlyDictionary<string, string> EditorColors => new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["editor.selectionBackground"] = "Selection",
-        ["editor.lineHighlightBackground"] = "Current line",
-        ["editor.wordHighlightBackground"] = "Highlighted reference (read)",
-        ["editor.wordHighlightStrongBackground"] = "Highlighted reference (write)",
-        ["editorBracketMatch.background"] = "Matching bracket",
-        ["editor.findMatchHighlightBackground"] = "Find matches",
-        ["editorError.foreground"] = "Error squiggles",
-        ["editorWarning.foreground"] = "Warning squiggles",
-        ["editorInfo.foreground"] = "Information dots",
-        ["editorHint.foreground"] = "Hints",
+        ["editor.selectionBackground"] = Localizer.Get("msg.fontsAndColors.editorSelection", "Selection"),
+        ["editor.lineHighlightBackground"] = Localizer.Get("msg.fontsAndColors.editorCurrentLine", "Current line"),
+        ["editor.wordHighlightBackground"] = Localizer.Get("msg.fontsAndColors.editorHighlightedReferenceRead", "Highlighted reference (read)"),
+        ["editor.wordHighlightStrongBackground"] = Localizer.Get("msg.fontsAndColors.editorHighlightedReferenceWrite", "Highlighted reference (write)"),
+        ["editorBracketMatch.background"] = Localizer.Get("msg.fontsAndColors.editorMatchingBracket", "Matching bracket"),
+        ["editor.findMatchHighlightBackground"] = Localizer.Get("msg.fontsAndColors.editorFindMatches", "Find matches"),
+        ["editorError.foreground"] = Localizer.Get("msg.fontsAndColors.editorErrorSquiggles", "Error squiggles"),
+        ["editorWarning.foreground"] = Localizer.Get("msg.fontsAndColors.editorWarningSquiggles", "Warning squiggles"),
+        ["editorInfo.foreground"] = Localizer.Get("msg.fontsAndColors.editorInformationDots", "Information dots"),
+        ["editorHint.foreground"] = Localizer.Get("msg.fontsAndColors.editorHints", "Hints"),
     };
 
     private readonly ShellHost _shell;
@@ -161,9 +181,10 @@ public sealed class FontsAndColorsViewModel : ObservableObject
             All.Add(new ColorItemViewModel(this, ColorItemKind.Syntax, type, Humanize(type)));
         }
 
+        var editorColors = EditorColors;
         foreach (var element in Editor.EditorTheme.Elements)
         {
-            All.Add(new ColorItemViewModel(this, ColorItemKind.Editor, element, EditorColors.GetValueOrDefault(element, element)));
+            All.Add(new ColorItemViewModel(this, ColorItemKind.Editor, element, editorColors.GetValueOrDefault(element, element)));
         }
 
         foreach (var (key, title) in WindowColors)

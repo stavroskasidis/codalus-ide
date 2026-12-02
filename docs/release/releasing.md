@@ -13,6 +13,11 @@ and it is never force-pushed.
 
 - The milestone's checkpoint is validated (`docs/checkpoints/`), and `CHANGELOG.md` has the release's section,
   `## X.Y.Z`: the release notes come from it.
+- The user guide agrees with that section: for each of its entries, no page still says the old behavior. Check the
+  summaries (`docs/user-guide/whats-new.md`'s Known limits, `docs/user-guide/README.md`, `getting-started.md`, the
+  repository's `README.md`, the website's Home, Features and Download pages) and every page's *Limits*, *Known
+  limitations*, *Not available yet* and *Not supported* lists, and drop promises pinned to a version line that
+  passes (CLAUDE.md, "Keep the docs true").
 - `develop`'s head is green: its own run passed (the nightly, or a dispatch). A push to `develop` starts no run.
 - `VERSION` on `develop` is `X.Y.Z`, the version to release.
 
@@ -139,7 +144,8 @@ own, its project's `<Version>`, not the IDE's `VERSION`; a version already on nu
 So a release ships a package only when its version changed:
 
 - `Codalus.Plugins.Abstractions` and `Codalus.Plugins.Testing` carry the plugin API's version ([plugins.md](../plugins.md)):
-  bump both with an API change, and the template's `codalusVersion` default
+  bump both with an API change (Abstractions' `PluginApiVersion`, which is also its assembly's version whatever the app's
+  version, and Testing's `Version`), and the template's `codalusVersion` default
   (`src/Codalus.Templates/content/CodalusPlugin/.template.config/template.json`) with them.
 - `Codalus.Templates`: bump it with any change to the template, including a new `codalusVersion` default.
 
@@ -147,16 +153,21 @@ The job keeps no API key. nuget.org's [trusted publishing](https://learn.microso
 trades the job's GitHub OIDC token (`id-token: write`) for a key valid for an hour, through `NuGet/login`. The
 one-time setup, the maintainer's:
 
-1. On nuget.org (the account or organization that owns the packages, with 2FA): your name → **Trusted Publishing** →
-   add a policy: **Repository Owner** `stavroskasidis`, **Repository** `codalus-ide`, **Workflow File** `pipeline.yml`
-   (the file name only), **Environment** `nuget`. Its scope must allow pushing new packages for the first release.
+1. On nuget.org (signed in with 2FA as an administrator of the organization
+   [`codalus-dev`](https://www.nuget.org/organization/codalus-dev), which owns the packages): your name → **Trusted
+   Publishing** → add a policy: **Policy Owner** `codalus-dev`, **Repository Owner** `codalus-dev`, **Repository**
+   `codalus-ide`, **Workflow File** `pipeline.yml` (the file name only), **Environment** `nuget`. A policy covers only
+   the packages its owner owns, so the packages and the policy must both be the organization's (moving them from the
+   personal account: [nuget-prefix-reservation.md](nuget-prefix-reservation.md#steps-in-order)). Its scope must allow
+   pushing new packages for a package's first release.
 2. On GitHub, **Settings → Environments → New environment** `nuget`; under **Deployment branches and tags**, choose
    **Selected branches and tags** and add `master`. Only `master`'s run can then use the policy: a branch that edits
    `pipeline.yml` can't publish. (The first run that names the environment creates it without that rule.)
 3. **Settings → Secrets and variables → Actions → New repository secret**: `NUGET_USER`, the nuget.org username of the
-   account that created the policy: not the email address, and not an organization that owns the packages (the token
-   exchange fails with HTTP 401, "No matching trust policy owned by user", otherwise).
-   Or `gh secret set NUGET_USER --repo stavroskasidis/codalus-ide`.
+   account that created the policy: not the email address, and not the organization `codalus-dev` (the token exchange
+   fails with HTTP 401, "No matching trust policy owned by user", otherwise). That account must stay a member of the
+   organization, or the policy goes inactive.
+   Or `gh secret set NUGET_USER --repo codalus-dev/codalus-ide`.
 
 Without `NUGET_USER` the job packs the packages and pushes nothing, with a notice. When the push fails (the policy
 inactive, nuget.org down), the release is already out and only `finish` waits: fix the cause and use **Re-run failed
@@ -190,7 +201,7 @@ certificates):
    with a strong password.
 3. In App Store Connect → Users and Access → Integrations → App Store Connect API → Team Keys, generate a key with the
    Developer role and download its `.p8` (once only); note its key ID and the issuer ID.
-4. Set the secrets (Settings → Secrets and variables → Actions, or `gh secret set NAME -R stavroskasidis/codalus-ide`,
+4. Set the secrets (Settings → Secrets and variables → Actions, or `gh secret set NAME -R codalus-dev/codalus-ide`,
    which reads a value from standard input: `base64 -i codalus-signing.p12 | gh secret set MACOS_CERTIFICATE_P12 …`).
    Keep the `.p12`, its password and the `.p8` in a password manager: secrets can't be read back.
 

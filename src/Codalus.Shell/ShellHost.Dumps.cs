@@ -33,7 +33,7 @@ public sealed partial class ShellHost
     public async Task<DumpDocument?> OpenDumpAsync(string? path = null)
     {
         path ??= Window is { } window
-            ? await window.PickFileAsync("Open Dump File", "Dumps", ["*.dmp", "*.mdmp", "*.core", "core.*", "*"]).ConfigureAwait(true)
+            ? await window.PickFileAsync(Localizer.Get("msg.dumps.openDumpFile", "Open Dump File"), Localizer.Get("msg.dumps.dumps", "Dumps"), ["*.dmp", "*.mdmp", "*.core", "core.*", "*"]).ConfigureAwait(true)
             : null;
         if (path is null)
         {
@@ -81,7 +81,8 @@ public sealed partial class ShellHost
             StatusBar.ShowMessage(Localizer.Format("msg.dumps.writingADumpOfProcess", "Writing a dump of process {0}…", target), TimeSpan.FromSeconds(10));
             var result = await Companion.CreateDumpAsync(target, path, "full", CancellationToken.None).ConfigureAwait(true);
             var size = DumpHeapRow.Bytes(result.Size);
-            if (await Workbench.Notifications.Info(Localizer.Format("msg.dumps.wroteADumpOfProcess", "Wrote a {0} dump of process {1}: {2}", size, target, result.Path), "Open Dump").Result.ConfigureAwait(true) == "Open Dump")
+            var openDump = Localizer.Get("msg.dumps.openDump", "Open Dump");
+            if (await Workbench.Notifications.Info(Localizer.Format("msg.dumps.wroteADumpOfProcess", "Wrote a {0} dump of process {1}: {2}", size, target, result.Path), openDump).Result.ConfigureAwait(true) == openDump)
             {
                 await OpenDumpAsync(result.Path).ConfigureAwait(true);
             }

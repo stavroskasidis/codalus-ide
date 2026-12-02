@@ -99,7 +99,7 @@ public sealed class DebugStartAgainTests : IDisposable
     {
         var debug = new DebugService(() => NetcoredbgStandIn) { AdapterSetting = () => DebugService.NetcoredbgAdapter, Terminal = terminal, StartupHook = "Codalus.Debugging.StartupHook.dll" };
         var ended = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        debug.Output += (_, o) => { lock (output) { output.Append(o.Text); } };
+        debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
         debug.Ended += (_, code) => ended.TrySetResult(code);
         var plan = new Codalus.Workbench.Build.LaunchPlan("dotnet", string.Empty, AppContext.BaseDirectory, new Dictionary<string, string>(), null) { ArgumentList = ["exec", "program.dll"] };
         await debug.LaunchAsync([new DebugLaunch("Program", plan) { Console = DebugConsoleKind.Terminal }], Timeout());
@@ -292,7 +292,7 @@ public sealed class DebugStartAgainTests : IDisposable
         var output = new System.Text.StringBuilder();
         var ended = new List<int?>();
         var done = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        debug.Output += (_, o) => { lock (output) { output.Append(o.Text); } };
+        debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
         debug.Ended += (_, code) => { lock (ended) { ended.Add(code); } done.TrySetResult(code); };
 
         await debug.LaunchAdapterAsync("Scripted", Adapter(), Launch(failStarts: 1, runtimeAfter: "1500"), Timeout());
@@ -330,7 +330,7 @@ public sealed class DebugStartAgainTests : IDisposable
         await using var debug = new DebugService(() => null);
         var output = new System.Text.StringBuilder();
         var done = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        debug.Output += (_, o) => { lock (output) { output.Append(o.Text); } };
+        debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
         debug.Ended += (_, code) => done.TrySetResult(code);
         var launch = JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["failStarts"] = 2, ["startsFile"] = _starts, ["clrStartTimesOut"] = true });
 
@@ -398,7 +398,7 @@ public sealed class DebugStartAgainTests : IDisposable
         await using var debug = new DebugService(() => null);
         var output = new System.Text.StringBuilder();
         var done = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        debug.Output += (_, o) => { lock (output) { output.Append(o.Text); } };
+        debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
         debug.Ended += (_, code) => done.TrySetResult(code);
 
         await debug.LaunchAdapterAsync("Scripted", Adapter(), Launch(failStarts: 1, runtimeAfter: "1500+request"), Timeout());
@@ -489,7 +489,7 @@ public sealed class DebugStartAgainTests : IDisposable
         var output = new System.Text.StringBuilder();
         var ended = new List<int?>();
         var done = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        debug.Output += (_, o) => { lock (output) { output.Append(o.Text); } };
+        debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
         debug.Ended += (_, code) => { lock (ended) { ended.Add(code); } done.TrySetResult(code); };
 
         await debug.LaunchAdapterAsync("Scripted", Adapter(), Launch(failStarts: DebugService.StartupAttempts - 1), Timeout());
@@ -545,7 +545,7 @@ public sealed class DebugStartAgainTests : IDisposable
         // behind a transport.
         await using var debug = new DebugService(() => null);
         var output = new System.Text.StringBuilder();
-        debug.Output += (_, o) => { lock (output) { output.Append(o.Text); } };
+        debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
         var remote = Adapter() with { Transport = "ssh scripted" };
 
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => debug.LaunchAdapterAsync("Scripted", remote, Launch(failStarts: 10, timesOut: true), Timeout()));
@@ -634,7 +634,7 @@ public sealed class DebugStartAgainTests : IDisposable
         {
             lock (output)
             {
-                output.Append(o.Text);
+                output.Append(o.Labeled);
             }
 
             if (o.Text.Contains("the runtime starts", StringComparison.Ordinal))
@@ -684,7 +684,7 @@ public sealed class DebugStartAgainTests : IDisposable
         var output = new System.Text.StringBuilder();
         var ended = new List<int?>();
         var done = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        debug.Output += (_, o) => { lock (output) { output.Append(o.Text); } };
+        debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
         debug.Ended += (_, code) => { lock (ended) { ended.Add(code); } done.TrySetResult(code); };
 
         await debug.LaunchAsync([StartupProject("First", failStarts: 0), StartupProject("Second", failStarts: 1, runtimeAfter: "1500")], Timeout());
@@ -730,7 +730,7 @@ public sealed class DebugStartAgainTests : IDisposable
         var output = new System.Text.StringBuilder();
         var ended = new List<int?>();
         var done = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        debug.Output += (_, o) => { lock (output) { output.Append(o.Text); } };
+        debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
         debug.Ended += (_, code) => { lock (ended) { ended.Add(code); } done.TrySetResult(code); };
 
         await debug.LaunchAsync([StartupProject("First", failStarts: 0), StartupProject("Second", failStarts: 1)], Timeout());
@@ -766,7 +766,7 @@ public sealed class DebugStartAgainTests : IDisposable
         await using var debug = new DebugService(() => null);
         var output = new System.Text.StringBuilder();
         var done = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        debug.Output += (_, o) => { lock (output) { output.Append(o.Text); } };
+        debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
         debug.Ended += (_, code) => done.TrySetResult(code);
 
         await debug.LaunchAsync([StartupProject("First", failStarts: 0), StartupProject("Second", failStarts: 10)], Timeout());
@@ -801,7 +801,7 @@ public sealed class DebugStartAgainTests : IDisposable
         // runtime reporting 1.5 seconds later.
         await using var debug = new DebugService(() => null);
         var output = new System.Text.StringBuilder();
-        debug.Output += (_, o) => { lock (output) { output.Append(o.Text); } };
+        debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
         await debug.LaunchAsync([StartupProject("AppHost", failStarts: 0, keepsRunning: true)], Timeout(), compound: true);
 
         var (index, joined) = debug.AddLaunch(StartupProject("Api", failStarts: 1, runtimeAfter: "1500"), Timeout());
@@ -857,7 +857,7 @@ public sealed class DebugStartAgainTests : IDisposable
         // and the Debug Console says why.
         await using var debug = new DebugService(() => null);
         var output = new System.Text.StringBuilder();
-        debug.Output += (_, o) => { lock (output) { output.Append(o.Text); } };
+        debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
         await debug.LaunchAsync([StartupProject("AppHost", failStarts: 0, keepsRunning: true)], Timeout(), compound: true);
 
         var (index, joined) = debug.AddLaunch(StartupProject("Api", failStarts: 10), Timeout());
@@ -896,7 +896,7 @@ public sealed class DebugStartAgainTests : IDisposable
             var output = new System.Text.StringBuilder();
             var stopped = new TaskCompletionSource<StopInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
             Task? pausing = null;
-            debug.Output += (_, o) => { lock (output) { output.Append(o.Text); } };
+            debug.Output += (_, o) => { lock (output) { output.Append(o.Labeled); } };
             debug.Stopped += (_, stop) => stopped.TrySetResult(stop);
             debug.StateChanged += (_, _) =>
             {
