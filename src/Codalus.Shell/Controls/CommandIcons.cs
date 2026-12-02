@@ -513,6 +513,7 @@ public static class CommandIcons
         ["git.stash"] = new("stash", Git),
         ["git.tags"] = new("tag"),
         ["git.showDiff"] = new("compare"),
+        ["git.peekChange"] = new("compare"),
         ["git.compareWith"] = new("compare"),
         ["git.fileHistory"] = new("history"),
         ["git.lineHistory"] = new("history"),

@@ -120,6 +120,20 @@ public sealed partial class ShellHost
             : ShowHistoryAsync(new GitLogQuery { Path = path }, "History: " + Path.GetFileName(path));
     }
 
+    /// <summary>
+    /// Peek Change (ADR 0008): the working-tree diff under the caret's change in the active editor, as a change marker's
+    /// click opens it; closes it when it is open there. The status bar says so when the line has no change.
+    /// </summary>
+    public Task PeekChangeAsync()
+    {
+        if (ActiveEditor?.View is { } view && !view.ToggleChangePeek())
+        {
+            StatusBar.ShowMessage(Localizer.Get("msg.gitDepth.noChangeOnThisLine", "This line has no changes to peek at."), TimeSpan.FromSeconds(4));
+        }
+
+        return Task.CompletedTask;
+    }
+
     /// <summary>The commits that changed the selected lines (or the caret's line).</summary>
     public Task ShowLineHistoryAsync()
     {

@@ -212,13 +212,17 @@ Each file, project and the solution show their state in a column just left of th
 ## In the editor
 
 - **Change markers** in the gutter, as you type, against the staged version: green for added lines, blue for modified lines, a red wedge for deleted lines.
+- **Stage or undo a change from the editor**, as in the classic IDE: click a change marker (or right-click its line → Git → **Peek Change**, which has no default key) and the file's diff opens between the lines, under the change, with the lines below moved down to make room. It's the [diff](#diffs) you'd open from Git Changes (your layout, Show Staging Controls, Summary), at that change; ↑ and ↓ move between the file's changes.
+  - **Stage Lines** stages the change at the diff's caret, or the lines you select. As in the diff, the file is saved first, and nothing is staged if saving changed its text.
+  - **Undo Lines** puts the staged version's lines back in the editor. It doesn't ask and doesn't save: it's an edit like any other, so Undo (`Ctrl+Z`; `⌘Z` on macOS) brings the lines back.
+  - Either one closes the peek. So do `Esc`, ×, and another click on the same marker; **Open** opens the diff as a document.
 - **Blame** (Git → Toggle Blame, `Ctrl+Shift+Alt+B`; `⌘⌥B` on macOS): the commit, author, date and summary of each block of lines. Lines you haven't committed say so.
 - **The editor's Git menu** (right-click → Git), as in the classic IDE, acts on the file you're editing:
   - **Commit or Stash…** opens [Git Changes](#the-git-changes-window).
   - **Undo Changes** takes the file back to the last commit, dropping both its staged and unstaged changes and any unsaved edits. It always asks first, with Cancel the default. A file the last commit doesn't have (untracked, or newly added) is deleted, and the question says so. It shows only while the file has changes, and never for a file with a merge conflict.
   - **View History**, **Compare with Unmodified…** and **Blame (Annotate)**: the file's [history](#history), its [diff](#diffs), and blame on or off.
   - **Ignore and Untrack item** adds the file to the repository's root `.gitignore` and, when git tracks it, removes it from the index. The file stays on disk, and its removal is staged for your next commit. It doesn't ask: the status bar says what it did, and you can undo it by unstaging the removal (or with Undo Changes) and removing the line from `.gitignore`. It shows only while git doesn't already ignore the file.
-  - Then View Line History, Show Commit for Line and Compare with Branch or Commit ([History](#history)).
+  - Then Peek Change (the change peek above, at the caret's line), View Line History, Show Commit for Line and Compare with Branch or Commit ([History](#history)).
 
 ## Branches and remotes
 

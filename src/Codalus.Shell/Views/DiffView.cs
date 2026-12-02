@@ -346,6 +346,10 @@ public sealed class DiffView : UserControl, IPaneView
     private readonly Grid _binary = new() { ColumnDefinitions = new ColumnDefinitions("*,*"), HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly DiffStagingMargin? _rightStaging;
     private readonly DiffStagingMargin? _inlineStaging;
+    private readonly bool _isPeek;
+    private readonly Button? _stageLines;
+    private readonly Button? _undoLines;
+    private bool _compact;
     private IReadOnlySet<int>? _outlined;
     private DiffPane _leftPane = DiffPane.Empty;
     private DiffPane _rightPane = DiffPane.Empty;
@@ -362,10 +366,16 @@ public sealed class DiffView : UserControl, IPaneView
     private (int Line, int Start, int End)? _hoverWord;
     private int _hoverVersion;
 
-    public DiffView(DiffViewModel viewModel, EditorFont font)
+    /// <param name="peek">
+    /// The editor's change peek (ADR 0008): Stage Lines and Undo Lines (the change at the caret, or the selected lines) in
+    /// place of Stage All and Discard All, Discard named Undo, and the change at <see cref="DiffViewModel.StartLine"/>
+    /// shown first, near the top.
+    /// </param>
+    public DiffView(DiffViewModel viewModel, EditorFont font, bool peek = false)
     {
         _viewModel = viewModel;
         _font = font;
+        _isPeek = peek;
         _leftColors = new SourceLineColorizer(line => ColorsOf(_leftPane, line));
         _rightColors = new SourceLineColorizer(line => ColorsOf(_rightPane, line));
         _inlineColors = new SourceLineColorizer(line => ColorsOf(_inlinePane, line));
@@ -414,7 +424,15 @@ public sealed class DiffView : UserControl, IPaneView
         spacer.Classes.Add("toolbarSpacer");
         _toolbar = new ToolbarPanel();
         _toolbar.Children.AddRange([_next, _previous, _count, _removedChip, _addedChip]);
-        if (viewModel.CanStage)
+        if (peek && viewModel.CanStage)
+        {
+            _toolbar.Children.Add(Separator());
+            _stageLines = LabeledButton("add", Localizer.Get("diff.stageLines", "Stage Lines"), Localizer.Get("diff.stageLinesTip", "Stage Lines: the change at the caret, or the selected lines"), "git.diff.stageChange", () => _ = ApplyAsync(DiffAction.Stage, PeekRows(), selected: false));
+            _undoLines = LabeledButton("undo", Localizer.Get("diff.undoLines", "Undo Lines"), Localizer.Get("diff.undoLinesTip", "Undo Lines: back to the index's lines in the editor, an edit that Undo takes back"), "git.diff.discardChange", () => _ = ApplyAsync(DiffAction.Discard, PeekRows(), selected: false));
+            _toolbar.Children.Add(_stageLines);
+            _toolbar.Children.Add(_undoLines);
+        }
+        else if (viewModel.CanStage)
         {
             _toolbar.Children.Add(Separator());
             _toolbar.Children.Add(LabeledButton("add", Localizer.Get("diff.stageAll", "Stage All"), Localizer.Get("diff.stageAllTip", "Stage All: the whole file"), "git.diff.stageAll", () => _ = StageAllAsync()));
@@ -494,6 +512,70 @@ public sealed class DiffView : UserControl, IPaneView
     public static Action<Exception>? ReportError { get; set; }
 
     public DiffViewModel ViewModel => _viewModel;
+
+    /// <summary>Lines were staged, unstaged, discarded or undone (the change peek closes).</summary>
+    public event EventHandler<DiffAction>? Applied;
+
+    /// <summary>Whether this is the editor's change peek.</summary>
+    public bool IsPeek => _isPeek;
+
+    /// <summary>
+    /// The rows Stage Lines and Undo Lines act on in the change peek: the changed rows among the selected lines, else the
+    /// change at the caret.
+    /// </summary>
+    internal IReadOnlyList<int> PeekRows()
+    {
+        if (!ActivePane.Editor.TextArea.Selection.IsEmpty)
+        {
+            var selected = SelectedRows().Where(r => (uint)r < (uint)_viewModel.Rows.Count && _viewModel.Rows[r].IsChange).ToList();
+            if (selected.Count > 0)
+            {
+                return selected;
+            }
+        }
+
+        return _viewModel.ChangeRows(CurrentRow);
+    }
+
+    /// <summary>Stage Lines and Undo Lines name the lines they act on ("Stage Lines 132–138"), and wait without any.</summary>
+    private void UpdatePeekButtons()
+    {
+        if (_stageLines is null || _undoLines is null)
+        {
+            return;
+        }
+
+        var rows = PeekRows();
+        var lines = rows.Count == 0 ? null : _viewModel.LinesText(rows, old: false) ?? _viewModel.LinesText(rows, old: true);
+        SetLabel(_stageLines, lines is null ? Localizer.Get("diff.stageLines", "Stage Lines") : Localizer.Format("diff.stageLinesOf", "Stage Lines {0}", lines));
+        SetLabel(_undoLines, lines is null ? Localizer.Get("diff.undoLines", "Undo Lines") : Localizer.Format("diff.undoLinesOf", "Undo Lines {0}", lines));
+        _stageLines.IsEnabled = _undoLines.IsEnabled = rows.Count > 0 && !_viewModel.IsBusy;
+    }
+
+    /// <summary>A labeled button's text changed: its name, and its label unless the toolbar shows icons alone.</summary>
+    private void SetLabel(Button button, string text)
+    {
+        var index = _labeled.FindIndex(l => l.Control == button);
+        if (index >= 0)
+        {
+            _labeled[index] = (button, text);
+        }
+
+        AutomationProperties.SetName(button, text);
+        if (!_compact || KeepsLabel(button))
+        {
+            button.Content = text;
+        }
+    }
+
+    /// <summary>The title of Discard Change… or Discard Selected Lines…; Undo in the change peek, which doesn't ask.</summary>
+    private static string DiscardTitle(bool selected, bool undo) => (selected, undo) switch
+    {
+        (false, false) => Localizer.Get("diff.discardChange", "Discard Change…"),
+        (true, false) => Localizer.Get("diff.discardSelectedLines", "Discard Selected Lines…"),
+        (false, true) => Localizer.Get("diff.undoChange", "Undo Change"),
+        _ => Localizer.Get("diff.undoSelectedLines", "Undo Selected Lines"),
+    };
 
     // ------------------------------------------------------------------ the panes
 
@@ -797,6 +879,7 @@ public sealed class DiffView : UserControl, IPaneView
         _inlineStaging?.SetBusy(_viewModel.IsBusy);
         ApplyState();
         UpdateCount();
+        UpdatePeekButtons();
     }
 
     private void OnFontChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ApplyZoom();
@@ -927,13 +1010,15 @@ public sealed class DiffView : UserControl, IPaneView
         if (vm.IsLoaded && !_firstChangeShown && !vm.PaneState.ContainsKey(DiffPaneSide.New))
         {
             _firstChangeShown = true;
-            if (vm.NextChange(-1, 1) is { } first)
+            if ((vm.StartLine is { } start ? vm.ChangeAtNewLine(start) : vm.NextChange(-1, 1)) is { } first)
             {
                 ShowRow(first);
                 _firstChangeToScroll = first;
                 ScrollToFirstChange();
             }
         }
+
+        UpdatePeekButtons();
     }
 
     /// <summary>
@@ -957,7 +1042,18 @@ public sealed class DiffView : UserControl, IPaneView
         foreach (var pane in panes)
         {
             var line = LineOf(pane, row);
-            if (line >= 0)
+            if (line < 0)
+            {
+                continue;
+            }
+
+            if (_isPeek)
+            {
+                // The peek is short: the change near its top, two lines of context above it.
+                var view = pane.Editor.TextArea.TextView;
+                pane.Editor.ScrollToVerticalOffset(view.GetVisualTopByDocumentLine(Math.Max(1, line + 1 - 2)));
+            }
+            else
             {
                 pane.Editor.ScrollToLine(line + 1);
             }
@@ -1028,6 +1124,7 @@ public sealed class DiffView : UserControl, IPaneView
     {
         UpdatePosition(pane);
         UpdateCount();
+        UpdatePeekButtons();
         foreach (var other in new[] { _left, _right, _inline })
         {
             other.Numbers.InvalidateVisual();
@@ -1128,16 +1225,23 @@ public sealed class DiffView : UserControl, IPaneView
         return button;
     }
 
-    /// <summary>The toolbar's labels give way to icons when the document is narrow (G1).</summary>
+    /// <summary>
+    /// The toolbar's labels give way to icons when the document is narrow (G1); the change peek's Stage Lines and Undo
+    /// Lines keep theirs, which name the lines they act on (the rest of its toolbar fits beside them).
+    /// </summary>
     private void SetCompact(bool compact)
     {
+        _compact = compact;
         foreach (var (control, text) in _labeled)
         {
-            control.Content = compact ? null : text;
-            control.Classes.Set("iconText", !compact);
-            control.Classes.Set("icon", compact);
+            var iconOnly = compact && !KeepsLabel(control);
+            control.Content = iconOnly ? null : text;
+            control.Classes.Set("iconText", !iconOnly);
+            control.Classes.Set("icon", iconOnly);
         }
     }
+
+    private bool KeepsLabel(ContentControl control) => control == _stageLines || control == _undoLines;
 
     /// <summary>The staging column of a pane, between its numbers and its signs.</summary>
     private DiffStagingMargin StagingMargin(DiffPaneView pane, Func<DiffPane> lines)
@@ -1173,13 +1277,13 @@ public sealed class DiffView : UserControl, IPaneView
         {
             (DiffAction.Stage, false) => Localizer.Get("diff.stageChange", "Stage Change"),
             (DiffAction.Stage, true) => Localizer.Get("diff.stageSelectedLines", "Stage Selected Lines"),
-            (DiffAction.Discard, false) => Localizer.Get("diff.discardChange", "Discard Change…"),
-            (DiffAction.Discard, true) => Localizer.Get("diff.discardSelectedLines", "Discard Selected Lines…"),
+            (DiffAction.Discard, _) => DiscardTitle(selected, _viewModel.UndoesInBuffer),
             (DiffAction.Unstage, false) => Localizer.Get("diff.unstageChange", "Unstage Change"),
             _ => Localizer.Get("diff.unstageSelectedLines", "Unstage Selected Lines"),
         };
         var tip = $"{title}: {LinesPhrase(RowsFor(change))}";
-        return action != DiffAction.Unstage && _viewModel.HasUnsavedEdits
+        var undo = action == DiffAction.Discard && _viewModel.UndoesInBuffer; // an edit of the editor's text: nothing is saved
+        return action != DiffAction.Unstage && !undo && _viewModel.HasUnsavedEdits
             ? Localizer.Format("diff.savesFirst", "{0} (saves {1} first)", tip, System.IO.Path.GetFileName(_viewModel.Path))
             : tip;
     }
@@ -1270,8 +1374,16 @@ public sealed class DiffView : UserControl, IPaneView
             menu.Items.Add(Entry("diff.stageSelectedLines", "Stage Selected Lines", "add", "git.diff.stageSelectedLines", () => ApplyToSelectedLinesAsync(DiffAction.Stage), selectedChanged));
             menu.Items.Add(Entry("diff.stageChange", "Stage Change", "add", "git.diff.stageChange", () => ApplyToChangeAsync(DiffAction.Stage), changeRows.Count > 0));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Entry("diff.discardSelectedLines", "Discard Selected Lines…", "discard", "git.diff.discardSelectedLines", () => ApplyToSelectedLinesAsync(DiffAction.Discard), selectedChanged));
-            menu.Items.Add(Entry("diff.discardChange", "Discard Change…", "discard", "git.diff.discardChange", () => ApplyToChangeAsync(DiffAction.Discard), changeRows.Count > 0));
+            if (_viewModel.UndoesInBuffer)
+            {
+                menu.Items.Add(Entry("diff.undoSelectedLines", "Undo Selected Lines", "undo", "git.diff.discardSelectedLines", () => ApplyToSelectedLinesAsync(DiffAction.Discard), selectedChanged));
+                menu.Items.Add(Entry("diff.undoChange", "Undo Change", "undo", "git.diff.discardChange", () => ApplyToChangeAsync(DiffAction.Discard), changeRows.Count > 0));
+            }
+            else
+            {
+                menu.Items.Add(Entry("diff.discardSelectedLines", "Discard Selected Lines…", "discard", "git.diff.discardSelectedLines", () => ApplyToSelectedLinesAsync(DiffAction.Discard), selectedChanged));
+                menu.Items.Add(Entry("diff.discardChange", "Discard Change…", "discard", "git.diff.discardChange", () => ApplyToChangeAsync(DiffAction.Discard), changeRows.Count > 0));
+            }
             menu.Items.Add(new Separator());
         }
         else if (_viewModel.CanUnstage)
@@ -1792,19 +1904,26 @@ public sealed class DiffView : UserControl, IPaneView
 
     private async Task<bool> ApplyAsync(DiffAction action, IReadOnlyList<int> rows, bool selected)
     {
-        if (!_viewModel.Allows(action) || _viewModel.IsBusy)
+        if (!_viewModel.Allows(action) || _viewModel.IsBusy || rows.Count == 0)
         {
             return false;
         }
 
-        if (action == DiffAction.Discard && !await ConfirmDiscardAsync(rows).ConfigureAwait(true))
+        // The change peek's Undo is an edit of the editor's text, which Ctrl+Z takes back: it doesn't ask.
+        if (action == DiffAction.Discard && !_viewModel.UndoesInBuffer && !await ConfirmDiscardAsync(rows).ConfigureAwait(true))
         {
             return false;
         }
 
         try
         {
-            return await _viewModel.ApplyAsync(action, rows).ConfigureAwait(true);
+            var applied = await _viewModel.ApplyAsync(action, rows).ConfigureAwait(true);
+            if (applied)
+            {
+                Applied?.Invoke(this, action);
+            }
+
+            return applied;
         }
         catch (Exception ex) when (ex is GitException or InvalidOperationException or IOException)
         {
@@ -1988,6 +2107,18 @@ public sealed class DiffView : UserControl, IPaneView
 
     /// <summary>The toolbar's buttons and toggles, by name (tests).</summary>
     internal IReadOnlyList<string> ToolbarNames => [.. _toolbar.Children.OfType<Control>().Select(AutomationProperties.GetName).Where(n => !string.IsNullOrEmpty(n))!];
+
+    /// <summary>Clicks a toolbar button by its name (tests, and the smoke test); false when it isn't there or waits.</summary>
+    internal bool ClickToolbarButton(string name)
+    {
+        if (_toolbar.Children.OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == name) is not { IsEnabled: true } button)
+        {
+            return false;
+        }
+
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        return true;
+    }
 
     /// <summary>The message shown instead of the lines, and its actions' names (tests); null when the lines show.</summary>
     internal (string? Message, string? Detail, IReadOnlyList<string> Actions)? EmptyState => _empty.IsVisible

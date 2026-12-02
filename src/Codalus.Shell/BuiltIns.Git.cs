@@ -279,6 +279,7 @@ internal static partial class BuiltIns
         AddWithArguments("git.history", "View History", shell.HistoryCommandAsync);
         Add("git.manageBranches", "Manage Branches", () => shell.ShowGitRepositoryAsync());
         Add("git.fileHistory", "View File History", shell.ShowFileHistoryAsync);
+        Add("git.peekChange", "Peek Change", shell.PeekChangeAsync, Editor);
         Add("git.lineHistory", "View Line History", shell.ShowLineHistoryAsync, Editor);
         Add("git.showCommit", "Show Commit for Line", shell.ShowCommitAtCaretAsync, Editor);
         Add("git.compareWith", "Compare with Branch or Commit…", shell.CompareWithRevisionAsync, Editor);
