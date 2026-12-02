@@ -156,6 +156,18 @@ public sealed class LanguageTests
         var defColor = ColorAt(2, 1);
         var nameColor = ColorAt(1, 6);
 
+        // The first line's colored runs, for a failure: on Windows CI (run 46981010928) the class's name was plain when
+        // read here and in the keyword's color on the sticky line, where it's normally the class color.
+        string Runs(int line)
+        {
+            view.EnsureVisualLines();
+            return view.GetVisualLine(line) is { } visual
+                ? string.Join(", ", visual.Elements.Select(e => $"{e.RelativeTextOffset}+{e.DocumentLength} {(e.TextRunProperties.ForegroundBrush is ISolidColorBrush b ? b.Color.ToString() : "?")}"))
+                : "(not laid out)";
+        }
+
+        var runsRead = Runs(1);
+
         // Scrolled into the method: both headers pinned.
         await ShellFixture.PumpUntil(() => editor.Folding.AllFoldings.Any(), seconds: 20);
         await ShellFixture.PumpUntil(
@@ -176,7 +188,8 @@ public sealed class LanguageTests
         Assert.Equal(["class", " ", "Greeter"], code[0].Take(3).Select(r => r.Text));
         Assert.NotEqual(foreground, classColor);
         Assert.Equal(classColor, Of(code[0][0]));
-        Assert.Equal(nameColor, Of(code[0][2]));
+        Assert.True(nameColor == Of(code[0][2]),
+            $"Greeter: {nameColor} when read, {Of(code[0][2])} on the sticky line. Line 1's runs when read: {runsRead}; now: {Runs(1)}.");
         Assert.Equal(defColor, Of(code[1].First(r => r.Text == "def")));
         Assert.StartsWith(new string(' ', editor.Editor.Options.IndentationSize) + "def", string.Concat(code[1].Select(r => r.Text)), StringComparison.Ordinal);
         var first = blocks.First(b => b.Inlines is { Count: > 0 });
