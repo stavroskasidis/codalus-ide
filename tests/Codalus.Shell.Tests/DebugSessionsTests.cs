@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Avalonia.Headless.XUnit;
 using Avalonia.VisualTree;
 using Codalus.Debugging;
@@ -105,8 +106,10 @@ public sealed class DebugSessionsTests
 
         // #648: each line a program wrote starts with its name, and the console's picker shows one program's output alone,
         // the session's own lines with it.
-        Assert.Contains("[Partner] partner says partner\n", log, StringComparison.Ordinal);
-        Assert.Contains("[Debuggee] total=", log, StringComparison.Ordinal);
+        // A line of its own, ended by \r\n on Windows (CI, run 46795577392).
+        Assert.True(
+            Regex.IsMatch(log, @"(?m)^\[Partner\] partner says partner\r?$") && Regex.IsMatch(log, @"(?m)^\[Debuggee\] total="),
+            "Each program's lines start with its name in the Debug Console:\n" + log);
         f.Shell.Layout.ShowToolWindow(DebugConsoleViewModel.ToolWindowId);
         var console = f.Shell.DebugConsole;
         await ShellFixture.PumpUntil(() => console.ShowsPrograms && f.Window.GetVisualDescendants().OfType<DebugConsoleView>().Any());

@@ -41,6 +41,18 @@ public sealed class DebugConsoleChannelsTests
     }
 
     [Fact]
+    public void Windows_line_endings_end_a_programs_lines_too()
+    {
+        // Console.WriteLine writes \r\n on Windows (CI, run 46795577392): the \r stays with its line.
+        var channels = new DebugConsoleChannels(new OutputChannel("codalus.debug", "Debug"));
+
+        channels.Write(Out("Server", "up\r\nlisten"));
+        channels.Write(Out("Server", "ing\r\n"));
+
+        Assert.Equal("[Server] up\r\n[Server] listening\r\n", channels.All.GetText());
+    }
+
+    [Fact]
     public void A_line_another_program_left_open_is_ended_before_the_next_programs_line()
     {
         var channels = new DebugConsoleChannels(new OutputChannel("codalus.debug", "Debug"));
