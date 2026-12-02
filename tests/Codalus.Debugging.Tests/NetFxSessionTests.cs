@@ -195,8 +195,8 @@ public sealed class NetFxSessionTests(NetFxDebuggeeFixture fixture) : IClassFixt
         public async Task<Variable[]> VariablesAsync(int reference) =>
             (await RequestAsync("variables", new VariablesArguments(reference), s_json.VariablesArguments, s_json.VariablesResponse)).Variables;
 
-        public async Task<string> EvaluateAsync(string expression, int frame) =>
-            (await RequestAsync("evaluate", new EvaluateArguments(expression, frame, "watch"), s_json.EvaluateArguments, s_json.EvaluateResponse)).Result;
+        public async Task<string> EvaluateAsync(string expression, int frame, string context = "watch") =>
+            (await RequestAsync("evaluate", new EvaluateArguments(expression, frame, context), s_json.EvaluateArguments, s_json.EvaluateResponse)).Result;
 
         public async ValueTask DisposeAsync()
         {
@@ -472,6 +472,12 @@ public sealed class NetFxSessionTests(NetFxDebuggeeFixture fixture) : IClassFixt
         Assert.Equal("9", await dap.EvaluateAsync("_codes[1] + 1", top.Id));
         Assert.Equal("true", await dap.EvaluateAsync("Count > 1 && Owner == \"Ada\"", top.Id));
         Assert.Equal("\"Ada!\"", await dap.EvaluateAsync("Owner + \"!\"", top.Id));
+
+        // A long string is cut for a watch, a data tip and the Variables window, and whole for the clipboard context
+        // (Copy Value and the string visualizers).
+        var longText = "Owner + \"" + new string('x', 1500) + "\"";
+        Assert.Equal("\"Ada" + new string('x', 997) + "…\"", await dap.EvaluateAsync(longText, top.Id));
+        Assert.Equal("\"Ada" + new string('x', 1500) + "\"", await dap.EvaluateAsync(longText, top.Id, "clipboard"));
         Assert.Equal("0.5", await dap.EvaluateAsync("(long)sum + 0.5", top.Id));
         Assert.Equal("Busy | Loud", await dap.EvaluateAsync("Mood", top.Id));
         Assert.Equal("3", await dap.EvaluateAsync("(int)Mood", top.Id));
