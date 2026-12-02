@@ -93,17 +93,17 @@ public sealed record FindInFilesOptions(
         var parts = new List<string> { $"{verb} \"{Query}\"" };
         if (MatchCase)
         {
-            parts.Add("Match case");
+            parts.Add(Localizer.Get("msg.findReplace.describeMatchCase", "Match case"));
         }
 
         if (WholeWord)
         {
-            parts.Add("Whole word");
+            parts.Add(Localizer.Get("msg.findReplace.describeWholeWord", "Whole word"));
         }
 
         if (UseRegex)
         {
-            parts.Add("Regular expressions");
+            parts.Add(Localizer.Get("msg.findReplace.describeRegularExpressions", "Regular expressions"));
         }
 
         parts.Add(LookIn);

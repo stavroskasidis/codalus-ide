@@ -35,7 +35,7 @@ public sealed record ProcessRowViewModel(DotnetProcess Process)
 
     public string AccessibleName => ComposeService is { } name
         ? Localizer.Format("msg.profiling.composeServiceRowName", "{0}, compose service", name)
-        : $"{Process.Name}, process {Process.Id.ToString(CultureInfo.InvariantCulture)}";
+        : Localizer.Format("msg.profiling.processRowName", "{0}, process {1}", Process.Name, Process.Id.ToString(CultureInfo.InvariantCulture));
 
     /// <summary>The text an editable combo box shows for the row (Counters' process box, M34h).</summary>
     public override string ToString() => Text;
@@ -215,15 +215,15 @@ public sealed class PerformanceProfilerViewModel : ObservableObject, ILoadable, 
         _host = host;
         Tools =
         [
-            new(ProfilerTools.Cpu, "CPU Usage", "where the time goes, as a call tree, hot paths, functions and a flame graph (EventPipe's sampling profiler)", Changed) { IsSelected = true },
-            new(ProfilerTools.Counters, ".NET Counters", "CPU, memory, garbage collections and exceptions over time (the runtime's counters)", Changed) { IsSelected = true },
-            new(ProfilerTools.Allocations, ".NET Object Allocation", "the types allocated and the stacks that allocate them (an allocation sample about every 100 KB)", Changed),
-            new(ProfilerTools.Memory, "Memory Usage", "GC heap snapshots while collecting, with type statistics, paths to roots and diffs; a full dump to inspect objects", Changed),
-            new(ProfilerTools.Async, ".NET Async", "async methods and tasks over time, the longest first, with the stacks that started them", Changed),
-            new(ProfilerTools.Threads, "Threads and Contention", "lock contention with the waiting stacks, thread pool injections, each thread's state over time", Changed),
-            new(ProfilerTools.Exceptions, "Exceptions", "first-chance exceptions over time, grouped by type and throw site", Changed),
-            new(ProfilerTools.FileIo, "File I/O", "bytes and operations read and written over time (the process's I/O counters)", Changed),
-            new(ProfilerTools.Activities, "Activities", "HTTP requests, database commands and Activity spans in a timeline", Changed),
+            new(ProfilerTools.Cpu, Localizer.Get("msg.profiling.cpuUsage", "CPU Usage"), Localizer.Get("msg.profiling.cpuUsageDescription", "where the time goes, as a call tree, hot paths, functions and a flame graph (EventPipe's sampling profiler)"), Changed) { IsSelected = true },
+            new(ProfilerTools.Counters, Localizer.Get("msg.profiling.dotnetCounters", ".NET Counters"), Localizer.Get("msg.profiling.dotnetCountersDescription", "CPU, memory, garbage collections and exceptions over time (the runtime's counters)"), Changed) { IsSelected = true },
+            new(ProfilerTools.Allocations, Localizer.Get("msg.profiling.dotnetObjectAllocation", ".NET Object Allocation"), Localizer.Get("msg.profiling.dotnetObjectAllocationDescription", "the types allocated and the stacks that allocate them (an allocation sample about every 100 KB)"), Changed),
+            new(ProfilerTools.Memory, Localizer.Get("msg.profiling.memoryUsage", "Memory Usage"), Localizer.Get("msg.profiling.memoryUsageDescription", "GC heap snapshots while collecting, with type statistics, paths to roots and diffs; a full dump to inspect objects"), Changed),
+            new(ProfilerTools.Async, Localizer.Get("msg.profiling.dotnetAsync", ".NET Async"), Localizer.Get("msg.profiling.dotnetAsyncDescription", "async methods and tasks over time, the longest first, with the stacks that started them"), Changed),
+            new(ProfilerTools.Threads, Localizer.Get("msg.profiling.threadsAndContention", "Threads and Contention"), Localizer.Get("msg.profiling.threadsAndContentionDescription", "lock contention with the waiting stacks, thread pool injections, each thread's state over time"), Changed),
+            new(ProfilerTools.Exceptions, Localizer.Get("msg.profiling.exceptions", "Exceptions"), Localizer.Get("msg.profiling.exceptionsDescription", "first-chance exceptions over time, grouped by type and throw site"), Changed),
+            new(ProfilerTools.FileIo, Localizer.Get("msg.profiling.fileIo", "File I/O"), Localizer.Get("msg.profiling.fileIoDescription", "bytes and operations read and written over time (the process's I/O counters)"), Changed),
+            new(ProfilerTools.Activities, Localizer.Get("msg.profiling.activities", "Activities"), Localizer.Get("msg.profiling.activitiesDescription", "HTTP requests, database commands and Activity spans in a timeline"), Changed),
         ];
         StartCommand = new RelayCommand(() => _ = StartAsync(), () => CanStart);
         StopCommand = new RelayCommand(() => _ = StopAsync(), () => IsCollecting);
@@ -262,7 +262,7 @@ public sealed class PerformanceProfilerViewModel : ObservableObject, ILoadable, 
 
     public ObservableCollection<ProfilerSessionRowViewModel> Sessions { get; } = [];
 
-    public string StartupProject => _host.StartupProjectName is { } name ? "Startup project: " + name : "Startup project (none: open a solution with an executable project)";
+    public string StartupProject => _host.StartupProjectName is { } name ? Localizer.Format("msg.profiling.startupProject", "Startup project: {0}", name) : Localizer.Get("msg.profiling.startupProjectNone", "Startup project (none: open a solution with an executable project)");
 
     private ProfilerToolChoice Tool(string id) => Tools.First(t => t.Id == id);
 
@@ -577,7 +577,9 @@ public sealed record ThreadChoice(int? Id, string Text);
 /// <summary>A counter's summary in the report (from the session's counters.json).</summary>
 public sealed record CounterSummaryRow(string Provider, string Name, string Minimum, string Average, string Maximum, string Last, string? Unit)
 {
-    public string AccessibleName => $"{Name}: average {Average}, from {Minimum} to {Maximum}{(Unit is null ? string.Empty : " " + Unit)}";
+    public string AccessibleName => Unit is null
+        ? Localizer.Format("msg.profiling.counterSummaryName", "{0}: average {1}, from {2} to {3}", Name, Average, Minimum, Maximum)
+        : Localizer.Format("msg.profiling.counterSummaryNameUnit", "{0}: average {1}, from {2} to {3} {4}", Name, Average, Minimum, Maximum, Unit);
 }
 
 /// <summary>A source file with samples (the report's Hot Files).</summary>
@@ -585,7 +587,7 @@ public sealed record HotFileRow(string Path, string Share)
 {
     public string Name => System.IO.Path.GetFileName(Path);
 
-    public string AccessibleName => $"{Name}, {Share} of the samples";
+    public string AccessibleName => Localizer.Format("msg.profiling.hotFileName", "{0}, {1} of the samples", Name, Share);
 }
 
 /// <summary>A node of the call tree (top-down) or of the callers tree (bottom-up), with its children loaded on expansion.</summary>
@@ -608,7 +610,7 @@ public sealed class CpuTreeNodeViewModel : ObservableObject
         Path = path;
         if (node.HasChildren)
         {
-            Children.Add(new CpuTreeNodeViewModel(owner, new CpuNode(-1, -1, "Loading…", null, 0, 0, false), total, bottomUp, []));
+            Children.Add(new CpuTreeNodeViewModel(owner, new CpuNode(-1, -1, Localizer.Get("msg.profiling.loadingNode", "Loading…"), null, 0, 0, false), total, bottomUp, []));
         }
     }
 
@@ -633,7 +635,7 @@ public sealed class CpuTreeNodeViewModel : ObservableObject
 
     private string FlameGraphPercent(int samples) => Controls.FlameGraph.Percent(samples, Total);
 
-    public string AccessibleName => IsPlaceholder ? "Loading" : $"{Node.Name}: {Inclusive} total, {Exclusive} self";
+    public string AccessibleName => IsPlaceholder ? Localizer.Get("msg.profiling.loadingName", "Loading") : Localizer.Format("msg.profiling.nodeAccessibleName", "{0}: {1} total, {2} self", Node.Name, Inclusive, Exclusive);
 
     public ObservableCollection<CpuTreeNodeViewModel> Children { get; } = [];
 
@@ -668,7 +670,7 @@ public sealed class CpuTreeNodeViewModel : ObservableObject
 
         if (children.More > 0)
         {
-            Children.Add(new CpuTreeNodeViewModel(_owner, new CpuNode(-1, -1, $"… {children.More.ToString("N0", CultureInfo.CurrentCulture)} more", null, 0, 0, false), Total, _bottomUp, []));
+            Children.Add(new CpuTreeNodeViewModel(_owner, new CpuNode(-1, -1, Localizer.Format("msg.profiling.moreNodes", "… {0:N0} more", children.More), null, 0, 0, false), Total, _bottomUp, []));
         }
     }
 }
@@ -686,7 +688,9 @@ public sealed record CpuFunctionRowViewModel(CpuFunction Function, int Total)
 
     public string? Location => Function.File is { } file ? $"{System.IO.Path.GetFileName(file)}:{Function.Line?.ToString(CultureInfo.InvariantCulture)}" : null;
 
-    public string AccessibleName => $"{Function.Name}: {Inclusive} total, {Exclusive} self{(Location is null ? string.Empty : ", " + Location)}";
+    public string AccessibleName => Location is null
+        ? Localizer.Format("msg.profiling.nodeAccessibleName", "{0}: {1} total, {2} self", Function.Name, Inclusive, Exclusive)
+        : Localizer.Format("msg.profiling.functionAccessibleNameLocation", "{0}: {1} total, {2} self, {3}", Function.Name, Inclusive, Exclusive, Location);
 }
 
 /// <summary>
@@ -984,10 +988,10 @@ public sealed partial class ProfilingReportViewModel : ObservableObject, ILoadab
                 summary.Threads.Count,
                 summary.Functions);
             Threads.Clear();
-            Threads.Add(new ThreadChoice(null, "All threads"));
+            Threads.Add(new ThreadChoice(null, Localizer.Get("msg.profiling.allThreads", "All threads")));
             foreach (var thread in summary.Threads.Where(t => t.Samples > 0))
             {
-                Threads.Add(new ThreadChoice(thread.Id, string.Create(CultureInfo.CurrentCulture, $"{thread.Name}: {thread.Samples:N0} samples")));
+                Threads.Add(new ThreadChoice(thread.Id, Localizer.Format("msg.profiling.threadSamples", "{0}: {1:N0} samples", thread.Name, thread.Samples)));
             }
 
             _selectedThread = Threads[0];
@@ -1220,7 +1224,7 @@ public sealed partial class ProfilingReportViewModel : ObservableObject, ILoadab
         FlameTotal = flame.Total;
         FlameFrames = flame.Frames;
         SelectedFlameFrame = null;
-        FlamePath = flame.Path.Count == 0 ? "All samples" : "All samples › " + string.Join(" › ", flame.Path.Select(n => Controls.FlameGraph.ShortName(n.Name)));
+        FlamePath = flame.Path.Count == 0 ? Localizer.Get("msg.profiling.allSamples", "All samples") : Localizer.Format("msg.profiling.allSamplesPath", "All samples › {0}", string.Join(" › ", flame.Path.Select(n => Controls.FlameGraph.ShortName(n.Name))));
     }
 
     /// <summary>Shows a frame's subtree in the flame graph.</summary>
@@ -1352,11 +1356,11 @@ public sealed record RuntimeEventRowViewModel(RuntimeEvent Event)
 {
     public string Time => Event.At.ToString("0.00 's'", CultureInfo.CurrentCulture);
 
-    public string Kind => Event.Kind == RuntimeEventKinds.GarbageCollection ? "GC" : "Exception";
+    public string Kind => Event.Kind == RuntimeEventKinds.GarbageCollection ? "GC" : Localizer.Get("msg.profiling.exception", "Exception");
 
     public string Text => Event.Text;
 
-    public string AccessibleName => $"{Kind} at {Time}: {Text}";
+    public string AccessibleName => Localizer.Format("msg.profiling.eventAccessibleName", "{0} at {1}: {2}", Kind, Time, Text);
 }
 
 /// <summary>
@@ -1457,7 +1461,7 @@ public sealed class DiagnosticToolsViewModel : ObservableObject, IDisposable
 
     public bool IsRecording => _recording is not null;
 
-    public string RecordText => IsRecording ? "Stop Recording" : "Record CPU Profile";
+    public string RecordText => IsRecording ? Localizer.Get("msg.profiling.stopRecording", "Stop Recording") : Localizer.Get("msg.profiling.recordCpuProfile", "Record CPU Profile");
 
     public IReadOnlyList<CounterPoint> Cpu
     {
@@ -1916,7 +1920,7 @@ public sealed class CountersViewModel : ObservableObject, IDisposable
         }
 
         var name = $"{monitor.ProcessName}-counters.{(csv ? "csv" : "json")}";
-        path ??= await _save(csv ? "Export Counters as CSV" : "Export Counters as JSON", name, csv ? "CSV files" : "JSON files", [csv ? "*.csv" : "*.json"]).ConfigureAwait(true);
+        path ??= await _save(csv ? Localizer.Get("msg.profiling.exportCountersAsCsv", "Export Counters as CSV") : Localizer.Get("msg.profiling.exportCountersAsJson", "Export Counters as JSON"), name, csv ? Localizer.Get("msg.profiling.csvFiles", "CSV files") : Localizer.Get("msg.profiling.jsonFiles", "JSON files"), [csv ? "*.csv" : "*.json"]).ConfigureAwait(true);
         if (path is null)
         {
             return null;

@@ -259,7 +259,7 @@ public sealed partial class ShellHost
             }
 
             return await client.SourceGeneratedTextAsync(uri, cancellationToken).ConfigureAwait(true) is { } generated
-                ? ($"{generated.HintName} — {generated.GeneratorName} (generated)", generated.Text, CSharpLanguageId)
+                ? (Localizer.Format("msg.navigation.generatedTitle", "{0} — {1} (generated)", generated.HintName, generated.GeneratorName), generated.Text, CSharpLanguageId)
                 : null;
         }
 
@@ -274,9 +274,9 @@ public sealed partial class ShellHost
 
     internal static string MetadataOriginTitle(string? origin) => origin switch
     {
-        MetadataOrigins.Embedded => "embedded source",
+        MetadataOrigins.Embedded => Localizer.Get("msg.navigation.embeddedSource", "embedded source"),
         MetadataOrigins.SourceLink => "Source Link",
-        _ => "decompiled",
+        _ => Localizer.Get("msg.navigation.decompiled", "decompiled"),
     };
 
     /// <summary>Alt+F12: the definition in a popup under the caret's line.</summary>
@@ -373,7 +373,7 @@ public sealed partial class ShellHost
             return;
         }
 
-        Hierarchy.Show($"Call Hierarchy: {items[0].Name}", items.Select(i => CallRoot(client, i)));
+        Hierarchy.Show(Localizer.Format("msg.navigation.callHierarchyTitle", "Call Hierarchy: {0}", items[0].Name), items.Select(i => CallRoot(client, i)));
         Layout.ShowToolWindow(HierarchyViewModel.ToolWindowId);
         foreach (var root in Hierarchy.Roots)
         {
@@ -386,8 +386,8 @@ public sealed partial class ShellHost
     private static HierarchyNodeViewModel CallRoot(LanguageHostClient client, CallHierarchyItem item) =>
         new(item.Name, item.Detail, "method", DeclarationOf(item.Uri, item.SelectionRange), () => Task.FromResult<IReadOnlyList<HierarchyNodeViewModel>>(
         [
-            new HierarchyNodeViewModel($"Calls To '{item.Name}'", null, "arrow-down", null, () => IncomingAsync(client, item)),
-            new HierarchyNodeViewModel($"Calls From '{item.Name}'", null, "arrow-down", null, () => OutgoingAsync(client, item)),
+            new HierarchyNodeViewModel(Localizer.Format("msg.navigation.callsTo", "Calls To '{0}'", item.Name), null, "arrow-down", null, () => IncomingAsync(client, item)),
+            new HierarchyNodeViewModel(Localizer.Format("msg.navigation.callsFrom", "Calls From '{0}'", item.Name), null, "arrow-down", null, () => OutgoingAsync(client, item)),
         ]));
 
     private static async Task<IReadOnlyList<HierarchyNodeViewModel>> IncomingAsync(LanguageHostClient client, CallHierarchyItem item)
@@ -395,7 +395,7 @@ public sealed partial class ShellHost
         var calls = await client.IncomingCallsAsync(item, CancellationToken.None).ConfigureAwait(true);
         return [.. calls.Select(c => new HierarchyNodeViewModel(
             c.From.Name,
-            $"{c.From.Detail} · {(c.FromRanges.Length == 1 ? "1 call" : $"{c.FromRanges.Length} calls")}",
+            c.FromRanges.Length == 1 ? Localizer.Format("msg.navigation.detailOneCall", "{0} · 1 call", c.From.Detail) : Localizer.Format("msg.navigation.detailCalls", "{0} · {1} calls", c.From.Detail, c.FromRanges.Length),
             "method",
             c.FromRanges.Length > 0 ? new Location(c.From.Uri, c.FromRanges[0]) : DeclarationOf(c.From.Uri, c.From.SelectionRange),
             () => IncomingAsync(client, c.From)))];
@@ -433,10 +433,10 @@ public sealed partial class ShellHost
             return;
         }
 
-        Hierarchy.Show($"Type Hierarchy: {items[0].Name}", items.Select(i => new HierarchyNodeViewModel(i.Name, i.Detail, "class", DeclarationOf(i.Uri, i.SelectionRange), () => Task.FromResult<IReadOnlyList<HierarchyNodeViewModel>>(
+        Hierarchy.Show(Localizer.Format("msg.navigation.typeHierarchyTitle", "Type Hierarchy: {0}", items[0].Name), items.Select(i => new HierarchyNodeViewModel(i.Name, i.Detail, "class", DeclarationOf(i.Uri, i.SelectionRange), () => Task.FromResult<IReadOnlyList<HierarchyNodeViewModel>>(
         [
-            new HierarchyNodeViewModel("Base Types", null, "arrow-down", null, () => TypesAsync(client, i, supertypes: true)),
-            new HierarchyNodeViewModel("Derived Types", null, "arrow-down", null, () => TypesAsync(client, i, supertypes: false)),
+            new HierarchyNodeViewModel(Localizer.Get("msg.navigation.baseTypes", "Base Types"), null, "arrow-down", null, () => TypesAsync(client, i, supertypes: true)),
+            new HierarchyNodeViewModel(Localizer.Get("msg.navigation.derivedTypes", "Derived Types"), null, "arrow-down", null, () => TypesAsync(client, i, supertypes: false)),
         ]))));
         Layout.ShowToolWindow(HierarchyViewModel.ToolWindowId);
         foreach (var root in Hierarchy.Roots)

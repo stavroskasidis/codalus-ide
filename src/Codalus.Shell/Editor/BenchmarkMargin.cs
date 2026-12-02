@@ -7,6 +7,7 @@ using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using Codalus.Shell.Infrastructure;
 using Codalus.Workbench.Diagnostics;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Editor;
 
@@ -33,7 +34,7 @@ public sealed class BenchmarkMargin : AbstractMargin
         _benchmarks = benchmarks;
         _run = run;
         Cursor = new Cursor(StandardCursorType.Hand);
-        ToolTip.SetTip(this, "Run benchmark");
+        ToolTip.SetTip(this, Localizer.Get("msg.benchmarkMargin.runBenchmark", "Run benchmark"));
         benchmarks.Changed += OnBenchmarksChanged;
     }
 

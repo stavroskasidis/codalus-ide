@@ -24,7 +24,7 @@ public sealed class PerfTipRenderer(Func<int?> currentLine, Func<TimeSpan?> elap
 
     /// <summary>The text shown, e.g. "≤ 12 ms elapsed" (null: nothing to show).</summary>
     public static string? Text(TimeSpan? time) => time is { } t
-        ? $"≤ {Math.Max(1, (long)Math.Ceiling(t.TotalMilliseconds)).ToString(CultureInfo.InvariantCulture)} ms elapsed"
+        ? Localizer.Format("msg.debugAdornments.msElapsed", "≤ {0} ms elapsed", Math.Max(1, (long)Math.Ceiling(t.TotalMilliseconds)).ToString(CultureInfo.InvariantCulture))
         : null;
 
     public void Draw(TextView textView, DrawingContext drawingContext)
@@ -146,7 +146,7 @@ internal static class ExceptionHelper
         var panel = new StackPanel { Spacing = 6, MaxWidth = 560 };
         panel.Children.Add(new TextBlock
         {
-            Text = binding ? Localizer.Get("exceptionHelper.bindingFailed", "Binding Failed") : unhandled ? "Exception User-Unhandled" : "Exception Thrown",
+            Text = binding ? Localizer.Get("exceptionHelper.bindingFailed", "Binding Failed") : unhandled ? Localizer.Get("exceptionHelper.userUnhandled", "Exception User-Unhandled") : Localizer.Get("exceptionHelper.thrown", "Exception Thrown"),
             FontWeight = FontWeight.Bold,
             FontSize = 14,
         });
@@ -159,7 +159,7 @@ internal static class ExceptionHelper
         var inner = Chain(details).Skip(1).ToList();
         if (inner.Count > 0)
         {
-            panel.Children.Add(new TextBlock { Text = "Inner exceptions", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 4, 0, 0) });
+            panel.Children.Add(new TextBlock { Text = Localizer.Get("exceptionHelper.innerExceptions", "Inner exceptions"), FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 4, 0, 0) });
             for (var i = 0; i < inner.Count; i++)
             {
                 var name = inner[i].FullTypeName ?? inner[i].TypeName ?? "Exception";
@@ -180,19 +180,19 @@ internal static class ExceptionHelper
         }
         else
         {
-            var breakWhenThrown = new CheckBox { Content = "Break when this exception type is thrown", IsChecked = settings.Breaks(type) };
+            var breakWhenThrown = new CheckBox { Content = Localizer.Get("exceptionHelper.breakWhenThrown", "Break when this exception type is thrown"), IsChecked = settings.Breaks(type) };
             breakWhenThrown.IsCheckedChanged += (_, _) => services.SetBreakOnException(type, breakWhenThrown.IsChecked == true);
-            AutomationPropertiesName(breakWhenThrown, "Break when this exception type is thrown");
+            AutomationPropertiesName(breakWhenThrown, Localizer.Get("exceptionHelper.breakWhenThrown", "Break when this exception type is thrown"));
             panel.Children.Add(breakWhenThrown);
         }
 
-        var viewDetails = new Button { Content = "View Details" };
+        var viewDetails = new Button { Content = Localizer.Get("exceptionHelper.viewDetails", "View Details") };
         viewDetails.Click += (_, _) =>
         {
             close();
             services.ShowQuickWatch(details?.EvaluateName ?? "$exception");
         };
-        var copy = new Button { Content = "Copy Details" };
+        var copy = new Button { Content = Localizer.Get("exceptionHelper.copyDetails", "Copy Details") };
         copy.Click += async (_, _) =>
         {
             if (TopLevel.GetTopLevel(owner)?.Clipboard is { } clipboard)
@@ -200,14 +200,14 @@ internal static class ExceptionHelper
                 await Codalus.Shell.Infrastructure.SafeClipboard.TrySetTextAsync(clipboard, Describe(type, message, details)).ConfigureAwait(true);
             }
         };
-        var dismiss = new Button { Content = "Close" };
+        var dismiss = new Button { Content = Localizer.Get("exceptionHelper.close", "Close") };
         dismiss.Click += (_, _) => close();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { viewDetails, copy, dismiss } };
         if (services.CanAskAi)
         {
             // M28b: the exception, its stack and the frame's code go to AI Chat.
-            var ask = new Button { Content = "Ask AI" };
-            AutomationPropertiesName(ask, "Ask AI why this exception was thrown");
+            var ask = new Button { Content = Localizer.Get("exceptionHelper.askAi", "Ask AI") };
+            AutomationPropertiesName(ask, Localizer.Get("exceptionHelper.askAiWhy", "Ask AI why this exception was thrown"));
             ask.Click += (_, _) =>
             {
                 close();
@@ -219,7 +219,7 @@ internal static class ExceptionHelper
         panel.Children.Add(buttons);
 
         var border = new Border { Classes = { "editorHover", "exceptionHelper" }, Child = panel, Padding = new Thickness(10) };
-        AutomationPropertiesName(border, "Exception helper: " + type);
+        AutomationPropertiesName(border, Localizer.Format("exceptionHelper.name", "Exception helper: {0}", type));
         return border;
     }
 

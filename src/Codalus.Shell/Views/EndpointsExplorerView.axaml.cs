@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Codalus.Shell.Controls;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
@@ -33,8 +34,8 @@ public sealed partial class EndpointsExplorerView : UserControl, IPaneView
             {
                 ItemsSource = new[]
                 {
-                    Controls.MenuEntry.Create("Go to Handler", "go-to", click: () => _ = vm.OpenAsync(row)),
-                    Controls.MenuEntry.Create("Generate Request", "send", click: () => _ = vm.GenerateRequestAsync(row)),
+                    Controls.MenuEntry.Create(Localizer.Get("msg.endpointsExplorer.goToHandler", "Go to Handler"), "go-to", click: () => _ = vm.OpenAsync(row)),
+                    Controls.MenuEntry.Create(Localizer.Get("msg.endpointsExplorer.generateRequest", "Generate Request"), "send", click: () => _ = vm.GenerateRequestAsync(row)),
                 },
             }.Open(List);
             e.Handled = true;

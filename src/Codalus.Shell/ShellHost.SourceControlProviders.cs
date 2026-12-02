@@ -97,7 +97,7 @@ public sealed partial class ShellHost
         var providers = Plugins.SourceControls;
         if (providers.Count == 0)
         {
-            return new ViewNodeDto("stack") { Children = [new ViewNodeDto("text") { Text = "No plugin provides source control here. Git is in Git Changes.", Style = "muted" }] };
+            return new ViewNodeDto("stack") { Children = [new ViewNodeDto("text") { Text = Localizer.Get("msg.sourceControlProviders.noProvider", "No plugin provides source control here. Git is in Git Changes."), Style = "muted" }] };
         }
 
         var children = new List<ViewNodeDto>();
@@ -110,8 +110,8 @@ public sealed partial class ShellHost
                 Orientation = "horizontal",
                 Children =
                 [
-                    new ViewNodeDto("textbox") { Id = "message:" + provider.Id, Value = _scmMessages.GetValueOrDefault(provider.Id), Placeholder = provider.InputPlaceholder ?? "Message" },
-                    new ViewNodeDto("button") { Id = "accept:" + provider.Id, Text = provider.AcceptLabel ?? "Commit", Style = "primary" },
+                    new ViewNodeDto("textbox") { Id = "message:" + provider.Id, Value = _scmMessages.GetValueOrDefault(provider.Id), Placeholder = provider.InputPlaceholder ?? Localizer.Get("msg.sourceControlProviders.message", "Message") },
+                    new ViewNodeDto("button") { Id = "accept:" + provider.Id, Text = provider.AcceptLabel ?? Localizer.Get("msg.sourceControlProviders.commit", "Commit"), Style = "primary" },
                 ],
             });
             foreach (var group in provider.Groups)
@@ -120,7 +120,7 @@ public sealed partial class ShellHost
                 children.Add(new ViewNodeDto("table")
                 {
                     Id = $"group:{provider.Id}:{group.Id}",
-                    Columns = ["", "File"],
+                    Columns = ["", Localizer.Get("msg.sourceControlProviders.file", "File")],
                     Rows = [.. group.Resources.Select(r => new[] { r.Status, Path.GetRelativePath(provider.Root, r.Path) })],
                 });
             }

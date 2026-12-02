@@ -159,7 +159,7 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
             return found[3..];
         }
 
-        if (!await consent($"The Codalus debugger ({id}, MIT) isn't on {target.Display}. Copy its {platform} bundle (with its own .NET runtime, about 40 MB there) to {folder}?").ConfigureAwait(false))
+        if (!await consent(Localizer.Format("msg.remoteDebuggers.copyCodalusDebugger", "The Codalus debugger ({0}, MIT) isn't on {1}. Copy its {2} bundle (with its own .NET runtime, about 40 MB there) to {3}?", id, target.Display, platform, folder)).ConfigureAwait(false))
         {
             throw new OperationCanceledException("The debugger wasn't copied.");
         }
@@ -214,7 +214,7 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
             throw new InvalidOperationException($"netcoredbg has no build for {target.Display} ({answer["missing ".Length..]}).");
         }
 
-        if (!await consent($"The debugger (netcoredbg {Version}, MIT) isn't on {target.Display}. Copy the {platform} build to {folder} there?").ConfigureAwait(false))
+        if (!await consent(Localizer.Format("msg.remoteDebuggers.copyNetcoredbg", "The debugger (netcoredbg {0}, MIT) isn't on {1}. Copy the {2} build to {3} there?", Version, target.Display, platform, folder)).ConfigureAwait(false))
         {
             throw new OperationCanceledException("The debugger wasn't copied.");
         }

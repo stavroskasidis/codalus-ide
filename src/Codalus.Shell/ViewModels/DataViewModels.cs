@@ -654,7 +654,9 @@ public sealed class ResultSetViewModel(int index, ResultSetInfo set)
 {
     public DataGridModel Grid { get; } = Build(set);
 
-    public string Header { get; } = $"Result {index} ({set.Rows.Length.ToString("N0", CultureInfo.CurrentCulture)}{(set.Truncated ? "+" : string.Empty)})";
+    public string Header { get; } = set.Truncated
+        ? Localizer.Format("msg.data.resultSetHeaderTruncated", "Result {0} ({1}+)", index, set.Rows.Length.ToString("N0", CultureInfo.CurrentCulture))
+        : Localizer.Format("msg.data.resultSetHeader", "Result {0} ({1})", index, set.Rows.Length.ToString("N0", CultureInfo.CurrentCulture));
 
     public bool Truncated { get; } = set.Truncated;
 
@@ -681,8 +683,8 @@ public sealed class PlanNodeViewModel(PlanNode node)
     public string Numbers { get; } = string.Join(" · ", new[]
     {
         node.CostPercent is { } p ? $"{p.ToString("0.#", CultureInfo.CurrentCulture)}%" : null,
-        node.EstimatedRows is { } e ? $"est. {e.ToString("N0", CultureInfo.CurrentCulture)} rows" : null,
-        node.ActualRows is { } a ? $"actual {a.ToString("N0", CultureInfo.CurrentCulture)}" : null,
+        node.EstimatedRows is { } e ? Localizer.Format("msg.data.planEstimatedRows", "est. {0} rows", e.ToString("N0", CultureInfo.CurrentCulture)) : null,
+        node.ActualRows is { } a ? Localizer.Format("msg.data.planActualRows", "actual {0}", a.ToString("N0", CultureInfo.CurrentCulture)) : null,
     }.Where(s => s is not null));
 
     public bool IsExpensive { get; } = node.CostPercent is >= 25;
@@ -700,7 +702,7 @@ public sealed class QueryHistoryRow(QueryHistoryEntry entry)
 
     public string Text { get; } = entry.Text.ReplaceLineEndings(" ").Trim() is { Length: > 140 } long_ ? long_[..140] + "…" : entry.Text.ReplaceLineEndings(" ").Trim();
 
-    public string Detail { get; } = $"{entry.At.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)} · {entry.Connection} · {(entry.Succeeded ? $"{entry.ElapsedMilliseconds:0} ms" : "failed")}";
+    public string Detail { get; } = $"{entry.At.LocalDateTime.ToString("g", CultureInfo.CurrentCulture)} · {entry.Connection} · {(entry.Succeeded ? $"{entry.ElapsedMilliseconds:0} ms" : Localizer.Get("msg.data.historyFailed", "failed"))}";
 
     public string AccessibleName => Text + ", " + Detail;
 }
@@ -1125,7 +1127,7 @@ public sealed class ConnectionFormDocument : ShellDocument
     {
         ViewModel = viewModel;
         Id = "data.connection:" + viewModel.Id;
-        Title = viewModel.IsNew ? "Add Connection" : "Edit Connection";
+        Title = viewModel.IsNew ? Localizer.Get("msg.data.addConnectionTitle", "Add Connection") : Localizer.Get("msg.data.editConnectionTitle", "Edit Connection");
     }
 
     public override string Kind => "dataConnection";

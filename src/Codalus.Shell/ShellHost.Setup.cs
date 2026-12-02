@@ -432,7 +432,7 @@ public sealed partial class ShellHost
         if (EnvironmentCheck.FindSdkRoot() is null)
         {
             return OfferSdk(Tools.FirstOrDefault(t => t is { Id: "dotnet", State: ToolState.Missing })
-                ?? new ToolStatus("dotnet", ".NET SDK", true, ToolState.Missing, "Opening, building, running and debugging .NET projects; Codalus IDE's own helper processes"));
+                ?? new ToolStatus("dotnet", ".NET SDK", true, ToolState.Missing, Localizer.Get("msg.setup.dotnetNeededFor", "Opening, building, running and debugging .NET projects; Codalus IDE's own helper processes")));
         }
 
         var status = EnvironmentCheck.HostRuntimeStatus();
@@ -444,7 +444,9 @@ public sealed partial class ShellHost
                 State = ToolState.Missing,
                 WantedVersion = missing.Reference.Version.Text,
                 WantedChannel = IdeRuntime.Channel(missing.Reference),
-                Found = missing.Installed.Count == 0 ? "none" : $"{FrameworkResolver.Describe(missing.Installed)} in {error.Result.DotnetRoot}",
+                Found = missing.Installed.Count == 0
+                    ? Localizer.Get("msg.setup.foundNone", "none")
+                    : Localizer.Format("msg.setup.foundIn", "{0} in {1}", FrameworkResolver.Describe(missing.Installed), error.Result.DotnetRoot),
                 Detail = error.Message,
             };
         }

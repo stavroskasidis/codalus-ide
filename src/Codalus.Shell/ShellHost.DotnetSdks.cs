@@ -302,7 +302,7 @@ public sealed partial class ShellHost
         }
     }
 
-    private static ToolStatus SdkTool(string title) => new("dotnet", title, true, ToolState.Found, "The .NET SDK manager");
+    private static ToolStatus SdkTool(string title) => new("dotnet", title, true, ToolState.Found, Localizer.Get("msg.sdks.theSdkManager", "The .NET SDK manager"));
 
     /// <summary>The window's actions, for its view model.</summary>
     private sealed class DotnetSdksActions(ShellHost shell) : IDotnetSdksActions
@@ -567,7 +567,7 @@ public sealed partial class ShellHost
                 {
                     if (!DotnetInstallations.IsUnder(folder, installation.Root, platform))
                     {
-                        errors.Add($"{folder} isn't inside {installation.Root}, so it was left alone.");
+                        errors.Add(Localizer.Format("msg.sdks.notInsideLeftAlone", "{0} isn't inside {1}, so it was left alone.", folder, installation.Root));
                         continue;
                     }
 

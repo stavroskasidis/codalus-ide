@@ -16,7 +16,7 @@ public sealed class KeyboardShortcutsDocument : ShellDocument
     public KeyboardShortcutsDocument(KeyboardShortcutsViewModel viewModel)
     {
         Id = DocumentId;
-        Title = "Keyboard Shortcuts";
+        Title = Localizer.Get("msg.keyboardShortcutsViewModel.title", "Keyboard Shortcuts");
         ViewModel = viewModel;
     }
 
@@ -43,7 +43,7 @@ public sealed class KeybindingRowViewModel(string commandId, string title, Keybi
 
     public bool HasConflict { get; } = conflict;
 
-    public string AccessibleName => KeyLabel.Length > 0 ? $"{Title}, {KeyLabel}, {Source}" : $"{Title}, no key binding";
+    public string AccessibleName => KeyLabel.Length > 0 ? $"{Title}, {KeyLabel}, {Source}" : Localizer.Format("msg.keyboardShortcutsViewModel.noKeyBinding", "{0}, no key binding", Title);
 }
 
 /// <summary>
@@ -270,9 +270,9 @@ public sealed class KeyboardShortcutsViewModel : ObservableObject
 
     private string SourceLabel(KeybindingRule rule) => rule.Source switch
     {
-        KeybindingSource.User => "User",
-        KeybindingSource.Plugin => rule.SourceId is { } id ? $"Plugin ({id})" : "Plugin",
-        _ => "Default",
+        KeybindingSource.User => Localizer.Get("msg.keyboardShortcutsViewModel.sourceUser", "User"),
+        KeybindingSource.Plugin => rule.SourceId is { } id ? Localizer.Format("msg.keyboardShortcutsViewModel.sourcePluginId", "Plugin ({0})", id) : Localizer.Get("msg.keyboardShortcutsViewModel.sourcePlugin", "Plugin"),
+        _ => Localizer.Get("msg.keyboardShortcutsViewModel.sourceDefault", "Default"),
     };
 
     private bool Matches(KeybindingRowViewModel row, string query) =>

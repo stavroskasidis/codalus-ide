@@ -60,18 +60,18 @@ public sealed class PropertiesWindowViewModel : ObservableObject, IDisposable
     public const string ToolWindowId = "properties";
 
     /// <summary>Copy to Output Directory's choices: MSBuild's values and the labels a classic IDE shows.</summary>
-    public static IReadOnlyList<PropertyOption> CopyToOutputOptions { get; } =
+    public static IReadOnlyList<PropertyOption> CopyToOutputOptions =>
     [
-        new("Never", "Do not copy"),
-        new("Always", "Copy always"),
-        new("PreserveNewest", "Copy if newer"),
-        new("IfDifferent", "Copy if different"),
+        new("Never", Localizer.Get("msg.propertiesWindowViewModel.doNotCopy", "Do not copy")),
+        new("Always", Localizer.Get("msg.propertiesWindowViewModel.copyAlways", "Copy always")),
+        new("PreserveNewest", Localizer.Get("msg.propertiesWindowViewModel.copyIfNewer", "Copy if newer")),
+        new("IfDifferent", Localizer.Get("msg.propertiesWindowViewModel.copyIfDifferent", "Copy if different")),
     ];
 
     private readonly ShellHost _shell;
     private CancellationTokenSource _load = new();
-    private string _title = "Properties";
-    private string? _message = "Select an item in the Solution Explorer.";
+    private string _title = Localizer.Get("msg.propertiesWindowViewModel.properties", "Properties");
+    private string? _message = Localizer.Get("msg.propertiesWindowViewModel.selectAnItemInSolutionExplorer", "Select an item in the Solution Explorer.");
     private bool _isLoading;
     private ExplorerNode? _node;
     private bool _refreshQueued;
@@ -407,7 +407,7 @@ public sealed class PropertiesWindowViewModel : ObservableObject, IDisposable
         ((RelayCommand)PropertyPagesCommand).RaiseCanExecuteChanged();
         if (_node is not { } node)
         {
-            Show("Properties", [], [], "Select an item in the Solution Explorer.");
+            Show(Localizer.Get("msg.propertiesWindowViewModel.properties", "Properties"), [], [], Localizer.Get("msg.propertiesWindowViewModel.selectAnItemInSolutionExplorer", "Select an item in the Solution Explorer."));
             return;
         }
 
@@ -495,7 +495,7 @@ public sealed class PropertiesWindowViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(HasLinks));
-        Message = message ?? (Categories.Count == 0 ? "No properties." : null);
+        Message = message ?? (Categories.Count == 0 ? Localizer.Get("msg.propertiesWindowViewModel.noProperties", "No properties.") : null);
         RaiseSourceState();
     }
 
@@ -507,68 +507,68 @@ public sealed class PropertiesWindowViewModel : ObservableObject, IDisposable
         switch (node)
         {
             case { Kind: ExplorerNodeKind.File, Path: { } path, ProjectPath: { } project } when trusted && !node.IsExcluded && _shell.Solutions.Projects.ContainsKey(project) && !SolutionTree.IsProjectFile(path):
-                return (node.Name + " File Properties", await FileAsync(project, path, node, cancellationToken).ConfigureAwait(true), links);
+                return (Localizer.Format("msg.propertiesWindowViewModel.fileProperties", "{0} File Properties", node.Name), await FileAsync(project, path, node, cancellationToken).ConfigureAwait(true), links);
 
             case { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Folder, Path: { } path }:
             {
                 var rows = new List<PropertyRowViewModel>
                 {
-                    new(node.Kind == ExplorerNodeKind.Folder ? "Folder Name" : "File Name", node.Name, PropertyRowKind.Text, "The name on disk.", node.IsLinked ? null : value => RenameAsync(path, value)),
-                    new("Full Path", path, PropertyRowKind.ReadOnly, "Where it is on disk."),
+                    new(node.Kind == ExplorerNodeKind.Folder ? Localizer.Get("msg.propertiesWindowViewModel.folderName", "Folder Name") : Localizer.Get("msg.propertiesWindowViewModel.fileName", "File Name"), node.Name, PropertyRowKind.Text, Localizer.Get("msg.propertiesWindowViewModel.theNameOnDisk", "The name on disk."), node.IsLinked ? null : value => RenameAsync(path, value)),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.fullPath", "Full Path"), path, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.whereItIsOnDisk", "Where it is on disk.")),
                 };
                 if (node.IsExcluded && node.ProjectPath is { } owner)
                 {
-                    rows.Add(new PropertyRowViewModel("Build Action", "(not in the project)", PropertyRowKind.ReadOnly, "Use Include In Project to make it part of the project."));
-                    links.Add(new PropertyLinkViewModel("Include In Project", new RelayCommand(() => _ = _shell.IncludeInProjectAsync(owner, [path]))));
+                    rows.Add(new PropertyRowViewModel(Localizer.Get("msg.propertiesWindowViewModel.buildAction", "Build Action"), Localizer.Get("msg.propertiesWindowViewModel.notInTheProject", "(not in the project)"), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.useIncludeInProject", "Use Include In Project to make it part of the project.")));
+                    links.Add(new PropertyLinkViewModel(Localizer.Get("msg.propertiesWindowViewModel.includeInProject", "Include In Project"), new RelayCommand(() => _ = _shell.IncludeInProjectAsync(owner, [path]))));
                 }
 
                 if (SolutionTree.IsProjectFile(path))
                 {
-                    links.Add(new PropertyLinkViewModel("Open Project Properties", new RelayCommand(() => _shell.OpenProjectProperties(path))));
+                    links.Add(new PropertyLinkViewModel(Localizer.Get("msg.propertiesWindowViewModel.openProjectProperties", "Open Project Properties"), new RelayCommand(() => _shell.OpenProjectProperties(path))));
                 }
 
-                return ($"{node.Name} {(node.Kind == ExplorerNodeKind.Folder ? "Folder" : "File")} Properties", [new PropertyCategoryViewModel("Misc", rows)], links);
+                return (node.Kind == ExplorerNodeKind.Folder ? Localizer.Format("msg.propertiesWindowViewModel.folderProperties", "{0} Folder Properties", node.Name) : Localizer.Format("msg.propertiesWindowViewModel.fileProperties", "{0} File Properties", node.Name), [new PropertyCategoryViewModel(Localizer.Get("msg.propertiesWindowViewModel.misc", "Misc"), rows)], links);
             }
 
             case { Kind: ExplorerNodeKind.Project, Path: { } project }:
-                links.Add(new PropertyLinkViewModel("Open Project Properties (Alt+Enter)", new RelayCommand(() => _shell.OpenProjectProperties(project))));
-                return (node.Name + " Project Properties", await ProjectAsync(project, trusted, cancellationToken).ConfigureAwait(true), links);
+                links.Add(new PropertyLinkViewModel(Localizer.Get("msg.propertiesWindowViewModel.openProjectPropertiesAltEnter", "Open Project Properties (Alt+Enter)"), new RelayCommand(() => _shell.OpenProjectProperties(project))));
+                return (Localizer.Format("msg.propertiesWindowViewModel.projectProperties", "{0} Project Properties", node.Name), await ProjectAsync(project, trusted, cancellationToken).ConfigureAwait(true), links);
 
             case { Kind: ExplorerNodeKind.Solution } when solution is not null:
                 if (!solution.IsFolder && solution.Format != SolutionFormats.Project)
                 {
-                    links.Add(new PropertyLinkViewModel("Configuration Manager…", new RelayCommand(() => _shell.OpenConfigurationManager())));
+                    links.Add(new PropertyLinkViewModel(Localizer.Get("msg.propertiesWindowViewModel.configurationManager", "Configuration Manager…"), new RelayCommand(() => _shell.OpenConfigurationManager())));
                 }
 
-                return (solution.IsFolder ? "Folder Properties" : "Solution Properties", [new PropertyCategoryViewModel("Misc",
+                return (solution.IsFolder ? Localizer.Get("msg.propertiesWindowViewModel.folderPropertiesTitle", "Folder Properties") : Localizer.Get("msg.propertiesWindowViewModel.solutionProperties", "Solution Properties"), [new PropertyCategoryViewModel(Localizer.Get("msg.propertiesWindowViewModel.misc", "Misc"),
                 [
-                    new(solution.IsFolder ? "Folder Name" : "Name", solution.Name, PropertyRowKind.ReadOnly, solution.IsFolder ? "The folder opened without a solution." : "The solution's name."),
-                    new("Path", solution.Path, PropertyRowKind.ReadOnly, solution.IsFolder ? "The folder." : "The solution file."),
-                    new("Format", solution.Format, PropertyRowKind.ReadOnly, "sln, slnx, a project opened on its own, or a folder."),
-                    new(solution.IsFolder ? "Loaded Projects" : "Projects", solution.Projects.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), PropertyRowKind.ReadOnly, "How many projects it has."),
-                    new("Active Configuration", solution.Active?.Name ?? string.Empty, PropertyRowKind.ReadOnly, "The configuration and platform builds use."),
-                    new("Startup Project", _shell.Runs.StartupProject is { } startup ? System.IO.Path.GetFileNameWithoutExtension(startup) : "(none)", PropertyRowKind.ReadOnly, "The project Start and Start Without Debugging run."),
-                    new("Trusted", trusted ? "Yes" : "No (restricted mode)", PropertyRowKind.ReadOnly, "Whether projects are evaluated and built."),
+                    new(solution.IsFolder ? Localizer.Get("msg.propertiesWindowViewModel.folderName", "Folder Name") : Localizer.Get("msg.propertiesWindowViewModel.name", "Name"), solution.Name, PropertyRowKind.ReadOnly, solution.IsFolder ? Localizer.Get("msg.propertiesWindowViewModel.theFolderOpenedWithoutASolution", "The folder opened without a solution.") : Localizer.Get("msg.propertiesWindowViewModel.theSolutionsName", "The solution's name.")),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.path", "Path"), solution.Path, PropertyRowKind.ReadOnly, solution.IsFolder ? Localizer.Get("msg.propertiesWindowViewModel.theFolder", "The folder.") : Localizer.Get("msg.propertiesWindowViewModel.theSolutionFile", "The solution file.")),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.format", "Format"), solution.Format, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.formatDescription", "sln, slnx, a project opened on its own, or a folder.")),
+                    new(solution.IsFolder ? Localizer.Get("msg.propertiesWindowViewModel.loadedProjects", "Loaded Projects") : Localizer.Get("msg.propertiesWindowViewModel.projects", "Projects"), solution.Projects.Length.ToString(System.Globalization.CultureInfo.InvariantCulture), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.howManyProjects", "How many projects it has.")),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.activeConfiguration", "Active Configuration"), solution.Active?.Name ?? string.Empty, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.activeConfigurationDescription", "The configuration and platform builds use.")),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.startupProject", "Startup Project"), _shell.Runs.StartupProject is { } startup ? System.IO.Path.GetFileNameWithoutExtension(startup) : Localizer.Get("msg.propertiesWindowViewModel.none", "(none)"), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.startupProjectDescription", "The project Start and Start Without Debugging run.")),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.trusted", "Trusted"), trusted ? Localizer.Get("msg.propertiesWindowViewModel.yes", "Yes") : Localizer.Get("msg.propertiesWindowViewModel.noRestrictedMode", "No (restricted mode)"), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.trustedDescription", "Whether projects are evaluated and built.")),
                 ])], links);
 
             case { Kind: ExplorerNodeKind.Dependency }:
-                return (node.Name + " Properties", [new PropertyCategoryViewModel("Misc",
+                return (Localizer.Format("msg.propertiesWindowViewModel.nodeProperties", "{0} Properties", node.Name), [new PropertyCategoryViewModel(Localizer.Get("msg.propertiesWindowViewModel.misc", "Misc"),
                 [
-                    new("Name", node.Name, PropertyRowKind.ReadOnly, "The dependency's name."),
-                    new("Version", node.Detail?.Trim('(', ')') ?? string.Empty, PropertyRowKind.ReadOnly, "The resolved version (the requested one when not restored)."),
-                    new("Path", node.Path ?? string.Empty, PropertyRowKind.ReadOnly, "The referenced file, when there is one."),
-                    new("Resolved", node.IsWarning ? "No" : "Yes", PropertyRowKind.ReadOnly, "Whether it was found."),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.name", "Name"), node.Name, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.theDependencysName", "The dependency's name.")),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.version", "Version"), node.Detail?.Trim('(', ')') ?? string.Empty, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.resolvedVersionDescription", "The resolved version (the requested one when not restored).")),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.path", "Path"), node.Path ?? string.Empty, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.theReferencedFile", "The referenced file, when there is one.")),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.resolved", "Resolved"), node.IsWarning ? Localizer.Get("msg.propertiesWindowViewModel.no", "No") : Localizer.Get("msg.propertiesWindowViewModel.yes", "Yes"), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.whetherItWasFound", "Whether it was found.")),
                 ])], links);
 
             case { Kind: ExplorerNodeKind.SolutionItem, Path: { } path }:
-                return (node.Name + " Properties", [new PropertyCategoryViewModel("Misc",
+                return (Localizer.Format("msg.propertiesWindowViewModel.nodeProperties", "{0} Properties", node.Name), [new PropertyCategoryViewModel(Localizer.Get("msg.propertiesWindowViewModel.misc", "Misc"),
                 [
-                    new("File Name", node.Name, PropertyRowKind.ReadOnly, "A solution item: a file of the solution, not of a project."),
-                    new("Full Path", path, PropertyRowKind.ReadOnly, "Where it is on disk."),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.fileName", "File Name"), node.Name, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.solutionItemDescription", "A solution item: a file of the solution, not of a project.")),
+                    new(Localizer.Get("msg.propertiesWindowViewModel.fullPath", "Full Path"), path, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.whereItIsOnDisk", "Where it is on disk.")),
                 ])], links);
 
             default:
-                return (node.Name + " Properties", [new PropertyCategoryViewModel("Misc", [new("Name", node.Name, PropertyRowKind.ReadOnly, string.Empty)])], links);
+                return (Localizer.Format("msg.propertiesWindowViewModel.nodeProperties", "{0} Properties", node.Name), [new PropertyCategoryViewModel(Localizer.Get("msg.propertiesWindowViewModel.misc", "Misc"), [new(Localizer.Get("msg.propertiesWindowViewModel.name", "Name"), node.Name, PropertyRowKind.ReadOnly, string.Empty)])], links);
         }
     }
 
@@ -583,65 +583,65 @@ public sealed class PropertiesWindowViewModel : ObservableObject, IDisposable
         var copy = Metadata(ItemMetadataNames.CopyToOutputDirectory);
         var advanced = new List<PropertyRowViewModel>
         {
-            new("Build Action", info.ItemType ?? "(not in the project)", PropertyRowKind.Choice,
-                "How the file is used in the build: compiled, embedded in the assembly, content copied with the app, or nothing (None).",
+            new(Localizer.Get("msg.propertiesWindowViewModel.buildAction", "Build Action"), info.ItemType ?? Localizer.Get("msg.propertiesWindowViewModel.notInTheProject", "(not in the project)"), PropertyRowKind.Choice,
+                Localizer.Get("msg.propertiesWindowViewModel.buildActionDescription", "How the file is used in the build: compiled, embedded in the assembly, content copied with the app, or nothing (None)."),
                 value => SetAsync(project, path, value, null, null), [.. info.ItemTypes.Select(t => new PropertyOption(t, t))], info.Elements.Any(e => e.Operation != ItemOperations.Update && e.ItemType == info.ItemType)),
-            new("Copy to Output Directory", copy.Length == 0 ? "Never" : copy, PropertyRowKind.Choice,
-                "Whether the build copies the file to the output folder: never, always, or when it is newer or different.",
+            new(Localizer.Get("msg.propertiesWindowViewModel.copyToOutputDirectory", "Copy to Output Directory"), copy.Length == 0 ? "Never" : copy, PropertyRowKind.Choice,
+                Localizer.Get("msg.propertiesWindowViewModel.copyToOutputDirectoryDescription", "Whether the build copies the file to the output folder: never, always, or when it is newer or different."),
                 SetMetadata(ItemMetadataNames.CopyToOutputDirectory), CopyToOutputOptions, IsSet(ItemMetadataNames.CopyToOutputDirectory)),
-            new("Custom Tool", Metadata(ItemMetadataNames.Generator), PropertyRowKind.Text,
-                "The generator that makes a file from this one (TextTemplatingFileGenerator, ResXFileCodeGenerator…).",
+            new(Localizer.Get("msg.propertiesWindowViewModel.customTool", "Custom Tool"), Metadata(ItemMetadataNames.Generator), PropertyRowKind.Text,
+                Localizer.Get("msg.propertiesWindowViewModel.customToolDescription", "The generator that makes a file from this one (TextTemplatingFileGenerator, ResXFileCodeGenerator…)."),
                 SetMetadata(ItemMetadataNames.Generator), isSet: IsSet(ItemMetadataNames.Generator)),
-            new("Custom Tool Namespace", Metadata(ItemMetadataNames.CustomToolNamespace), PropertyRowKind.Text,
-                "The namespace the custom tool's generated code uses (default: the folder's namespace).",
+            new(Localizer.Get("msg.propertiesWindowViewModel.customToolNamespace", "Custom Tool Namespace"), Metadata(ItemMetadataNames.CustomToolNamespace), PropertyRowKind.Text,
+                Localizer.Get("msg.propertiesWindowViewModel.customToolNamespaceDescription", "The namespace the custom tool's generated code uses (default: the folder's namespace)."),
                 SetMetadata(ItemMetadataNames.CustomToolNamespace), isSet: IsSet(ItemMetadataNames.CustomToolNamespace)),
         };
         var misc = new List<PropertyRowViewModel>
         {
-            new("File Name", node.Name, PropertyRowKind.Text, "The file's name on disk.", info.IsLinked ? null : value => RenameAsync(path, value)),
-            new("Full Path", path, PropertyRowKind.ReadOnly, "Where the file is on disk."),
+            new(Localizer.Get("msg.propertiesWindowViewModel.fileName", "File Name"), node.Name, PropertyRowKind.Text, Localizer.Get("msg.propertiesWindowViewModel.theFilesNameOnDisk", "The file's name on disk."), info.IsLinked ? null : value => RenameAsync(path, value)),
+            new(Localizer.Get("msg.propertiesWindowViewModel.fullPath", "Full Path"), path, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.whereTheFileIsOnDisk", "Where the file is on disk.")),
         };
         if (info.IsLinked)
         {
-            misc.Add(new PropertyRowViewModel("Link", info.Link ?? string.Empty, PropertyRowKind.Text, "Where the linked file shows in the project.", SetMetadata(ItemMetadataNames.Link), isSet: true));
+            misc.Add(new PropertyRowViewModel(Localizer.Get("msg.propertiesWindowViewModel.link", "Link"), info.Link ?? string.Empty, PropertyRowKind.Text, Localizer.Get("msg.propertiesWindowViewModel.linkDescription", "Where the linked file shows in the project."), SetMetadata(ItemMetadataNames.Link), isSet: true));
         }
 
         if (info.FromGlob)
         {
-            misc.Add(new PropertyRowViewModel("Included By", "A wildcard (default items)", PropertyRowKind.ReadOnly, "The project's globs include the file; its metadata is written as an Update item."));
+            misc.Add(new PropertyRowViewModel(Localizer.Get("msg.propertiesWindowViewModel.includedBy", "Included By"), Localizer.Get("msg.propertiesWindowViewModel.aWildcard", "A wildcard (default items)"), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.includedByDescription", "The project's globs include the file; its metadata is written as an Update item.")));
         }
 
         var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ItemMetadataNames.CopyToOutputDirectory, ItemMetadataNames.Generator, ItemMetadataNames.CustomToolNamespace, ItemMetadataNames.Link };
         var metadata = info.Metadata.Where(m => !known.Contains(m.Name))
-            .Select(m => new PropertyRowViewModel(m.Name, m.ProjectValue ?? m.Value, PropertyRowKind.Text, $"The item's {m.Name} metadata.", SetMetadata(m.Name), isSet: m.ProjectValue is not null))
+            .Select(m => new PropertyRowViewModel(m.Name, m.ProjectValue ?? m.Value, PropertyRowKind.Text, Localizer.Format("msg.propertiesWindowViewModel.theItemsMetadata", "The item's {0} metadata.", m.Name), SetMetadata(m.Name), isSet: m.ProjectValue is not null))
             .ToList();
-        return [new PropertyCategoryViewModel("Advanced", advanced), new PropertyCategoryViewModel("Misc", misc), new PropertyCategoryViewModel("Metadata", metadata)];
+        return [new PropertyCategoryViewModel(Localizer.Get("msg.propertiesWindowViewModel.advanced", "Advanced"), advanced), new PropertyCategoryViewModel(Localizer.Get("msg.propertiesWindowViewModel.misc", "Misc"), misc), new PropertyCategoryViewModel(Localizer.Get("msg.propertiesWindowViewModel.metadata", "Metadata"), metadata)];
     }
 
     private async Task<List<PropertyCategoryViewModel>> ProjectAsync(string project, bool trusted, CancellationToken cancellationToken)
     {
         var rows = new List<PropertyRowViewModel>
         {
-            new("Project File", System.IO.Path.GetFileName(project), PropertyRowKind.ReadOnly, "The project file."),
-            new("Project Folder", System.IO.Path.GetDirectoryName(project)!, PropertyRowKind.ReadOnly, "The project's folder."),
+            new(Localizer.Get("msg.propertiesWindowViewModel.projectFile", "Project File"), System.IO.Path.GetFileName(project), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.theProjectFile", "The project file.")),
+            new(Localizer.Get("msg.propertiesWindowViewModel.projectFolder", "Project Folder"), System.IO.Path.GetDirectoryName(project)!, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.theProjectsFolder", "The project's folder.")),
         };
         if (_shell.Solutions.Projects.GetValueOrDefault(project) is { } info)
         {
-            rows.Add(new PropertyRowViewModel("State", info.State, PropertyRowKind.ReadOnly, "loaded, unloaded, failed…"));
+            rows.Add(new PropertyRowViewModel(Localizer.Get("msg.propertiesWindowViewModel.state", "State"), info.State, PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.stateDescription", "loaded, unloaded, failed…")));
         }
 
         if (trusted && _shell.Solutions.Projects.GetValueOrDefault(project) is { State: ProjectStates.Loaded })
         {
             var properties = await _shell.ProjectManagement.GetPropertiesAsync(project, ["TargetFramework", "TargetFrameworks", "OutputType", "AssemblyName", "RootNamespace", "Version"], null, cancellationToken).ConfigureAwait(true);
             string Value(string name) => properties.Properties.FirstOrDefault(p => p.Name == name)?.Value ?? string.Empty;
-            rows.Add(new PropertyRowViewModel("Target Framework", Value("TargetFrameworks") is { Length: > 0 } many ? many : Value("TargetFramework"), PropertyRowKind.ReadOnly, "The frameworks the project builds for."));
-            rows.Add(new PropertyRowViewModel("Output Type", Value("OutputType"), PropertyRowKind.ReadOnly, "What the project builds."));
-            rows.Add(new PropertyRowViewModel("Assembly Name", Value("AssemblyName"), PropertyRowKind.ReadOnly, "The output assembly's name."));
-            rows.Add(new PropertyRowViewModel("Default Namespace", Value("RootNamespace"), PropertyRowKind.ReadOnly, "The namespace of new files."));
-            rows.Add(new PropertyRowViewModel("Version", Value("Version"), PropertyRowKind.ReadOnly, "The assembly and package version."));
+            rows.Add(new PropertyRowViewModel(Localizer.Get("msg.propertiesWindowViewModel.targetFramework", "Target Framework"), Value("TargetFrameworks") is { Length: > 0 } many ? many : Value("TargetFramework"), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.targetFrameworkDescription", "The frameworks the project builds for.")));
+            rows.Add(new PropertyRowViewModel(Localizer.Get("msg.propertiesWindowViewModel.outputType", "Output Type"), Value("OutputType"), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.outputTypeDescription", "What the project builds.")));
+            rows.Add(new PropertyRowViewModel(Localizer.Get("msg.propertiesWindowViewModel.assemblyName", "Assembly Name"), Value("AssemblyName"), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.assemblyNameDescription", "The output assembly's name.")));
+            rows.Add(new PropertyRowViewModel(Localizer.Get("msg.propertiesWindowViewModel.defaultNamespace", "Default Namespace"), Value("RootNamespace"), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.defaultNamespaceDescription", "The namespace of new files.")));
+            rows.Add(new PropertyRowViewModel(Localizer.Get("msg.propertiesWindowViewModel.version", "Version"), Value("Version"), PropertyRowKind.ReadOnly, Localizer.Get("msg.propertiesWindowViewModel.versionDescription", "The assembly and package version.")));
         }
 
-        return [new PropertyCategoryViewModel("Misc", rows)];
+        return [new PropertyCategoryViewModel(Localizer.Get("msg.propertiesWindowViewModel.misc", "Misc"), rows)];
     }
 
     private async Task SetAsync(string project, string path, string? itemType, string? metadata, string? value)

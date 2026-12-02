@@ -34,9 +34,9 @@ public sealed class BuildEventsViewModel : ObservableObject
 
     private static readonly RunPostBuildOption[] s_options =
     [
-        new("OnBuildSuccess", "On successful build"),
-        new("Always", "Always"),
-        new("OnOutputUpdated", "When the build updates the project output"),
+        new("OnBuildSuccess", Localizer.Get("msg.buildDepth.runOnBuildSuccess", "On successful build")),
+        new("Always", Localizer.Get("msg.buildDepth.runAlways", "Always")),
+        new("OnOutputUpdated", Localizer.Get("msg.buildDepth.runOnOutputUpdated", "When the build updates the project output")),
     ];
 
     public BuildEventsViewModel(BuildDepthService depth, string project)
@@ -401,9 +401,9 @@ public sealed class ProjectTimingRowViewModel(ProjectTiming timing, bool isCriti
 
     public string Name => Timing.TargetFramework is { } framework ? $"{Timing.Name} ({framework})" : Timing.Name;
 
-    public string Targets => Timing.Targets.Length == 0 ? "(default targets)" : string.Join(", ", Timing.Targets);
+    public string Targets => Timing.Targets.Length == 0 ? Localizer.Get("msg.buildDepth.defaultTargets", "(default targets)") : string.Join(", ", Timing.Targets);
 
-    public string Node => "node " + Timing.Node.ToString(CultureInfo.InvariantCulture);
+    public string Node => Localizer.Format("msg.buildDepth.node", "node {0}", Timing.Node.ToString(CultureInfo.InvariantCulture));
 
     public string Duration => FormatDuration(Timing.Duration);
 
@@ -417,7 +417,9 @@ public sealed class ProjectTimingRowViewModel(ProjectTiming timing, bool isCriti
 
     public double BarWidth => Math.Max(2, Math.Round(Timing.Duration * scale));
 
-    public string AccessibleName => $"{Name}, {Duration}, starts at {StartText}, {Node}" + (IsCritical ? ", on the critical path" : string.Empty);
+    public string AccessibleName => IsCritical
+        ? Localizer.Format("msg.buildDepth.timingRowCritical", "{0}, {1}, starts at {2}, {3}, on the critical path", Name, Duration, StartText, Node)
+        : Localizer.Format("msg.buildDepth.timingRow", "{0}, {1}, starts at {2}, {3}", Name, Duration, StartText, Node);
 
     internal static string FormatDuration(long milliseconds) =>
         milliseconds >= 60_000 ? TimeSpan.FromMilliseconds(milliseconds).ToString(@"m\:ss\.f", CultureInfo.InvariantCulture)
@@ -452,7 +454,7 @@ public sealed class BuildTimingsViewModel : ObservableObject, ILoadable
 
     public ObservableCollection<string> CriticalPath { get; } = [];
 
-    public string CriticalPathText => CriticalPath.Count == 0 ? "(none)" : string.Join(" → ", CriticalPath);
+    public string CriticalPathText => CriticalPath.Count == 0 ? Localizer.Get("msg.buildDepth.none", "(none)") : string.Join(" → ", CriticalPath);
 
     public ObservableCollection<DurationRowViewModel> Targets { get; } = [];
 
@@ -550,7 +552,7 @@ public sealed class BuildTimingsViewModel : ObservableObject, ILoadable
 
         foreach (var task in timings.Tasks.Take(20))
         {
-            Tasks.Add(new DurationRowViewModel(task.Name, task.Count == 1 ? "1 run" : task.Count.ToString(CultureInfo.InvariantCulture) + " runs", ProjectTimingRowViewModel.FormatDuration(task.Duration)));
+            Tasks.Add(new DurationRowViewModel(task.Name, task.Count == 1 ? Localizer.Get("msg.buildDepth.oneRun", "1 run") : Localizer.Format("msg.buildDepth.runs", "{0} runs", task.Count.ToString(CultureInfo.InvariantCulture)), ProjectTimingRowViewModel.FormatDuration(task.Duration)));
         }
 
         OnPropertyChanged(nameof(CriticalPathText));

@@ -17,11 +17,13 @@ public sealed class RemotePortRow(int remotePort, ForwardedPort? forwarded, stri
 
     public string Port => RemotePort.ToString(CultureInfo.InvariantCulture);
 
-    public string LocalAddress => Forwarded?.LocalAddress ?? "not forwarded";
+    public string LocalAddress => Forwarded?.LocalAddress ?? Localizer.Get("msg.remotePorts.notForwarded", "not forwarded");
 
-    public string Detail => string.Join(" · ", new[] { process, address, Forwarded?.Origin switch { "auto" => "detected", "user" => "added", { } other => other, null => null } }.Where(s => !string.IsNullOrEmpty(s)));
+    public string Detail => string.Join(" · ", new[] { process, address, Forwarded?.Origin switch { "auto" => Localizer.Get("msg.remotePorts.detected", "detected"), "user" => Localizer.Get("msg.remotePorts.added", "added"), { } other => other, null => null } }.Where(s => !string.IsNullOrEmpty(s)));
 
-    public string AccessibleName => $"Port {Port}, {LocalAddress}" + (Detail.Length > 0 ? ", " + Detail : string.Empty);
+    public string AccessibleName => Detail.Length > 0
+        ? Localizer.Format("msg.remotePorts.portWithDetailAccessibleName", "Port {0}, {1}, {2}", Port, LocalAddress, Detail)
+        : Localizer.Format("msg.remotePorts.portAccessibleName", "Port {0}, {1}", Port, LocalAddress);
 }
 
 /// <summary>
@@ -76,7 +78,7 @@ public sealed class RemotePortsViewModel(ShellHost shell) : ObservableObject
         foreach (var port in forwarded.Keys.Union(listening.Keys).Order())
         {
             var listen = listening.GetValueOrDefault(port);
-            Ports.Add(new RemotePortRow(port, forwarded.GetValueOrDefault(port), listen?.ProcessName ?? forwarded.GetValueOrDefault(port)?.ProcessName, listen?.Address ?? "not listening"));
+            Ports.Add(new RemotePortRow(port, forwarded.GetValueOrDefault(port), listen?.ProcessName ?? forwarded.GetValueOrDefault(port)?.ProcessName, listen?.Address ?? Localizer.Get("msg.remotePorts.notListening", "not listening")));
         }
 
         Selected = Ports.FirstOrDefault(p => p.RemotePort == selected);

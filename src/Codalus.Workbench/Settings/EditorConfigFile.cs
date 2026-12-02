@@ -1,5 +1,6 @@
 using System.Text;
 using Codalus.EditorConfig;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Settings;
 
@@ -120,14 +121,14 @@ public sealed class EditorConfigFile
     internal static string GroupOf(string key) => key switch
     {
         _ when key.StartsWith("dotnet_diagnostic", StringComparison.Ordinal) || key.StartsWith("dotnet_analyzer", StringComparison.Ordinal)
-            || key.StartsWith("dotnet_code_quality", StringComparison.Ordinal) => "Analyzers",
+            || key.StartsWith("dotnet_code_quality", StringComparison.Ordinal) => Localizer.Get("msg.editorConfig.groupAnalyzers", "Analyzers"),
         _ when key.StartsWith("dotnet_style", StringComparison.Ordinal) || key.StartsWith("dotnet_sort", StringComparison.Ordinal)
-            || key.StartsWith("dotnet_separate", StringComparison.Ordinal) => ".NET code style",
+            || key.StartsWith("dotnet_separate", StringComparison.Ordinal) => Localizer.Get("msg.editorConfig.groupDotnetCodeStyle", ".NET code style"),
         _ when key.StartsWith("csharp_new_line", StringComparison.Ordinal) || key.StartsWith("csharp_indent", StringComparison.Ordinal)
-            || key.StartsWith("csharp_space", StringComparison.Ordinal) || key.StartsWith("csharp_preserve", StringComparison.Ordinal) => "C# formatting",
-        _ when key.StartsWith("csharp_", StringComparison.Ordinal) => "C# code style",
-        _ when key.StartsWith("dotnet_", StringComparison.Ordinal) => ".NET code style",
-        _ => "Whitespace and files",
+            || key.StartsWith("csharp_space", StringComparison.Ordinal) || key.StartsWith("csharp_preserve", StringComparison.Ordinal) => Localizer.Get("msg.editorConfig.groupCSharpFormatting", "C# formatting"),
+        _ when key.StartsWith("csharp_", StringComparison.Ordinal) => Localizer.Get("msg.editorConfig.groupCSharpCodeStyle", "C# code style"),
+        _ when key.StartsWith("dotnet_", StringComparison.Ordinal) => Localizer.Get("msg.editorConfig.groupDotnetCodeStyle", ".NET code style"),
+        _ => Localizer.Get("msg.editorConfig.groupWhitespace", "Whitespace and files"),
     };
 
     private static string? Header(string line)

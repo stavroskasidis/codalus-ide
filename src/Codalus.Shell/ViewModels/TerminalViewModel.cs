@@ -65,7 +65,9 @@ public sealed class TerminalTabViewModel : ObservableObject
     }
 
     private void UpdateTitle() =>
-        Title = (_secondary is null ? Primary.Title : $"{Primary.Title} | {_secondary.Title}") + (_exited ? $" (exited: {Primary.ExitCode})" : string.Empty);
+        Title = _exited
+            ? Localizer.Format("msg.terminalViewModel.exitedTitle", "{0} (exited: {1})", _secondary is null ? Primary.Title : $"{Primary.Title} | {_secondary.Title}", Primary.ExitCode)
+            : _secondary is null ? Primary.Title : $"{Primary.Title} | {_secondary.Title}";
 
     public IEnumerable<TerminalSession> Sessions => _secondary is null ? [Primary] : [Primary, _secondary];
 }

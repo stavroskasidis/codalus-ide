@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Mobile;
 
@@ -40,10 +41,10 @@ public static class MobileDevices
                 Problem = state switch
                 {
                     "device" => null,
-                    "unauthorized" => "Allow USB debugging on the device: it asks when it's connected.",
-                    "offline" => "The device is offline: reconnect it, or wait for the emulator to finish starting.",
-                    "no permissions" or "no" => "adb has no permission to use this USB device (udev rules on Linux).",
-                    _ => $"The device is {state}.",
+                    "unauthorized" => Localizer.Get("msg.mobileDevices.allowUsbDebugging", "Allow USB debugging on the device: it asks when it's connected."),
+                    "offline" => Localizer.Get("msg.mobileDevices.deviceOffline", "The device is offline: reconnect it, or wait for the emulator to finish starting."),
+                    "no permissions" or "no" => Localizer.Get("msg.mobileDevices.adbNoPermission", "adb has no permission to use this USB device (udev rules on Linux)."),
+                    _ => Localizer.Format("msg.mobileDevices.deviceIs", "The device is {0}.", state),
                 },
             });
         }
@@ -168,7 +169,7 @@ public static class MobileDevices
                 result.Add(new MobileDevice(udid, Get(properties, "name") ?? Get(hardware, "marketingName") ?? udid, MobilePlatform.iOS, MobileDeviceKind.Device, IsRunning: true)
                 {
                     OsVersion = Get(properties, "osVersionNumber"),
-                    Problem = paired ? null : "Pair the device with this Mac: trust it when it asks, then open it in Xcode once.",
+                    Problem = paired ? null : Localizer.Get("msg.mobileDevices.pairTheDevice", "Pair the device with this Mac: trust it when it asks, then open it in Xcode once."),
                     TunnelAddress = Get(connection, "tunnelState") is null or "connected" ? Get(connection, "tunnelIPAddress") : null,
                 });
             }

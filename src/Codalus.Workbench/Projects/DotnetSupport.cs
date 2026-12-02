@@ -40,13 +40,13 @@ public static class DotnetSupport
         var preview = sdkVersion.Contains('-', StringComparison.Ordinal);
         if (!s_channels.TryGetValue(channel, out var info))
         {
-            return (preview ? $"Preview of .NET {channel}" : $".NET {channel}", false);
+            return (preview ? Localizer.Format("msg.dotnetSupport.previewOf", "Preview of .NET {0}", channel) : $".NET {channel}", false);
         }
 
         var kind = info.Lts ? "LTS" : "STS";
         if (preview)
         {
-            return ($"Preview of .NET {channel} ({kind})", false);
+            return (Localizer.Format("msg.dotnetSupport.previewOfKind", "Preview of .NET {0} ({1})", channel, kind), false);
         }
 
         if (info.EndOfSupport is not { } end)
@@ -56,8 +56,8 @@ public static class DotnetSupport
 
         var date = end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return end < today
-            ? ($"Out of support since {date} (.NET {channel})", true)
-            : ($"Supported until {date} (.NET {channel} {kind})", false);
+            ? (Localizer.Format("msg.dotnetSupport.outOfSupportSince", "Out of support since {0} (.NET {1})", date, channel), true)
+            : (Localizer.Format("msg.dotnetSupport.supportedUntil", "Supported until {0} (.NET {1} {2})", date, channel, kind), false);
     }
 
     /// <summary>

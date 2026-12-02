@@ -371,7 +371,7 @@ public sealed class EntityFrameworkViewModel : ObservableObject
     private void LoadConnections()
     {
         Connections.Clear();
-        Connections.Add(new EfConnectionChoice("The app's configuration", null));
+        Connections.Add(new EfConnectionChoice(Localizer.Get("msg.entityFramework.appsConfiguration", "The app's configuration"), null));
         if (_context is { } context)
         {
             foreach (var connection in ConnectionDiscovery.ForProject(_ef.StartupFor(context.Project)).Concat(ConnectionDiscovery.ForProject(context.Project))
@@ -521,7 +521,7 @@ public sealed class EfModelDocument : ShellDocument
     {
         ViewModel = viewModel;
         Id = "ef.model:" + viewModel.Context;
-        Title = viewModel.Context[(viewModel.Context.LastIndexOf('.') + 1)..] + " (Model)";
+        Title = Localizer.Format("msg.entityFramework.modelTitle", "{0} (Model)", viewModel.Context[(viewModel.Context.LastIndexOf('.') + 1)..]);
     }
 
     public override string Kind => "efModel";
@@ -794,7 +794,7 @@ public sealed class EfScaffoldDocument : ShellDocument
     {
         ViewModel = viewModel;
         Id = DocumentId;
-        Title = "Reverse Engineer";
+        Title = Localizer.Get("msg.entityFramework.reverseEngineerTitle", "Reverse Engineer");
     }
 
     public override string Kind => "efScaffold";

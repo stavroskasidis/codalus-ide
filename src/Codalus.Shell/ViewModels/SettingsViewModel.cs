@@ -16,7 +16,7 @@ public sealed class SettingsDocument : ShellDocument
     public SettingsDocument(SettingsViewModel viewModel)
     {
         Id = DocumentId;
-        Title = "Settings";
+        Title = Localizer.Get("msg.settings.documentTitle", "Settings");
         ViewModel = viewModel;
     }
 
@@ -137,7 +137,7 @@ public sealed class SettingsViewModel : ObservableObject
 
     public string FilePath => Scope == SettingScope.Workspace ? _settings.WorkspaceFile! : _settings.UserFile;
 
-    public string FileLabel => Scope == SettingScope.Workspace ? $"Workspace settings: {FilePath}" : $"User settings: {FilePath}";
+    public string FileLabel => Scope == SettingScope.Workspace ? Localizer.Format("msg.settings.workspaceSettingsFile", "Workspace settings: {0}", FilePath) : Localizer.Format("msg.settings.userSettingsFile", "User settings: {0}", FilePath);
 
     public bool HasWorkspace => _settings.WorkspaceFile is not null;
 
@@ -460,7 +460,7 @@ public abstract class SettingItemViewModel : ObservableObject
     /// <summary>A boolean is one check box whose label is its title (M34h).</summary>
     public virtual bool IsBool => false;
 
-    public string AccessibleName => IsModified ? $"{Heading} (modified)" : Heading;
+    public string AccessibleName => IsModified ? Localizer.Format("msg.settings.modifiedAccessibleName", "{0} (modified)", Heading) : Heading;
 
     public bool IsModified
     {
@@ -641,10 +641,22 @@ public class TextSettingViewModel : SettingItemViewModel
 
     public string? Watermark => Descriptor.Type switch
     {
-        SettingType.StringArray => "One value per line",
-        SettingType.Object => "A JSON object, such as { \"comments\": \"#6A9955\" }",
-        SettingType.Integer => "An integer" + Range(),
-        SettingType.Number => "A number" + Range(),
+        SettingType.StringArray => Localizer.Get("msg.settings.watermarkOneValuePerLine", "One value per line"),
+        SettingType.Object => Localizer.Get("msg.settings.watermarkJsonObject", "A JSON object, such as { \"comments\": \"#6A9955\" }"),
+        SettingType.Integer => (Invariant(Descriptor.Minimum), Invariant(Descriptor.Maximum)) switch
+        {
+            ({ } min, { } max) => Localizer.Format("msg.settings.watermarkIntegerFromTo", "An integer from {0} to {1}", min, max),
+            ({ } min, null) => Localizer.Format("msg.settings.watermarkIntegerAtLeast", "An integer ≥ {0}", min),
+            (null, { } max) => Localizer.Format("msg.settings.watermarkIntegerAtMost", "An integer ≤ {0}", max),
+            _ => Localizer.Get("msg.settings.watermarkInteger", "An integer"),
+        },
+        SettingType.Number => (Invariant(Descriptor.Minimum), Invariant(Descriptor.Maximum)) switch
+        {
+            ({ } min, { } max) => Localizer.Format("msg.settings.watermarkNumberFromTo", "A number from {0} to {1}", min, max),
+            ({ } min, null) => Localizer.Format("msg.settings.watermarkNumberAtLeast", "A number ≥ {0}", min),
+            (null, { } max) => Localizer.Format("msg.settings.watermarkNumberAtMost", "A number ≤ {0}", max),
+            _ => Localizer.Get("msg.settings.watermarkNumber", "A number"),
+        },
         _ => null,
     };
 
@@ -718,13 +730,8 @@ public class TextSettingViewModel : SettingItemViewModel
         Error = null;
     }
 
-    private string Range() => (Descriptor.Minimum, Descriptor.Maximum) switch
-    {
-        ({ } min, { } max) => string.Create(CultureInfo.InvariantCulture, $" from {min} to {max}"),
-        ({ } min, null) => string.Create(CultureInfo.InvariantCulture, $" ≥ {min}"),
-        (null, { } max) => string.Create(CultureInfo.InvariantCulture, $" ≤ {max}"),
-        _ => string.Empty,
-    };
+    /// <summary>A bound as the setting's JSON writes it (a dot for decimals, whatever the display language).</summary>
+    private static string? Invariant(double? bound) => bound?.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>A path setting (<see cref="SettingDescriptor.Browse"/>): its text with a Browse button (<see cref="Controls.PathBox"/>).</summary>

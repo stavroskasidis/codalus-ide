@@ -1,4 +1,4 @@
-using System.Globalization;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Testing;
 
@@ -288,15 +288,16 @@ public static class TestProjection
                 break;
             case TestGrouping.Outcome:
                 var outcome = leaf.Outcome;
-                (string Label, int Sort) bucket = outcome switch
+                // The group's key stays English (it keeps the group's state); its label is in the display language.
+                (string Id, string Label, int Sort) bucket = outcome switch
                 {
-                    TestOutcome.Failed or TestOutcome.Errored => ("Failed", 0),
-                    TestOutcome.Running or TestOutcome.Queued => ("Running", 1),
-                    TestOutcome.Passed => ("Passed", 3),
-                    TestOutcome.Skipped => ("Skipped", 4),
-                    _ => ("Not Run", 2),
+                    TestOutcome.Failed or TestOutcome.Errored => ("Failed", Localizer.Get("msg.testProjection.outcomeFailed", "Failed"), 0),
+                    TestOutcome.Running or TestOutcome.Queued => ("Running", Localizer.Get("msg.testProjection.outcomeRunning", "Running"), 1),
+                    TestOutcome.Passed => ("Passed", Localizer.Get("msg.testProjection.outcomePassed", "Passed"), 3),
+                    TestOutcome.Skipped => ("Skipped", Localizer.Get("msg.testProjection.outcomeSkipped", "Skipped"), 4),
+                    _ => ("Not Run", Localizer.Get("msg.testProjection.outcomeNotRun", "Not Run"), 2),
                 };
-                yield return ("o:" + bucket.Label, bucket.Label, bucket.Sort);
+                yield return ("o:" + bucket.Id, bucket.Label, bucket.Sort);
                 break;
             case TestGrouping.Trait:
                 var traits = new List<(string, string)>();
@@ -307,7 +308,7 @@ public static class TestProjection
 
                 if (traits.Count == 0)
                 {
-                    yield return ("t:", "No traits", 1);
+                    yield return ("t:", Localizer.Get("msg.testProjection.noTraits", "No traits"), 1);
                 }
 
                 foreach (var (_, label) in traits.Distinct())
@@ -317,17 +318,17 @@ public static class TestProjection
 
                 break;
             case TestGrouping.Duration:
-                (string Label, int Sort) speed = leaf.Result?.Duration switch
+                (string Id, string Label, int Sort) speed = leaf.Result?.Duration switch
                 {
-                    null => ("Not run", 3),
-                    { TotalSeconds: >= 1 } => ("Slow (≥ 1 s)", 0),
-                    { TotalMilliseconds: >= 100 } => ("Medium (≥ 100 ms)", 1),
-                    _ => ("Fast (< 100 ms)", 2),
+                    null => ("Not run", Localizer.Get("msg.testProjection.durationNotRun", "Not run"), 3),
+                    { TotalSeconds: >= 1 } => ("Slow (≥ 1 s)", Localizer.Get("msg.testProjection.durationSlow", "Slow (≥ 1 s)"), 0),
+                    { TotalMilliseconds: >= 100 } => ("Medium (≥ 100 ms)", Localizer.Get("msg.testProjection.durationMedium", "Medium (≥ 100 ms)"), 1),
+                    _ => ("Fast (< 100 ms)", Localizer.Get("msg.testProjection.durationFast", "Fast (< 100 ms)"), 2),
                 };
-                yield return ("d:" + speed.Label, speed.Label, speed.Sort);
+                yield return ("d:" + speed.Id, speed.Label, speed.Sort);
                 break;
             default:
-                yield return ("all", "All tests", 0);
+                yield return ("all", Localizer.Get("msg.testProjection.allTests", "All tests"), 0);
                 break;
         }
     }
@@ -380,10 +381,7 @@ public static class TestProjection
             }
         }
 
-        var culture = CultureInfo.CurrentCulture;
-        return string.Format(
-            culture,
-            "{0} tests · {1} passed · {2} failed · {3} skipped · {4} not run",
+        return Localizer.Format("msg.testProjection.summary", "{0} tests · {1} passed · {2} failed · {3} skipped · {4} not run",
             total,
             passed,
             failed,

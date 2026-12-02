@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Http;
 
@@ -141,12 +142,12 @@ public sealed class HttpService : IDisposable
         if (unresolved.Count > 0)
         {
             return Record(new HttpExchange(block.Name, file, block.RequestLine, sent, null,
-                $"Unknown variable(s): {string.Join(", ", unresolved.Distinct())}. Define them with @name = value, or in http-client.env.json.", TimeSpan.Zero, DateTimeOffset.Now));
+                Localizer.Format("msg.httpService.unknownVariables", "Unknown variable(s): {0}. Define them with @name = value, or in http-client.env.json.", string.Join(", ", unresolved.Distinct())), TimeSpan.Zero, DateTimeOffset.Now));
         }
 
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
         {
-            return Record(new HttpExchange(block.Name, file, block.RequestLine, sent, null, $"'{url}' is not an http or https URL.", TimeSpan.Zero, DateTimeOffset.Now));
+            return Record(new HttpExchange(block.Name, file, block.RequestLine, sent, null, Localizer.Format("msg.httpService.notAnHttpUrl", "'{0}' is not an http or https URL.", url), TimeSpan.Zero, DateTimeOffset.Now));
         }
 
         var stopwatch = Stopwatch.StartNew();
@@ -185,7 +186,7 @@ public sealed class HttpService : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or FormatException or IOException && !cancellationToken.IsCancellationRequested)
         {
-            return Record(new HttpExchange(block.Name, file, block.RequestLine, sent, null, ex is TaskCanceledException ? "The request timed out." : ex.Message, stopwatch.Elapsed, DateTimeOffset.Now));
+            return Record(new HttpExchange(block.Name, file, block.RequestLine, sent, null, ex is TaskCanceledException ? Localizer.Get("msg.httpService.requestTimedOut", "The request timed out.") : ex.Message, stopwatch.Elapsed, DateTimeOffset.Now));
         }
     }
 
@@ -232,7 +233,7 @@ public sealed class HttpService : IDisposable
                       || contentType.Contains("x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase);
         if (!textual)
         {
-            return $"({bytes.Length:N0} bytes of {contentType})";
+            return Localizer.Format("msg.httpService.bytesOf", "({0:N0} bytes of {1})", bytes.Length, contentType);
         }
 
         Encoding encoding;

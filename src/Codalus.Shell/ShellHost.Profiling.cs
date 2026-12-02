@@ -118,7 +118,7 @@ public sealed partial class ShellHost
 
     /// <summary>Opens the Performance Profiler (Alt+F2).</summary>
     public PerformanceProfilerViewModel OpenProfiler() =>
-        OpenManagement("profiler", () => new PerformanceProfilerViewModel(new ProfilerHost(this)), _ => "Performance Profiler");
+        OpenManagement("profiler", () => new PerformanceProfilerViewModel(new ProfilerHost(this)), _ => Localizer.Get("msg.profiling.performanceProfilerTitle", "Performance Profiler"));
 
     /// <summary>The Performance Profiler's view of the shell.</summary>
     private sealed class ProfilerHost(ShellHost shell) : IProfilerHost
@@ -194,7 +194,7 @@ public sealed partial class ShellHost
         else if (request.Launch)
         {
             project = launchProject ?? Runs.StartupProject;
-            if (project is null || !RequireTrustedSolution("Profiling the startup project"))
+            if (project is null || !RequireTrustedSolution(Localizer.Get("msg.profiling.profilingTheStartupProjectFeature", "Profiling the startup project")))
             {
                 if (project is null)
                 {
@@ -533,7 +533,7 @@ public sealed partial class ShellHost
                 OpenDump = path => OpenDumpAsync(path),
                 SummarizeWithAi = SummarizeProfileWithAiAsync,
             },
-            vm => "Report: " + vm.Session.ProcessName);
+            vm => Localizer.Format("msg.profiling.reportTitle", "Report: {0}", vm.Session.ProcessName));
     }
 
     /// <summary>Reports and comparisons close their traces in the host when their documents close.</summary>
@@ -587,7 +587,7 @@ public sealed partial class ShellHost
         return OpenManagement(
             "profilerCompare:" + baseline.Folder + "|" + session.Folder,
             () => new ProfilingComparisonViewModel(Profiling, baseline, session),
-            vm => "Compare: " + vm.Session.ProcessName);
+            vm => Localizer.Format("msg.profiling.compareTitle", "Compare: {0}", vm.Session.ProcessName));
     }
 
     /// <summary>

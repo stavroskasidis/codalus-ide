@@ -57,7 +57,7 @@ public sealed partial class ShellHost
     /// <summary>Opens the NuGet Package Manager of a project (the current one when null), or of the solution.</summary>
     public PackageManagerViewModel? OpenPackageManager(string? project, bool solution = false)
     {
-        if (!RequireTrustedSolution("the NuGet Package Manager"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.packages.packageManagerFeature", "the NuGet Package Manager")))
         {
             return null;
         }
@@ -95,7 +95,7 @@ public sealed partial class ShellHost
     /// </summary>
     public async Task<bool> SignInToPackageSourceAsync(string? source)
     {
-        if (!RequireTrustedSolution("Package source sign-in"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.packages.sourceSignInFeature", "Package source sign-in")))
         {
             return false;
         }
@@ -200,7 +200,7 @@ public sealed partial class ShellHost
 
     public void OpenPackageSources()
     {
-        if (!RequireTrustedSolution("Package Sources"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.packages.packageSourcesFeature", "Package Sources")))
         {
             return;
         }
@@ -213,7 +213,7 @@ public sealed partial class ShellHost
 
     public void OpenDotnetTools()
     {
-        if (!RequireTrustedSolution(".NET tools"))
+        if (!RequireTrustedSolution(Localizer.Get("msg.packages.dotnetToolsFeature", ".NET tools")))
         {
             return;
         }

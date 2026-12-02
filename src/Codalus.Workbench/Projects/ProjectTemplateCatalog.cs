@@ -45,34 +45,34 @@ public static class TemplatePacks
 public sealed class ProjectTemplateCatalog
 {
     /// <summary>Listed first, in this order, with readable names (<c>dotnet new list</c> truncates long names).</summary>
-    private static readonly (string ShortName, string Name)[] s_known =
+    private static (string ShortName, string Name)[] KnownTemplates =>
     [
-        ("console", "Console App"),
-        ("classlib", "Class Library"),
-        ("xunit", "xUnit Test Project"),
-        ("nunit", "NUnit Test Project"),
-        ("mstest", "MSTest Test Project"),
-        ("worker", "Worker Service"),
-        ("web", "ASP.NET Core Empty"),
-        ("webapi", "ASP.NET Core Web API"),
-        ("webapp", "ASP.NET Core Web App (Razor Pages)"),
-        ("mvc", "ASP.NET Core Web App (Model-View-Controller)"),
-        ("blazor", "Blazor Web App"),
-        ("grpc", "ASP.NET Core gRPC Service"),
-        ("corewcf", "CoreWCF Service"), // CoreWCF.Templates (M42)
-        ("razorclasslib", "Razor Class Library"),
-        ("maui", ".NET MAUI App"), // with the MAUI workloads (M20a)
-        ("maui-blazor", ".NET MAUI Blazor Hybrid App"),
-        ("mauilib", ".NET MAUI Class Library"),
-        ("android", "Android Application"),
-        ("ios", "iOS Application"),
-        ("wpf", "WPF Application"), // M40a: WPF and Windows Forms run on Windows only (D31)
-        ("wpflib", "WPF Class Library"),
-        ("wpfusercontrollib", "WPF User Control Library"),
-        ("wpfcustomcontrollib", "WPF Custom Control Library"),
-        ("winforms", "Windows Forms App"),
-        ("winformslib", "Windows Forms Class Library"),
-        ("winformscontrollib", "Windows Forms Control Library"),
+        ("console", Localizer.Get("templates.known.console", "Console App")),
+        ("classlib", Localizer.Get("templates.known.classlib", "Class Library")),
+        ("xunit", Localizer.Get("templates.known.xunit", "xUnit Test Project")),
+        ("nunit", Localizer.Get("templates.known.nunit", "NUnit Test Project")),
+        ("mstest", Localizer.Get("templates.known.mstest", "MSTest Test Project")),
+        ("worker", Localizer.Get("templates.known.worker", "Worker Service")),
+        ("web", Localizer.Get("templates.known.web", "ASP.NET Core Empty")),
+        ("webapi", Localizer.Get("templates.known.webapi", "ASP.NET Core Web API")),
+        ("webapp", Localizer.Get("templates.known.webapp", "ASP.NET Core Web App (Razor Pages)")),
+        ("mvc", Localizer.Get("templates.known.mvc", "ASP.NET Core Web App (Model-View-Controller)")),
+        ("blazor", Localizer.Get("templates.known.blazor", "Blazor Web App")),
+        ("grpc", Localizer.Get("templates.known.grpc", "ASP.NET Core gRPC Service")),
+        ("corewcf", Localizer.Get("templates.known.corewcf", "CoreWCF Service")), // CoreWCF.Templates (M42)
+        ("razorclasslib", Localizer.Get("templates.known.razorclasslib", "Razor Class Library")),
+        ("maui", Localizer.Get("templates.known.maui", ".NET MAUI App")), // with the MAUI workloads (M20a)
+        ("maui-blazor", Localizer.Get("templates.known.mauiBlazor", ".NET MAUI Blazor Hybrid App")),
+        ("mauilib", Localizer.Get("templates.known.mauilib", ".NET MAUI Class Library")),
+        ("android", Localizer.Get("templates.known.android", "Android Application")),
+        ("ios", Localizer.Get("templates.known.ios", "iOS Application")),
+        ("wpf", Localizer.Get("templates.known.wpf", "WPF Application")), // M40a: WPF and Windows Forms run on Windows only (D31)
+        ("wpflib", Localizer.Get("templates.known.wpflib", "WPF Class Library")),
+        ("wpfusercontrollib", Localizer.Get("templates.known.wpfusercontrollib", "WPF User Control Library")),
+        ("wpfcustomcontrollib", Localizer.Get("templates.known.wpfcustomcontrollib", "WPF Custom Control Library")),
+        ("winforms", Localizer.Get("templates.known.winforms", "Windows Forms App")),
+        ("winformslib", Localizer.Get("templates.known.winformslib", "Windows Forms Class Library")),
+        ("winformscontrollib", Localizer.Get("templates.known.winformscontrollib", "Windows Forms Control Library")),
     ];
 
     /// <summary>Parameters that are the CLI's plumbing, not choices for the page (templates without an IDE host file).</summary>
@@ -265,6 +265,7 @@ public sealed class ProjectTemplateCatalog
         }
 
         var groups = new List<ProjectTemplateGroup>();
+        var known = KnownTemplates;
         foreach (var group in templates.GroupBy(t => (Group: t.GroupIdentity ?? t.Identity, t.Language)))
         {
             var members = group.OrderByDescending(t => t.Precedence)
@@ -277,7 +278,7 @@ public sealed class ProjectTemplateCatalog
             var windowsOnly = RunsOnlyOnWindows(top.OperatingSystems, host.Tags, top.Classifications, top.ShortName);
             var platforms = TemplateTags.PlatformsOf(top.Classifications, host.Tags, windowsOnly);
             var types = TemplateTags.ProjectTypesOf(top.Classifications, host.Tags);
-            var knownIndex = Array.FindIndex(s_known, k => top.ShortNames.Contains(k.ShortName, StringComparer.OrdinalIgnoreCase));
+            var knownIndex = Array.FindIndex(known, k => top.ShortNames.Contains(k.ShortName, StringComparer.OrdinalIgnoreCase));
             groups.Add(new ProjectTemplateGroup
             {
                 Id = $"dotnet:{group.Key.Group}|{group.Key.Language}",
@@ -529,6 +530,7 @@ public sealed class ProjectTemplateCatalog
     internal static IReadOnlyList<ProjectTemplateGroup> FromList(string output)
     {
         var groups = new List<ProjectTemplateGroup>();
+        var known = KnownTemplates;
         foreach (var row in Table(output))
         {
             var shortName = row.GetValueOrDefault("Short Name", string.Empty).Split(',')[0].Trim();
@@ -537,8 +539,8 @@ public sealed class ProjectTemplateCatalog
                 continue;
             }
 
-            var knownIndex = Array.FindIndex(s_known, k => k.ShortName == shortName);
-            var name = knownIndex >= 0 ? s_known[knownIndex].Name : row.GetValueOrDefault("Template Name", shortName).TrimEnd('.');
+            var knownIndex = Array.FindIndex(known, k => k.ShortName == shortName);
+            var name = knownIndex >= 0 ? known[knownIndex].Name : row.GetValueOrDefault("Template Name", shortName).TrimEnd('.');
             var classifications = row.GetValueOrDefault("Tags", string.Empty).Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var languages = row.GetValueOrDefault("Language", string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(l => l.Trim('[', ']')).ToList();
             foreach (var language in languages.DefaultIfEmpty(string.Empty))
@@ -602,7 +604,7 @@ public sealed class ProjectTemplateCatalog
     /// <summary>The .NET Framework templates, Blank Solution, and the known packs whose templates aren't installed.</summary>
     internal static IEnumerable<ProjectTemplateGroup> BuiltInRows(IEnumerable<string> shortNames, DateOnly today)
     {
-        var order = s_known.Length;
+        var order = KnownTemplates.Length;
         foreach (var (shortName, name, description, defaultName) in NetFrameworkTemplates.All)
         {
             var console = shortName == NetFrameworkTemplates.ConsoleShortName;
@@ -698,5 +700,5 @@ public sealed class ProjectTemplateCatalog
     };
 
     /// <summary>The readable name of a known short name (tests).</summary>
-    internal static string? KnownName(string shortName) => s_known.FirstOrDefault(k => k.ShortName == shortName).Name;
+    internal static string? KnownName(string shortName) => KnownTemplates.FirstOrDefault(k => k.ShortName == shortName).Name;
 }

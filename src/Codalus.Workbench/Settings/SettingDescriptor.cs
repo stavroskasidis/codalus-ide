@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Codalus.Workbench.Commands;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Settings;
 
@@ -118,19 +119,19 @@ public sealed record SettingDescriptor(string Key, SettingType Type, JsonElement
         switch (Type)
         {
             case SettingType.Boolean when value.ValueKind is not (JsonValueKind.True or JsonValueKind.False):
-                return "Expected true or false.";
+                return Localizer.Get("msg.settingDescriptor.expectedBoolean", "Expected true or false.");
             case SettingType.String when value.ValueKind != JsonValueKind.String:
-                return "Expected a string.";
+                return Localizer.Get("msg.settingDescriptor.expectedString", "Expected a string.");
             case SettingType.String when Enum is { Count: > 0 } && !Enum.Contains(value.GetString()!):
-                return $"Expected one of: {string.Join(", ", Enum)}.";
+                return Localizer.Format("msg.settingDescriptor.expectedOneOf", "Expected one of: {0}.", string.Join(", ", Enum));
             case SettingType.Integer when value.ValueKind != JsonValueKind.Number || !value.TryGetInt64(out _):
-                return "Expected an integer.";
+                return Localizer.Get("msg.settingDescriptor.expectedInteger", "Expected an integer.");
             case SettingType.Number when value.ValueKind != JsonValueKind.Number:
-                return "Expected a number.";
+                return Localizer.Get("msg.settingDescriptor.expectedNumber", "Expected a number.");
             case SettingType.StringArray when value.ValueKind != JsonValueKind.Array || value.EnumerateArray().Any(e => e.ValueKind != JsonValueKind.String):
-                return "Expected an array of strings.";
+                return Localizer.Get("msg.settingDescriptor.expectedStringArray", "Expected an array of strings.");
             case SettingType.Object when value.ValueKind != JsonValueKind.Object:
-                return "Expected an object.";
+                return Localizer.Get("msg.settingDescriptor.expectedObject", "Expected an object.");
         }
 
         if (Type is SettingType.Integer or SettingType.Number)
@@ -138,12 +139,12 @@ public sealed record SettingDescriptor(string Key, SettingType Type, JsonElement
             var number = value.GetDouble();
             if (Minimum is { } min && number < min)
             {
-                return $"Must be at least {min.ToString(CultureInfo.InvariantCulture)}.";
+                return Localizer.Format("msg.settingDescriptor.atLeast", "Must be at least {0}.", min.ToString(CultureInfo.InvariantCulture));
             }
 
             if (Maximum is { } max && number > max)
             {
-                return $"Must be at most {max.ToString(CultureInfo.InvariantCulture)}.";
+                return Localizer.Format("msg.settingDescriptor.atMost", "Must be at most {0}.", max.ToString(CultureInfo.InvariantCulture));
             }
         }
 

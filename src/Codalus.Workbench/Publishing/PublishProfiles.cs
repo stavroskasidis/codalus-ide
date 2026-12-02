@@ -1,5 +1,6 @@
 using System.Xml;
 using System.Xml.Linq;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Publishing;
 
@@ -58,9 +59,9 @@ public sealed class PublishProfile
     /// <summary>What can't be published as asked, or null.</summary>
     public string? Problem() =>
         (SingleFile || Trimmed || ReadyToRun || NativeAot || SelfContained) && string.IsNullOrWhiteSpace(RuntimeIdentifier)
-            ? "Self-contained, single-file, trimmed, ReadyToRun and Native AOT publishing need a target runtime (RID)."
-            : NativeAot && SingleFile ? "Native AOT already makes one file: turn off single-file."
-            : Target == PublishTarget.Container && string.IsNullOrWhiteSpace(ContainerRepository) ? "A container image needs a repository name."
+            ? Localizer.Get("msg.publishProfiles.needsARuntime", "Self-contained, single-file, trimmed, ReadyToRun and Native AOT publishing need a target runtime (RID).")
+            : NativeAot && SingleFile ? Localizer.Get("msg.publishProfiles.nativeAotOneFile", "Native AOT already makes one file: turn off single-file.")
+            : Target == PublishTarget.Container && string.IsNullOrWhiteSpace(ContainerRepository) ? Localizer.Get("msg.publishProfiles.needsARepository", "A container image needs a repository name.")
             : null;
 }
 

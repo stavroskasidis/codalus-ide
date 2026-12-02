@@ -83,7 +83,7 @@ public sealed class ReferenceManagerViewModel : ObservableObject, ILoadable
 
     public string Project { get; }
 
-    public string Title => "References: " + System.IO.Path.GetFileNameWithoutExtension(Project);
+    public string Title => Localizer.Format("msg.solutionManagement.referencesTitle", "References: {0}", System.IO.Path.GetFileNameWithoutExtension(Project));
 
     public ObservableCollection<ReferenceChoiceViewModel> Projects { get; } = [];
 
@@ -200,7 +200,7 @@ public sealed class ReferenceManagerViewModel : ObservableObject, ILoadable
 
     private async Task AddFileAsync(string kind)
     {
-        if (await _pickFile(kind == ReferenceEditKinds.Analyzer ? "Add Analyzer" : "Add Assembly Reference", "Assemblies", ["*.dll"]).ConfigureAwait(true) is not { } file)
+        if (await _pickFile(kind == ReferenceEditKinds.Analyzer ? Localizer.Get("msg.solutionManagement.addAnalyzer", "Add Analyzer") : Localizer.Get("msg.solutionManagement.addAssemblyReference", "Add Assembly Reference"), Localizer.Get("msg.solutionManagement.assemblies", "Assemblies"), ["*.dll"]).ConfigureAwait(true) is not { } file)
         {
             return;
         }
@@ -550,10 +550,10 @@ public sealed class ConfigurationManagerViewModel : ObservableObject, ILoadable
     {
         var isBuildType = dimension == ConfigurationDimensions.BuildType;
         var name = await _dialogs.InputAsync(
-            isBuildType ? "New Solution Configuration" : "New Solution Platform",
-            isBuildType ? $"Its projects build like {_buildType} at first." : $"Its projects build like {_platform} at first.",
+            isBuildType ? Localizer.Get("msg.configurationManager.newSolutionConfiguration", "New Solution Configuration") : Localizer.Get("msg.configurationManager.newSolutionPlatform", "New Solution Platform"),
+            Localizer.Format("msg.configurationManager.projectsBuildLike", "Its projects build like {0} at first.", isBuildType ? _buildType : _platform),
             string.Empty,
-            text => string.IsNullOrWhiteSpace(text) ? "Enter a name." : (isBuildType ? BuildTypes : Platforms).Contains(text.Trim(), StringComparer.OrdinalIgnoreCase) ? "It exists already." : null).ConfigureAwait(true);
+            text => string.IsNullOrWhiteSpace(text) ? Localizer.Get("msg.configurationManager.enterAName", "Enter a name.") : (isBuildType ? BuildTypes : Platforms).Contains(text.Trim(), StringComparer.OrdinalIgnoreCase) ? Localizer.Get("msg.configurationManager.existsAlready", "It exists already.") : null).ConfigureAwait(true);
         if (name is null)
         {
             return;
@@ -583,7 +583,7 @@ public sealed class ConfigurationManagerViewModel : ObservableObject, ILoadable
 
     private async Task RemoveAsync(string dimension, string? name)
     {
-        if (name is null || !await _dialogs.ConfirmAsync($"Remove {name}?", $"The solution's '{name}' {(dimension == ConfigurationDimensions.BuildType ? "configuration" : "platform")} and its project mappings will be removed.", "Remove", danger: true).ConfigureAwait(true))
+        if (name is null || !await _dialogs.ConfirmAsync(Localizer.Format("msg.configurationManager.removeQuestion", "Remove {0}?", name), dimension == ConfigurationDimensions.BuildType ? Localizer.Format("msg.configurationManager.configurationWillBeRemoved", "The solution's '{0}' configuration and its project mappings will be removed.", name) : Localizer.Format("msg.configurationManager.platformWillBeRemoved", "The solution's '{0}' platform and its project mappings will be removed.", name), Localizer.Get("msg.configurationManager.remove", "Remove"), danger: true).ConfigureAwait(true))
         {
             return;
         }
@@ -691,7 +691,7 @@ public sealed class ProjectDependenciesViewModel : ObservableObject, ILoadable
         var references = _solutions.Projects.GetValueOrDefault(project.Path)?.References.Where(r => r.Kind == ReferenceKinds.Project && r.Path is not null).Select(r => r.Path!).ToHashSet(SolutionService.PathComparer) ?? [];
         foreach (var other in Projects.Where(p => !SolutionService.PathComparer.Equals(p.Path, project.Path)).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
         {
-            DependsOn.Add(new ReferenceChoiceViewModel(other.Path, other.Name + (references.Contains(other.Path) ? " (project reference)" : string.Empty), declared.Contains(other.Path)));
+            DependsOn.Add(new ReferenceChoiceViewModel(other.Path, references.Contains(other.Path) ? Localizer.Format("msg.solutionManagement.projectReference", "{0} (project reference)", other.Name) : other.Name, declared.Contains(other.Path)));
         }
     }
 
@@ -722,7 +722,7 @@ public sealed record SdkRow(string Version, string Path, bool IsResolved)
 {
     private readonly (string Text, bool OutOfSupport) _support = Workbench.Projects.DotnetSupport.Status(Version, DateOnly.FromDateTime(DateTime.Today));
 
-    public string Display => IsResolved ? $"{Version}  (in use)" : Version;
+    public string Display => IsResolved ? Localizer.Format("msg.solutionManagement.sdkInUse", "{0}  (in use)", Version) : Version;
 
     /// <summary>"Supported until …", "Out of support since …" or "Preview of .NET 11".</summary>
     public string Support => _support.Text;
@@ -767,11 +767,15 @@ public sealed class SdkViewModel : ObservableObject, ILoadable
     /// <summary>Opens Tools → .NET SDKs (ADR 0113): install, update and remove SDKs for the whole machine.</summary>
     public ICommand ManageCommand { get; }
 
-    public string ResolvedText => _info?.ResolvedVersion is { } version ? $"In use: .NET SDK {version} ({_info.ResolvedSdk})" : "In use: unknown";
+    public string ResolvedText => _info?.ResolvedVersion is { } version ? Localizer.Format("msg.solutionManagement.inUseSdk", "In use: .NET SDK {0} ({1})", version, _info.ResolvedSdk) : Localizer.Get("msg.solutionManagement.inUseUnknown", "In use: unknown");
 
     public string GlobalJsonText => _info?.GlobalJson is { } path
-        ? $"global.json: {path}" + (_info.RequestedVersion is { } requested ? $" asks for {requested}" + (_info.RollForward is { } roll ? $", roll forward: {roll}" : string.Empty) : " (no SDK version)")
-        : "No global.json: the newest installed SDK is used.";
+        ? _info.RequestedVersion is { } requested
+            ? _info.RollForward is { } roll
+                ? Localizer.Format("msg.solutionManagement.globalJsonAsksForRollForward", "global.json: {0} asks for {1}, roll forward: {2}", path, requested, roll)
+                : Localizer.Format("msg.solutionManagement.globalJsonAsksFor", "global.json: {0} asks for {1}", path, requested)
+            : Localizer.Format("msg.solutionManagement.globalJsonNoSdkVersion", "global.json: {0} (no SDK version)", path)
+        : Localizer.Get("msg.solutionManagement.noGlobalJson", "No global.json: the newest installed SDK is used.");
 
     public bool HasWorkloads => Workloads.Count > 0;
 
@@ -850,7 +854,7 @@ public sealed class SdkViewModel : ObservableObject, ILoadable
         try
         {
             await _management.SetGlobalJsonAsync(version, version is null ? null : _rollForward, CancellationToken.None).ConfigureAwait(true);
-            _notifications.Info(version is null ? "Removed the SDK version from global.json. Reloading the solution…" : $"global.json now asks for .NET SDK {version}. Reloading the solution…");
+            _notifications.Info(version is null ? Localizer.Get("msg.solutionManagement.removedSdkVersion", "Removed the SDK version from global.json. Reloading the solution…") : Localizer.Format("msg.solutionManagement.globalJsonNowAsksFor", "global.json now asks for .NET SDK {0}. Reloading the solution…", version));
             await _restartHost().ConfigureAwait(true);
         }
         catch (Exception ex) when (PackageManagerViewModel.IsExpected(ex))

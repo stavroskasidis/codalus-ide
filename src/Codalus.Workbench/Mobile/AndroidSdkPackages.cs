@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Mobile;
 
@@ -207,8 +208,8 @@ public static class AndroidSdkPackages
         "default" => "AOSP",
         "google_atd" => "Google ATD",
         "aosp_atd" => "AOSP ATD",
-        "google_apis_playstore_ps16k" => "Google Play, 16 KB pages",
-        "google_apis_ps16k" => "Google APIs, 16 KB pages",
+        "google_apis_playstore_ps16k" => Localizer.Format("msg.androidSdkPackages.sixteenKbPages", "{0}, 16 KB pages", "Google Play"),
+        "google_apis_ps16k" => Localizer.Format("msg.androidSdkPackages.sixteenKbPages", "{0}, 16 KB pages", "Google APIs"),
         _ => tag.Replace('_', ' '),
     };
 }

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Codalus.Platform;
+using Codalus.Workbench.Localization;
 using Codalus.Rpc;
 
 namespace Codalus.Workbench.Setup;
@@ -218,18 +219,18 @@ public sealed class EnvironmentCheck(PlatformKind platform, Func<string, string?
 
     private ToolStatus RuntimeStatus(IReadOnlyList<FrameworkReference> frameworks, bool anyRoot)
     {
-        const string NeededFor = "Codalus IDE's helper processes: plugins, builds, language services and debugging";
-        const string Title = ".NET runtime for Codalus IDE";
+        var neededFor = Localizer.Get("msg.environmentCheck.runtimeNeededFor", "Codalus IDE's helper processes: plugins, builds, language services and debugging");
+        var title = Localizer.Get("msg.environmentCheck.runtimeTitle", ".NET runtime for Codalus IDE");
         var root = HostsRoot() ?? string.Empty;
         FrameworkVersion? Resolve(FrameworkReference reference, string folder) => folder.Length > 0 && HostsCanUse(folder) ? FrameworkResolver.Resolve(reference, InstalledFrameworks(folder, reference.Name)) : null;
         var satisfied = frameworks.Count == 0 ? root : (anyRoot ? SelectableRoots(root) : [root]).FirstOrDefault(r => frameworks.All(f => Resolve(f, r) is not null));
         if (satisfied is not null)
         {
-            return new("dotnet-runtime", Title, true, ToolState.Found, NeededFor)
+            return new("dotnet-runtime", title, true, ToolState.Found, neededFor)
             {
                 Version = frameworks.Count > 0 ? Resolve(frameworks[0], satisfied)!.Text : null,
                 Path = satisfied,
-                Detail = $"Its hosts ask for {string.Join(", ", frameworks)}.",
+                Detail = Localizer.Format("msg.environmentCheck.hostsAskFor", "Its hosts ask for {0}.", string.Join(", ", frameworks)),
             };
         }
 
@@ -237,19 +238,21 @@ public sealed class EnvironmentCheck(PlatformKind platform, Func<string, string?
         var found = string.Join("; ", RuntimeRoots(root)
             .Select(r => (Root: r, Versions: InstalledFrameworks(r, missing.Name)))
             .Where(r => r.Versions.Count > 0)
-            .Select(r => $"{FrameworkResolver.Describe(r.Versions)} in {r.Root}"));
+            .Select(r => Localizer.Format("msg.environmentCheck.versionsIn", "{0} in {1}", FrameworkResolver.Describe(r.Versions), r.Root)));
         if (found.Length == 0)
         {
-            found = "none";
+            found = Localizer.Get("msg.environmentCheck.none", "none");
         }
 
-        return new("dotnet-runtime", Title, true, ToolState.Missing, NeededFor)
+        return new("dotnet-runtime", title, true, ToolState.Missing, neededFor)
         {
             Path = root.Length > 0 ? root : null,
             WantedVersion = missing.Version.Text,
             WantedChannel = IdeRuntime.Channel(missing),
             Found = found,
-            Detail = $"Codalus IDE's helper processes need {missing}, which isn't installed{(root.Length > 0 ? " in " + root : string.Empty)} (found: {found}). The .NET {IdeRuntime.Channel(missing)} SDK brings it.",
+            Detail = root.Length > 0
+                ? Localizer.Format("msg.environmentCheck.runtimeMissingIn", "Codalus IDE's helper processes need {0}, which isn't installed in {1} (found: {2}). The .NET {3} SDK brings it.", missing, root, found, IdeRuntime.Channel(missing))
+                : Localizer.Format("msg.environmentCheck.runtimeMissing", "Codalus IDE's helper processes need {0}, which isn't installed (found: {1}). The .NET {2} SDK brings it.", missing, found, IdeRuntime.Channel(missing)),
         };
     }
 
@@ -310,17 +313,17 @@ public sealed class EnvironmentCheck(PlatformKind platform, Func<string, string?
         if (tools.Single(t => t.Id == "git") is { State: ToolState.Found } git)
         {
             var lfs = await VersionOfAsync("git-lfs", git.Path, ["lfs", "version"], "git-lfs/", cancellationToken).ConfigureAwait(false);
-            tools.Add(Status("git-lfs", "Git LFS", required: false, lfs, "Repositories that keep large files in Git LFS"));
+            tools.Add(Status("git-lfs", "Git LFS", required: false, lfs, Localizer.Get("msg.environmentCheck.gitLfsNeededFor", "Repositories that keep large files in Git LFS")));
         }
 
         var docker = await VersionOfAsync("docker", FindOnPath("docker"), ["--version"], "Docker version ", cancellationToken).ConfigureAwait(false);
         var podman = await VersionOfAsync("podman", FindOnPath("podman"), ["--version"], "podman version ", cancellationToken).ConfigureAwait(false);
-        tools.Add(Status("docker", "Docker", required: false, docker, "Containers, and Aspire's container resources (or Podman)"));
-        tools.Add(Status("podman", "Podman", required: false, podman, "Containers, and Aspire's container resources (or Docker)"));
+        tools.Add(Status("docker", "Docker", required: false, docker, Localizer.Get("msg.environmentCheck.dockerNeededFor", "Containers, and Aspire's container resources (or Podman)")));
+        tools.Add(Status("podman", "Podman", required: false, podman, Localizer.Get("msg.environmentCheck.podmanNeededFor", "Containers, and Aspire's container resources (or Docker)")));
         if (platform == PlatformKind.Windows)
         {
             var wsl = FindOnPath("wsl") is { } wslPath ? new Probe(ToolState.Found, wslPath, null) : new Probe(ToolState.Missing, null, null);
-            tools.Add(Status("wsl", "WSL", required: false, wsl, "Running, debugging and remote windows in Linux distributions"));
+            tools.Add(Status("wsl", "WSL", required: false, wsl, Localizer.Get("msg.environmentCheck.wslNeededFor", "Running, debugging and remote windows in Linux distributions")));
         }
 
         return tools;
@@ -343,7 +346,7 @@ public sealed class EnvironmentCheck(PlatformKind platform, Func<string, string?
     {
         var dotnet = await DotnetAsync(solutionFolder, cancellationToken).ConfigureAwait(false);
         var git = await VersionOfAsync("git", environment("CODALUS_GIT") is { Length: > 0 } g ? g : FindOnPath("git"), ["--version"], "git version ", cancellationToken).ConfigureAwait(false);
-        return [dotnet, HostRuntimeStatus(), Status("git", "Git", required: true, git, "Source control, and cloning repositories")];
+        return [dotnet, HostRuntimeStatus(), Status("git", "Git", required: true, git, Localizer.Get("msg.environmentCheck.gitNeededFor", "Source control, and cloning repositories"))];
     }
 
     /// <summary>
@@ -362,12 +365,12 @@ public sealed class EnvironmentCheck(PlatformKind platform, Func<string, string?
     /// <summary>The .NET SDK: <c>dotnet</c> where it's looked for, its SDKs, and the solution folder's <c>global.json</c>.</summary>
     private async Task<ToolStatus> DotnetAsync(string? solutionFolder, CancellationToken cancellationToken)
     {
-        const string NeededFor = "Opening, building, running and debugging .NET projects; Codalus IDE's own helper processes";
+        var neededFor = Localizer.Get("msg.setup.dotnetNeededFor", "Opening, building, running and debugging .NET projects; Codalus IDE's own helper processes");
         await ProcessEnvironment.WhenReadyAsync(cancellationToken).ConfigureAwait(false); // dotnet on the login shell's PATH (M56)
         var dotnet = FindDotnet();
         if (dotnet is null)
         {
-            return new("dotnet", ".NET SDK", true, ToolState.Missing, NeededFor) { Detail = "No `dotnet` was found." };
+            return new("dotnet", ".NET SDK", true, ToolState.Missing, neededFor) { Detail = Localizer.Get("msg.environmentCheck.noDotnet", "No `dotnet` was found.") };
         }
 
         var (code, output) = await TryRunAsync(dotnet, ["--list-sdks"], null, cancellationToken).ConfigureAwait(false);
@@ -376,7 +379,7 @@ public sealed class EnvironmentCheck(PlatformKind platform, Func<string, string?
             : [];
         if (sdks.Count == 0)
         {
-            return new("dotnet", ".NET SDK", true, ToolState.Missing, NeededFor) { Path = dotnet, Detail = "`dotnet` is there, but no SDK is installed (only runtimes)." };
+            return new("dotnet", ".NET SDK", true, ToolState.Missing, neededFor) { Path = dotnet, Detail = Localizer.Get("msg.environmentCheck.noSdk", "`dotnet` is there, but no SDK is installed (only runtimes).") };
         }
 
         var newest = sdks[^1];
@@ -388,19 +391,19 @@ public sealed class EnvironmentCheck(PlatformKind platform, Func<string, string?
             var (resolveCode, resolved) = await TryRunAsync(dotnet, ["--version"], solutionFolder, cancellationToken).ConfigureAwait(false);
             if (resolveCode != 0)
             {
-                return new("dotnet", ".NET SDK", true, ToolState.Mismatch, NeededFor)
+                return new("dotnet", ".NET SDK", true, ToolState.Mismatch, neededFor)
                 {
                     Path = dotnet,
                     Version = newest,
                     WantedVersion = globalJson.Version,
-                    Detail = $"{globalJson.Path} asks for the .NET SDK {globalJson.Version}, which isn't installed (installed: {string.Join(", ", sdks)}).",
+                    Detail = Localizer.Format("msg.environmentCheck.globalJsonAsksFor", "{0} asks for the .NET SDK {1}, which isn't installed (installed: {2}).", globalJson.Path, globalJson.Version, string.Join(", ", sdks)),
                 };
             }
 
-            return new("dotnet", ".NET SDK", true, ToolState.Found, NeededFor) { Path = dotnet, Version = resolved.Trim(), Detail = $"Pinned by {globalJson.Path}" };
+            return new("dotnet", ".NET SDK", true, ToolState.Found, neededFor) { Path = dotnet, Version = resolved.Trim(), Detail = Localizer.Format("msg.environmentCheck.pinnedBy", "Pinned by {0}", globalJson.Path) };
         }
 
-        return new("dotnet", ".NET SDK", true, ToolState.Found, NeededFor) { Path = dotnet, Version = newest };
+        return new("dotnet", ".NET SDK", true, ToolState.Found, neededFor) { Path = dotnet, Version = newest };
     }
 
     /// <summary>

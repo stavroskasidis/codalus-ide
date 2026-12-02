@@ -291,18 +291,18 @@ public sealed class SyntaxVisualizerViewModel : ObservableObject, IDisposable
         Properties.Clear();
         if (_selected is { } item)
         {
-            Properties.Add(new PropertyRow("Kind", item.Item.Kind));
-            Properties.Add(new PropertyRow("Category", item.Item.Category));
-            Properties.Add(new PropertyRow("Span", item.Span));
+            Properties.Add(new PropertyRow(Localizer.Get("msg.analysis.kind", "Kind"), item.Item.Kind));
+            Properties.Add(new PropertyRow(Localizer.Get("msg.analysis.category", "Category"), item.Item.Category));
+            Properties.Add(new PropertyRow(Localizer.Get("msg.analysis.span", "Span"), item.Span));
             if (item.Item.Text is { } text)
             {
-                Properties.Add(new PropertyRow("Text", text));
+                Properties.Add(new PropertyRow(Localizer.Get("msg.analysis.text", "Text"), text));
             }
         }
 
         if (_semantics is { } semantics)
         {
-            Properties.Add(new PropertyRow("Semantics of", semantics.NodeKind));
+            Properties.Add(new PropertyRow(Localizer.Get("msg.analysis.semanticsOf", "Semantics of"), semantics.NodeKind));
             void Add(string name, string? value)
             {
                 if (value is not null)
@@ -311,12 +311,12 @@ public sealed class SyntaxVisualizerViewModel : ObservableObject, IDisposable
                 }
             }
 
-            Add("Symbol", semantics.Symbol);
-            Add("Symbol kind", semantics.SymbolKind);
-            Add("Type", semantics.Type);
-            Add("Converted type", semantics.ConvertedType);
-            Add("Conversion", semantics.Conversion);
-            Add("Constant value", semantics.ConstantValue);
+            Add(Localizer.Get("msg.analysis.symbol", "Symbol"), semantics.Symbol);
+            Add(Localizer.Get("msg.analysis.symbolKind", "Symbol kind"), semantics.SymbolKind);
+            Add(Localizer.Get("msg.analysis.type", "Type"), semantics.Type);
+            Add(Localizer.Get("msg.analysis.convertedType", "Converted type"), semantics.ConvertedType);
+            Add(Localizer.Get("msg.analysis.conversion", "Conversion"), semantics.Conversion);
+            Add(Localizer.Get("msg.analysis.constantValue", "Constant value"), semantics.ConstantValue);
         }
     }
 }
@@ -366,8 +366,26 @@ public sealed class MetricsNodeViewModel : ObservableObject
 
     public string ExecutableLines => Item.ExecutableLines.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>The kind as the screen reader says it.</summary>
+    private string KindLabel => Item.Kind switch
+    {
+        "project" => Localizer.Get("msg.analysis.kindProject", "project"),
+        "namespace" => Localizer.Get("msg.analysis.kindNamespace", "namespace"),
+        "type" => Localizer.Get("msg.analysis.kindType", "type"),
+        "member" => Localizer.Get("msg.analysis.kindMember", "member"),
+        _ => Item.Kind,
+    };
+
+    /// <summary>The rating as the screen reader says it.</summary>
+    private string RatingLabel => Rating switch
+    {
+        "good" => Localizer.Get("msg.analysis.ratingGood", "good"),
+        "moderate" => Localizer.Get("msg.analysis.ratingModerate", "moderate"),
+        _ => Localizer.Get("msg.analysis.ratingLow", "low"),
+    };
+
     public string AccessibleName =>
-        $"{Item.Kind} {Name}: maintainability {Maintainability} ({Rating}), complexity {Complexity}, coupling {Coupling}, {SourceLines} lines";
+        Localizer.Format("msg.analysis.metricsAccessibleName", "{0} {1}: maintainability {2} ({3}), complexity {4}, coupling {5}, {6} lines", KindLabel, Name, Maintainability, RatingLabel, Complexity, Coupling, SourceLines);
 
     public bool IsExpanded
     {

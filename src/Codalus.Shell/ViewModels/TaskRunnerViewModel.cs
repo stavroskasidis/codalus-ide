@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Codalus.Shell.Infrastructure;
+using Codalus.Workbench.Localization;
 using Codalus.Workbench.Node;
 
 namespace Codalus.Shell.ViewModels;
@@ -9,7 +10,7 @@ public sealed record TaskRunnerRow(NpmPackage Package, NpmScript? Script, string
 {
     public bool IsHeader => Script is null;
 
-    public string AccessibleName => IsHeader ? $"{Label}, {Detail}" : $"Script {Label}: {Detail}";
+    public string AccessibleName => IsHeader ? $"{Label}, {Detail}" : Localizer.Format("msg.taskRunner.scriptName", "Script {0}: {1}", Label, Detail);
 }
 
 /// <summary>
@@ -21,7 +22,7 @@ public sealed class TaskRunnerViewModel(Func<IReadOnlyList<string>> roots, Func<
 {
     public const string ToolWindowId = "web.taskRunner";
 
-    private string? _status = "Open a solution with a package.json.";
+    private string? _status = Localizer.Get("msg.taskRunner.openASolution", "Open a solution with a package.json.");
     private IReadOnlyList<NpmPackage> _packages = [];
     private int _refreshes;
 
@@ -60,7 +61,7 @@ public sealed class TaskRunnerViewModel(Func<IReadOnlyList<string>> roots, Func<
         foreach (var package in packages)
         {
             var label = root is null ? package.Path : Path.GetRelativePath(root, package.Path).Replace('\\', '/');
-            var state = package.HasDependencies && !package.IsRestored ? "packages not installed" : null;
+            var state = package.HasDependencies && !package.IsRestored ? Localizer.Get("msg.taskRunner.packagesNotInstalled", "packages not installed") : null;
             Rows.Add(new TaskRunnerRow(package, null, label, string.Join(" · ", new[] { package.Name, state }.OfType<string>())));
             foreach (var script in package.Scripts)
             {
@@ -69,15 +70,16 @@ public sealed class TaskRunnerViewModel(Func<IReadOnlyList<string>> roots, Func<
             }
         }
 
-        Status = packages.Count == 0 ? "No package.json in the solution." : null;
+        Status = packages.Count == 0 ? Localizer.Get("msg.taskRunner.noPackageJson", "No package.json in the solution.") : null;
     }
 
     /// <summary>A binding's name as the user reads it: <c>BeforeBuild</c> → Before Build.</summary>
     public static string Display(string binding) => binding switch
     {
-        Npm.BeforeBuild => "Before Build",
-        Npm.AfterBuild => "After Build",
-        Npm.ProjectOpen => "Project Open",
+        Npm.BeforeBuild => Localizer.Get("msg.taskRunner.beforeBuild", "Before Build"),
+        Npm.AfterBuild => Localizer.Get("msg.taskRunner.afterBuild", "After Build"),
+        Npm.Clean => Localizer.Get("msg.taskRunner.clean", "Clean"),
+        Npm.ProjectOpen => Localizer.Get("msg.taskRunner.projectOpen", "Project Open"),
         _ => binding,
     };
 

@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Codalus.Shell.Controls;
 using Codalus.Shell.ViewModels;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Views;
 
@@ -16,7 +17,7 @@ public sealed class MarkdownToolView : UserControl, IPaneView
     public MarkdownToolView()
     {
         Content = _scroller;
-        Avalonia.Automation.AutomationProperties.SetName(_scroller, "Markdown view");
+        Avalonia.Automation.AutomationProperties.SetName(_scroller, Localizer.Get("msg.markdownToolView.markdownView", "Markdown view"));
     }
 
     public void FocusPrimary() => _scroller.Focus();
@@ -58,7 +59,7 @@ public sealed class MarkdownToolView : UserControl, IPaneView
         }
 
         _scroller.Content = vm.Markdown.Length == 0
-            ? new TextBlock { Text = "Nothing to show.", Margin = new Thickness(12), Classes = { "muted" } }
+            ? new TextBlock { Text = Localizer.Get("msg.toolViews.nothingToShow", "Nothing to show."), Margin = new Thickness(12), Classes = { "muted" } }
             : MarkdownRenderer.Render(vm.Markdown, target => OpenLink(vm, target));
     }
 

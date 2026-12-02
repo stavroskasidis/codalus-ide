@@ -106,7 +106,7 @@ public sealed partial class ShellHost
 
         if (locations.Length == 1 && !alwaysWindow)
         {
-            OpenLocations(locations, "Go to Implementation");
+            OpenLocations(locations, Codalus.Workbench.Localization.Localizer.Get("command.editor.action.goToImplementation", "Go to Implementation"));
             return;
         }
 

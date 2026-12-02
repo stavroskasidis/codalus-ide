@@ -1,6 +1,7 @@
 using Codalus.Platform;
 using Codalus.Platform.Pty;
 using Codalus.Terminal;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Terminal;
 
@@ -30,7 +31,7 @@ public static class TerminalProfiles
         {
             Add("pwsh", "PowerShell", resolve("pwsh.exe"), "pwsh", "-NoLogo");
             Add("powershell", "Windows PowerShell", resolve("powershell.exe"), "powershell", "-NoLogo");
-            Add("cmd", "Command Prompt", resolve("cmd.exe"), "cmd");
+            Add("cmd", Localizer.Get("msg.terminalService.commandPrompt", "Command Prompt"), resolve("cmd.exe"), "cmd");
             var gitBash = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "bin", "bash.exe");
             Add("gitbash", "Git Bash", File.Exists(gitBash) ? gitBash : null, "bash", "--login", "-i");
         }

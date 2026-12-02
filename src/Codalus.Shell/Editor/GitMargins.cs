@@ -6,6 +6,7 @@ using Avalonia.Media.Immutable;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
 using Codalus.Workbench.Git;
+using Codalus.Workbench.Localization;
 
 namespace Codalus.Shell.Editor;
 
@@ -110,7 +111,7 @@ public sealed class BlameMargin : AbstractMargin
     /// <summary>The annotation text for a range (also used by tests and the accessible description).</summary>
     public static string Describe(BlameRange range) =>
         range.IsUncommitted
-            ? "Not committed yet"
+            ? Localizer.Get("msg.gitMargins.notCommittedYet", "Not committed yet")
             : $"{range.Commit[..7]}  {range.Author}  {range.Date.LocalDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}  {range.Summary}";
 
     protected override void OnTextViewChanged(TextView? oldTextView, TextView? newTextView)
