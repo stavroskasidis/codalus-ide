@@ -57,6 +57,11 @@ internal sealed partial class SmokeTest
             return string.Empty;
         }
 
+        if (_sweepStall.ThreadsOfMax is null)
+        {
+            return $"; from 500 ms in: {stack}"; // macOS: the sample's file has every thread
+        }
+
         var file = $"sweep-stall-{Interlocked.Increment(ref _sweepStallDumps).ToString(CultureInfo.InvariantCulture)}.txt";
         try
         {
@@ -298,7 +303,7 @@ internal sealed partial class SmokeTest
         Dispatcher.UIThread.UnhandledException += OnSweepUnhandled;
         TaskScheduler.UnobservedTaskException += OnSweepUnobserved;
         MenuBase.OpenedEvent.AddClassHandler<ContextMenu>((menu, _) => _sweepContextMenu = menu);
-        _sweepStall = new SweepStallMonitor();
+        _sweepStall = new SweepStallMonitor { SampleFolder = shell.Paths.Logs };
         _sweepContext = new SweepContextWatch(shell.Workbench.Context);
         try
         {
@@ -1971,6 +1976,9 @@ internal sealed partial class SmokeTest
 
         /// <summary>The UI thread, for its processor time: a handle on Windows, its id in the kernel on Linux (0 until known).</summary>
         private nint _uiThread;
+
+        /// <summary>Where a stall's native samples go on macOS (<see cref="ThreadStack.SampleProcess"/>): the logs.</summary>
+        public string? SampleFolder { get; init; }
         private volatile int _uiThreadId;
 
         /// <summary>On macOS, the UI thread's Mach port (0 until known): its state and processor time (<see cref="MachThread"/>).</summary>
@@ -2424,7 +2432,13 @@ internal sealed partial class SmokeTest
                         {
                             kernel ??= new(StringComparer.Ordinal);
                             kernel[state] = kernel.GetValueOrDefault(state) + 1;
-                            if (samples == 2 && state[0] is 'S' or 'D' && _uiThreadId is > 0 and var id)
+                            if (samples == 4 && state[0] is 'S' or 'D' && OperatingSystem.IsMacOS())
+                            {
+                                // macOS has no stack to scan: the system's sampler records every thread for the next second,
+                                // from 500 ms in (a first run's limit), so its pauses don't make a shorter stall fail.
+                                stack = SampleFolder is { } folder ? ThreadStack.SampleProcess(folder) : null;
+                            }
+                            else if (samples == 2 && state[0] is 'S' or 'D' && _uiThreadId is > 0 and var id)
                             {
                                 // 300 ms into the wait, asleep: where, and what every other thread does then (ThreadStack).
                                 stack = ThreadStack.Scan(id);
