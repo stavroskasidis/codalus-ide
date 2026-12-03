@@ -20,6 +20,8 @@ namespace Codalus.LspConformance.Server;
 /// <item><c>page-fails-while-another-attaches</c>: two children; the first to connect fails its <c>initialize</c> once the
 /// second has connected, and the second is answered half a second after that, and attaches.</item>
 /// <item><c>step-unanswered</c>: the page stops at a breakpoint once it has started, and never answers a <c>next</c>.</item>
+/// <item><c>disconnect-unanswered</c>: the page never answers its <c>disconnect</c>; the launch session's ends the
+/// process, and the page's connection with it.</item>
 /// </list>
 /// </summary>
 internal static class ScriptedJsDebug
@@ -188,6 +190,8 @@ internal static class ScriptedJsDebug
                         await ScriptedDap.EventAsync(stream, "output", new JsonObject { ["category"] = "console", ["output"] = $"evaluate: {expression}\n" });
                         await ScriptedDap.RespondAsync(stream, requestSeq, command, new JsonObject { ["result"] = "undefined", ["variablesReference"] = 0 });
                         break;
+                    case "disconnect" when script.Name == "disconnect-unanswered":
+                        break; // never answered: the connection ends with the process
                     case "disconnect":
                         await ScriptedDap.RespondAsync(stream, requestSeq, command, null);
                         return;

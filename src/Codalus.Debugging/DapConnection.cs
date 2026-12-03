@@ -21,7 +21,16 @@ public sealed class DapException(string command, string message) : Exception(mes
 }
 
 /// <summary>The debug adapter went away.</summary>
-public sealed class DapConnectionLostException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class DapConnectionLostException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>
+    /// The request the adapter didn't answer before it went away, when the connection's end failed it: a fault nothing
+    /// observed says which request was left behind (the release run 47076163691's BrowserPageOpenTests, docs/ci-flakes.md).
+    /// </summary>
+    public string? Command { get; init; }
+
+    public override string ToString() => Command is null ? base.ToString() : $"{base.ToString()} (request '{Command}')";
+}
 
 /// <summary>An event from the adapter: its name and body (default when it has none).</summary>
 public sealed record DapEvent(string Name, JsonElement Body);
@@ -330,9 +339,9 @@ public sealed class DapConnection : IAsyncDisposable
 
         Interlocked.Exchange(ref _reading, 0); // before the requests fail: one made after this fails itself
         _events.Writer.TryComplete();
-        foreach (var pending in _pending.Values)
+        foreach (var (seq, pending) in _pending)
         {
-            pending.TrySetException(new DapConnectionLostException("The debug adapter exited.", failure));
+            pending.TrySetException(new DapConnectionLostException("The debug adapter exited.", failure) { Command = CommandOf(seq) });
         }
 
         Volatile.Write(ref _outputEnded, true);
@@ -446,13 +455,15 @@ public sealed class DapConnection : IAsyncDisposable
     {
         Interlocked.Exchange(ref _reading, 0);
         _events.Writer.TryComplete();
-        foreach (var pending in _pending.Values)
+        foreach (var (seq, pending) in _pending)
         {
-            pending.TrySetException(new DapConnectionLostException("The debug adapter exited."));
+            pending.TrySetException(new DapConnectionLostException("The debug adapter exited.") { Command = CommandOf(seq) });
         }
 
         _ = CloseAfterEventsAsync();
     }
+
+    private string? CommandOf(int seq) => _unanswered.TryGetValue(seq, out var unanswered) ? unanswered.Command : null;
 
     public async ValueTask DisposeAsync()
     {
