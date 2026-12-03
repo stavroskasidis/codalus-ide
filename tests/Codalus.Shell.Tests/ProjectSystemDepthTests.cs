@@ -55,12 +55,64 @@ public sealed class ProjectSystemDepthTests
     /// never reached App.csproj once on Windows (CI run 43624505680, docs/ci-flakes.md). An error the edit met goes to a
     /// notification, a reload shows in the rows and IsLoading, and the file says what the build host wrote.
     /// </summary>
-    private static string Describe(ShellFixture f, string project) =>
+    private static string Describe(ShellFixture f, string project, SelectionTimeline? timeline = null) =>
         $"Title: {f.Shell.PropertiesWindow.Title}. Loading: {f.Shell.PropertiesWindow.IsLoading}. Message: {f.Shell.PropertiesWindow.Message}. "
         + $"Rows: {string.Join("; ", Rows(f).Select(r => $"{r.Key}={r.Value.Value}"))}. "
         + $"Dialog: {(f.Shell.Dialogs.IsOpen ? f.Shell.Dialogs.Message : "none")}. "
         + $"Notifications: {string.Join(" | ", f.Shell.Workbench.Notifications.Items.Select(n => $"{n.Severity}: {n.Message}"))}. "
+        + (timeline is null ? string.Empty : timeline.Describe())
         + $"{Path.GetFileName(project)}: {Read(project)}";
+
+    /// <summary>
+    /// The Solution Explorer's selection and the file's project as they changed: after Build Action was set to Content, the
+    /// selection was gone (null) once on Linux while App.csproj had the edit (release run 47112900048,
+    /// docs/ci-flakes.md), and nothing said whether the file's row left the tree with an evaluation or the selection went
+    /// another way.
+    /// </summary>
+    private sealed class SelectionTimeline : IDisposable
+    {
+        private readonly ShellFixture _f;
+        private readonly string _file;
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _events = new();
+        private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+
+        public SelectionTimeline(ShellFixture f, string file)
+        {
+            _f = f;
+            _file = file;
+            f.Shell.Explorer.PropertyChanged += OnExplorerChanged;
+            f.Shell.Solutions.ProjectChanged += OnProjectChanged;
+        }
+
+        private string Row => "f:" + _file;
+
+        private bool Listed => _f.Shell.Explorer.Rows.Any(r => r.Id == Row);
+
+        private void Add(string text) => _events.Enqueue($"{_clock.ElapsedMilliseconds} ms {text}");
+
+        private void OnExplorerChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SolutionExplorerViewModel.Selected))
+            {
+                Add($"selected {_f.Shell.Explorer.Selected?.Id ?? "none"} (the file's row {(Listed ? "listed" : "not listed")}, {_f.Shell.Explorer.Rows.Count} rows)");
+            }
+        }
+
+        private void OnProjectChanged(object? sender, ProjectInfo project)
+        {
+            var items = project.Items.Where(i => Codalus.Workbench.Projects.SolutionService.PathComparer.Equals(i.Path, _file)).Select(i => i.Kind).ToList();
+            Add($"evaluated {project.Name}: {project.State}{(project.Error is null ? string.Empty : " (" + project.Error + ")")}, {project.Items.Length} items, the file as {(items.Count == 0 ? "no item" : string.Join("+", items))}");
+        }
+
+        public string Describe() =>
+            $"Explorer: selected {_f.Shell.Explorer.Selected?.Id ?? "none"}, the file's row {(Listed ? "listed" : "not listed")}. Timeline: {string.Join(" | ", _events)}. ";
+
+        public void Dispose()
+        {
+            _f.Shell.Explorer.PropertyChanged -= OnExplorerChanged;
+            _f.Shell.Solutions.ProjectChanged -= OnProjectChanged;
+        }
+    }
 
     [AvaloniaFact]
     public async Task The_properties_window_edits_a_files_build_action_and_metadata()
@@ -69,11 +121,12 @@ public sealed class ProjectSystemDepthTests
         await using var _ = f;
         var app = Path.Combine(folder, "src", "App", "App.csproj");
         var appsettings = Path.Combine(folder, "src", "App", "appsettings.json");
+        using var timeline = new SelectionTimeline(f, appsettings);
         f.Shell.Layout.ShowToolWindow(PropertiesWindowViewModel.ToolWindowId, focus: false);
         await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<PropertiesWindowView>().Any());
 
         f.Shell.Explorer.Reveal("f:" + appsettings);
-        await ShellFixture.PumpUntil(() => f.Shell.PropertiesWindow.Title == "appsettings.json File Properties" && !f.Shell.PropertiesWindow.IsLoading && Rows(f).ContainsKey("Build Action"), seconds: 60, describe: () => Describe(f, app));
+        await ShellFixture.PumpUntil(() => f.Shell.PropertiesWindow.Title == "appsettings.json File Properties" && !f.Shell.PropertiesWindow.IsLoading && Rows(f).ContainsKey("Build Action"), seconds: 60, describe: () => Describe(f, app, timeline));
         var rows = Rows(f);
         Assert.Equal("None", rows["Build Action"].SelectedOption?.Value);
         Assert.Equal("Copy if newer", rows["Copy to Output Directory"].SelectedOption?.Label);
@@ -97,18 +150,18 @@ public sealed class ProjectSystemDepthTests
         var names = grid.Items.OfType<PropertyRowViewModel>().Select(r => r.Name).ToList();
         Assert.Equal(names.Order(StringComparer.OrdinalIgnoreCase), names);
         f.Shell.PropertiesWindow.Alphabetical = false;
-        await ShellFixture.PumpUntil(() => !grid.Alphabetical && !f.Shell.PropertiesWindow.IsLoading && Rows(f).ContainsKey("Build Action"), seconds: 60, describe: () => Describe(f, app));
+        await ShellFixture.PumpUntil(() => !grid.Alphabetical && !f.Shell.PropertiesWindow.IsLoading && Rows(f).ContainsKey("Build Action"), seconds: 60, describe: () => Describe(f, app, timeline));
         rows = Rows(f);
 
         // Copy always: the attribute changes in place.
         rows["Copy to Output Directory"].SelectedOption = PropertiesWindowViewModel.CopyToOutputOptions.Single(o => o.Value == "Always");
-        await ShellFixture.PumpUntil(() => Read(app).Contains("<None Update=\"appsettings.json\" CopyToOutputDirectory=\"Always\" />", StringComparison.Ordinal), seconds: 60, describe: () => Describe(f, app));
+        await ShellFixture.PumpUntil(() => Read(app).Contains("<None Update=\"appsettings.json\" CopyToOutputDirectory=\"Always\" />", StringComparison.Ordinal), seconds: 60, describe: () => Describe(f, app, timeline));
 
         // Content: a Remove for the None glob and a Content item that keeps the metadata.
-        await ShellFixture.PumpUntil(() => Rows(f).TryGetValue("Build Action", out var row) && row.Options.Any(o => o.Value == "Content") && !f.Shell.PropertiesWindow.IsLoading, seconds: 60, describe: () => Describe(f, app));
+        await ShellFixture.PumpUntil(() => Rows(f).TryGetValue("Build Action", out var row) && row.Options.Any(o => o.Value == "Content") && !f.Shell.PropertiesWindow.IsLoading, seconds: 60, describe: () => Describe(f, app, timeline));
         Rows(f)["Build Action"].SelectedOption = Rows(f)["Build Action"].Options.Single(o => o.Value == "Content");
-        await ShellFixture.PumpUntil(() => Read(app).Contains("<None Remove=\"appsettings.json\" />", StringComparison.Ordinal) && Read(app).Contains("<Content Include=\"appsettings.json\"", StringComparison.Ordinal), seconds: 60, describe: () => Describe(f, app));
-        await ShellFixture.PumpUntil(() => Rows(f).TryGetValue("Build Action", out var row) && row.Value == "Content", seconds: 60, describe: () => Describe(f, app));
+        await ShellFixture.PumpUntil(() => Read(app).Contains("<None Remove=\"appsettings.json\" />", StringComparison.Ordinal) && Read(app).Contains("<Content Include=\"appsettings.json\"", StringComparison.Ordinal), seconds: 60, describe: () => Describe(f, app, timeline));
+        await ShellFixture.PumpUntil(() => Rows(f).TryGetValue("Build Action", out var row) && row.Value == "Content", seconds: 60, describe: () => Describe(f, app, timeline));
 
         // A metadata of its own, then the Custom Tool.
         f.Shell.PropertiesWindow.AddMetadataCommand.Execute(null);
@@ -118,15 +171,15 @@ public sealed class ProjectSystemDepthTests
         await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen && f.Shell.Dialogs.Message.Contains("Pack", StringComparison.Ordinal));
         f.Shell.Dialogs.InputText = "true";
         f.Shell.Dialogs.Accept();
-        await ShellFixture.PumpUntil(() => Read(app).Contains("<Pack>true</Pack>", StringComparison.Ordinal), seconds: 60, describe: () => Describe(f, app));
-        await ShellFixture.PumpUntil(() => Rows(f).ContainsKey("Pack") && !f.Shell.PropertiesWindow.IsLoading, seconds: 60, describe: () => Describe(f, app));
+        await ShellFixture.PumpUntil(() => Read(app).Contains("<Pack>true</Pack>", StringComparison.Ordinal), seconds: 60, describe: () => Describe(f, app, timeline));
+        await ShellFixture.PumpUntil(() => Rows(f).ContainsKey("Pack") && !f.Shell.PropertiesWindow.IsLoading, seconds: 60, describe: () => Describe(f, app, timeline));
         Assert.Equal(["Advanced", "Misc", "Metadata"], grid.Items.OfType<PropertyCategoryViewModel>().Select(c => c.Title));
         Rows(f)["Custom Tool"].Text = "MyGenerator";
-        await ShellFixture.PumpUntil(() => Read(app).Contains("<Generator>MyGenerator</Generator>", StringComparison.Ordinal), seconds: 60, describe: () => Describe(f, app));
+        await ShellFixture.PumpUntil(() => Read(app).Contains("<Generator>MyGenerator</Generator>", StringComparison.Ordinal), seconds: 60, describe: () => Describe(f, app, timeline));
 
         // A project and the solution show summaries with links.
         f.Shell.Explorer.Reveal("p:" + app);
-        await ShellFixture.PumpUntil(() => f.Shell.PropertiesWindow.Title == "App Project Properties" && Rows(f).ContainsKey("Output Type"), seconds: 60, describe: () => Describe(f, app));
+        await ShellFixture.PumpUntil(() => f.Shell.PropertiesWindow.Title == "App Project Properties" && Rows(f).ContainsKey("Output Type"), seconds: 60, describe: () => Describe(f, app, timeline));
         Assert.Equal("Exe", Rows(f)["Output Type"].Value);
         Assert.Contains(f.Shell.PropertiesWindow.Links, l => l.Title.StartsWith("Open Project Properties", StringComparison.Ordinal));
 
@@ -141,6 +194,32 @@ public sealed class ProjectSystemDepthTests
         var documents = f.Shell.Layout.Documents.Count();
         f.Shell.PropertiesWindow.PropertyPagesCommand.Execute(null);
         await ShellFixture.PumpUntil(() => f.Shell.Layout.Documents.Count() == documents + 1 && f.Shell.Layout.Documents.Any(d => d.Title?.Contains("Configuration Manager", StringComparison.Ordinal) == true));
+    }
+
+    /// <summary>
+    /// A load that the selection's clearing cancels leaves the window out of Loading: the cancelled load's own finally
+    /// leaves IsLoading to the newest, and with no selection that one loads nothing (it stayed true, release run
+    /// 47112900048).
+    /// </summary>
+    [AvaloniaFact]
+    public async Task The_properties_window_stops_loading_when_the_selection_goes_while_it_loads()
+    {
+        var (f, folder) = await OpenAsync();
+        await using var _ = f;
+        var appsettings = Path.Combine(folder, "src", "App", "appsettings.json");
+        f.Shell.Layout.ShowToolWindow(PropertiesWindowViewModel.ToolWindowId, focus: false);
+        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<PropertiesWindowView>().Any());
+        f.Shell.Explorer.Reveal("f:" + appsettings);
+        await ShellFixture.PumpUntil(() => f.Shell.PropertiesWindow.Title == "appsettings.json File Properties" && !f.Shell.PropertiesWindow.IsLoading, seconds: 60);
+
+        var loading = f.Shell.PropertiesWindow.RefreshAsync(); // runs to its first wait for the build host
+        Assert.True(f.Shell.PropertiesWindow.IsLoading);
+        f.Shell.Explorer.Selected = null;
+        await f.Shell.PropertiesWindow.RefreshAsync();
+        await loading;
+
+        Assert.Equal("Select an item in the Solution Explorer.", f.Shell.PropertiesWindow.Message);
+        Assert.False(f.Shell.PropertiesWindow.IsLoading);
     }
 
     [AvaloniaFact]
