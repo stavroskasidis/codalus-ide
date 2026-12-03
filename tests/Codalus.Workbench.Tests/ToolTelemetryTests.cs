@@ -130,6 +130,7 @@ public sealed class ToolTelemetryTests
         ["Codalus.Shell/Infrastructure/SmokeTest.Diagnostics.cs"] = "ps and dotnet-stack, for a failed step's diagnostics; CI sets the variables for the run",
         ["Codalus.Shell/Infrastructure/SmokeTest.Headless.cs"] = "this app, headless, as an agent starts it; CI sets the variables for the run",
         ["Codalus.Shell/Infrastructure/SmokeTest.cs"] = "the smoke test's programs and git; CI sets the variables for the run",
+        ["Codalus.Shell/Infrastructure/ThreadStack.cs"] = "macOS's sample, for a smoke test stall's native stacks; CI sets the variables for the run",
         ["Codalus.Shell/Infrastructure/Updates.cs"] = "gh, for a token",
         ["Codalus.Shell/ShellHost.Hosting.cs"] = "another Codalus window",
         ["Codalus.Shell/ShellHost.Mobile.cs"] = "the platform's mobile tools (adb, emulators)",
