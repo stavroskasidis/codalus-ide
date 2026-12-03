@@ -432,6 +432,11 @@ public sealed class TintColorizer : DocumentColorizingTransformer, IDisposable
                     if (tokenizer.StoppedEarly)
                     {
                         end = state;
+
+                        // Said in the log: a line cut short keeps the scope its last token was in to its end. On Windows
+                        // CI (run 46981010928) a sticky line showed a class's name in its keyword's color, which a cut
+                        // after "class" would give; nothing said whether a line had been cut.
+                        _log?.Invoke($"TextMate: {_scope}: line {(first + i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)} took longer than {LineBudget.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)} s and was cut after {tokens.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)} token(s)");
                     }
                 }
                 catch (Exception ex) when (ex is not OutOfMemoryException)

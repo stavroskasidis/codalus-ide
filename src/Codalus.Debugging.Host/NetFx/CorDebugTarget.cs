@@ -664,6 +664,11 @@ internal sealed class CorDebugTarget : IClrProcess
         }
 
         _exited = true;
+
+        // Each step said in the log, with its time: on Linux arm64 CI (run 46956989021, ClrDebuggerFeatureTests'
+        // frozen thread) the log ended with "ExitProcess" and the session never sent exited, though every wait here
+        // is bounded; next time the log says which step was the last.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         int? code = null;
         try
         {
@@ -680,18 +685,21 @@ internal sealed class CorDebugTarget : IClrProcess
         {
         }
 
+        Continuing?.Invoke($"[clr] exit: exit code {(code is { } c ? c.ToString(CultureInfo.InvariantCulture) : "unknown")} after {clock.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture)} ms");
+        var read = false;
         try
         {
             // The program's last output before its end: the pipes are at their end once it has exited.
-            Task.WaitAll([.. _pumps], TimeSpan.FromSeconds(3));
+            read = Task.WaitAll([.. _pumps], TimeSpan.FromSeconds(3));
         }
         catch (AggregateException)
         {
         }
 
         _eval?.TrySetCanceled();
-        _events.Writer.TryWrite(new ClrExited(code));
+        var queued = _events.Writer.TryWrite(new ClrExited(code));
         _events.Writer.TryComplete();
+        Continuing?.Invoke($"[clr] exit: output {(read ? "read to its end" : "not at its end after 3 s")}, the end {(queued ? "queued for the session" : "not queued (the session has ended)")} after {clock.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture)} ms");
     }
 
     // ------------------------------------------------------------------ control
