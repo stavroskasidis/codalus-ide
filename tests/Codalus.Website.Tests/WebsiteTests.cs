@@ -118,7 +118,8 @@ public sealed class WebsiteTests : IDisposable
         // The headline names no version: it said "now 1.0" through 1.1.0.
         Assert.Contains("A real .NET IDE.<br", home, StringComparison.Ordinal);
         Assert.DoesNotContain("now 1.0", home, StringComparison.Ordinal);
-        Assert.Contains("href=\"docs/compatibility/\"", home, StringComparison.Ordinal);
+        // The hero says what the IDE does (from 1.2.0); the 1.x promise is the Download page's.
+        Assert.Contains("editing, debugging, Hot Reload, tests, Git and profiling for every .NET app", home, StringComparison.Ordinal);
 
         var download = await Get(Options(stable: "v1.0.0"), "download/");
         // Nor does the Download page's heading: it said "Install Codalus IDE 1.0" through 1.1.0.

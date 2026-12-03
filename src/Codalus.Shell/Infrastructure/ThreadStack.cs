@@ -17,6 +17,60 @@ internal static class ThreadStack
 {
     private readonly record struct Mapping(ulong Start, ulong End, string Path, ulong Base);
 
+    private static int s_sampling;
+    private static int s_samples;
+
+    /// <summary>
+    /// macOS, where <see cref="Scan(int, int, int)"/> has nothing to read: the system's <c>sample</c> records every thread's
+    /// native stack in this process for a second, every 10 ms (it suspends the process for each, so few), into <c>sweep-stall-sample-&lt;n&gt;.txt</c> in
+    /// <paramref name="folder"/>, without waiting for it. The sweep's stalls on macOS CI had the UI thread in the kernel
+    /// (<c>D</c> 2×, <c>S</c> 1×, 31 ms of 1051 ms on a core, run 46981010928) with nothing to say where. One at a time,
+    /// ten at most; null elsewhere.
+    /// </summary>
+    public static string? SampleProcess(string folder)
+    {
+        if (!OperatingSystem.IsMacOS() || !File.Exists("/usr/bin/sample"))
+        {
+            return null;
+        }
+
+        if (Volatile.Read(ref s_samples) >= 10 || Interlocked.CompareExchange(ref s_sampling, 1, 0) != 0)
+        {
+            return "not sampled (another sample runs, or ten were taken)";
+        }
+
+        var file = $"sweep-stall-sample-{Interlocked.Increment(ref s_samples).ToString(CultureInfo.InvariantCulture)}.txt";
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var start = new System.Diagnostics.ProcessStartInfo("/usr/bin/sample") { UseShellExecute = false };
+            foreach (var argument in new[] { Environment.ProcessId.ToString(CultureInfo.InvariantCulture), "1", "10", "-mayDie", "-file", Path.Combine(folder, file) })
+            {
+                start.ArgumentList.Add(argument);
+            }
+
+            var process = System.Diagnostics.Process.Start(start);
+            if (process is null)
+            {
+                Volatile.Write(ref s_sampling, 0);
+                return "not sampled (sample didn't start)";
+            }
+
+            process.EnableRaisingEvents = true;
+            process.Exited += (_, _) =>
+            {
+                Volatile.Write(ref s_sampling, 0);
+                process.Dispose();
+            };
+            return $"sampled for 1 s into {file}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            Volatile.Write(ref s_sampling, 0);
+            return $"not sampled ({ex.Message})";
+        }
+    }
+
     /// <summary>The thread's system call and the code addresses on its stack, innermost first; null when it isn't in one.</summary>
     public static string? Scan(int threadId, int frames = 24, int bytes = 64 * 1024)
     {

@@ -846,6 +846,7 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
             {
                 if (e is ClrExited exited)
                 {
+                    Trace?.WriteLine("[session] the program's end read: ending the session");
                     End(exited.ExitCode);
                     return;
                 }
@@ -965,6 +966,8 @@ internal sealed partial class NetFxDebugSession(DapServer dap, TextWriter log, I
         }
 
         var written = dap.SendEndAsync(exitCode);
+        Trace?.WriteLine("[session] exited and terminated on their way");
+        _ = written.ContinueWith(_ => Trace?.WriteLine("[session] exited and terminated written"), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         lock (_gate)
         {
             foreach (var (_, info) in _modules)
