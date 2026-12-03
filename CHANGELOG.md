@@ -2,6 +2,11 @@
 
 Hand-written notes for each release. The release pages add the list of changes, grouped by milestone, from the commits.
 
+## 1.3.0
+
+**Fixed and changed since 1.2.0:**
+- **Fixed: an expression could time out while another thread of the program was in the middle of loading code** ([user guide](docs/user-guide/debugging.md#while-stopped)): under the Codalus debugger, an evaluation (a watch, a data tip, a property in Locals, a type proxy's view) runs only its own thread, and one that needed a lock another stopped thread held, such as the runtime's while that thread prepared a method for its first call, waited until it timed out and read "Couldn't evaluate". Now an evaluation that hasn't returned after a second lets the program's other threads run until it does, as threads initializing a class already did; a frozen thread stays frozen, and a breakpoint the others reach meanwhile doesn't stop.
+
 ## 1.2.0
 
 **New since 1.1.1:**

@@ -60,6 +60,11 @@ if (args is ["--initializer"])
     return Initializer.Run(); // [initializer-call]
 }
 
+if (args is ["--locked"])
+{
+    return Locked.Run(); // [locked-call]
+}
+
 if (args is ["--crash"])
 {
     // Just-In-Time debugging (M14c): an unhandled exception ends the program, and the runtime writes a dump.
