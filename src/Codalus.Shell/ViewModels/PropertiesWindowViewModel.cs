@@ -407,6 +407,9 @@ public sealed class PropertiesWindowViewModel : ObservableObject, IDisposable
         ((RelayCommand)PropertyPagesCommand).RaiseCanExecuteChanged();
         if (_node is not { } node)
         {
+            // The load this one cancelled leaves IsLoading to the newest (its finally sees the cancellation): with nothing
+            // to load, that is this one (it stayed true with no selection, release run 47112900048).
+            IsLoading = false;
             Show(Localizer.Get("msg.propertiesWindowViewModel.properties", "Properties"), [], [], Localizer.Get("msg.propertiesWindowViewModel.selectAnItemInSolutionExplorer", "Select an item in the Solution Explorer."));
             return;
         }

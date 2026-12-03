@@ -6,6 +6,7 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 **Fixed and changed since 1.2.0:**
 - **Newer external agents** ([user guide](docs/user-guide/ai.md#connecting-one)): the templates connect Gemini CLI 0.72.0 (it was 0.71.1) and GitHub Copilot 1.0.118 (it was 1.0.117), the ACP registry's versions on 2026-12-03.
+- **Fixed: the Properties window could stay in Loading with nothing selected**: when the Solution Explorer's selection was cleared while the window loaded an item's properties, it showed "Select an item in the Solution Explorer" but kept showing that it was loading.
 
 ## 1.2.0
 
