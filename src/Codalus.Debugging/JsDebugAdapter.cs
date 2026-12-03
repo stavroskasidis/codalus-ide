@@ -631,10 +631,14 @@ public sealed partial class JsDebugAdapter : IDebugAdapter
 
         foreach (var connection in children.Select(c => c.Connection).Append(_launch.Connection))
         {
+            // A disconnect it gave up on (10 s, or the caller's cancellation) fails later, when the adapter exits, and nothing
+            // awaits it then: the finalizer reported "The debug adapter exited." as unobserved (the release run 47076163691,
+            // docs/ci-flakes.md). Its fault is observed whatever this wait does.
+            var disconnect = connection.RequestAsync("disconnect", new DisconnectArguments(terminateDebuggee), Json.DisconnectArguments, cancellationToken);
+            _ = disconnect.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             try
             {
-                await connection.RequestAsync("disconnect", new DisconnectArguments(terminateDebuggee), Json.DisconnectArguments, cancellationToken)
-                    .WaitAsync(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+                await disconnect.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is DapConnectionLostException or DapException or TimeoutException)
             {
