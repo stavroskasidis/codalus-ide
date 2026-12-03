@@ -34,13 +34,23 @@ public sealed class RestoreRaceTests
 
         var policy = new SupervisionPolicy { InitialBackoff = TimeSpan.FromMilliseconds(50) };
         var log = new List<string>();
+        // Each line with the seconds since the test started: a restore that doesn't finish shows where its time went.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        void Add(string line)
+        {
+            lock (log)
+            {
+                log.Add($"[{clock.Elapsed.TotalSeconds,6:F1}s] {line}");
+            }
+        }
+
         await using var solutions = new SolutionService(() => RepoPaths.BuildHostAssembly, policy, Environment);
         var registry = new LanguageServiceRegistry();
         registry.Register(new LanguageServiceDescriptor("csharp", "C#", [".cs"], "C#", () => ProcessLaunchInfo.FromPath(RepoPaths.HostAssembly)) { Languages = ["csharp", "vb"], MoreProjectLanguages = ["VB"] });
         await using var languages = new LanguageService(registry, solutions, policy);
-        languages.Log += (_, line) => { lock (log) { log.Add(line); } };
-        solutions.Log += (_, line) => { lock (log) { log.Add("[build] " + line); } };
-        solutions.RestoreOutput += (_, line) => { lock (log) { log.Add("[restore] " + line); } };
+        languages.Log += (_, line) => Add(line);
+        solutions.Log += (_, line) => Add("[build] " + line);
+        solutions.RestoreOutput += (_, line) => Add("[restore] " + line);
         try
         {
             var ct = TestContext.Current.CancellationToken;
@@ -68,6 +78,7 @@ public sealed class RestoreRaceTests
             var client0 = await languages.ClientAsync("csharp");
             Assert.Null(await client0!.HoverAsync(DocumentUris.FromPath(program), hoverAt, ct));
 
+            Add("[test] restore asked");
             await solutions.RestoreAsync(null, ct);
             try
             {
@@ -75,7 +86,16 @@ public sealed class RestoreRaceTests
             }
             catch (Xunit.Sdk.XunitException)
             {
-                Assert.Fail($"No framework after the restore ({solutions.RestoreState}):\n" + string.Join('\n', log.TakeLast(30)));
+                // The restore printed nothing for VbConsole within 2 minutes on the Windows runner, the runner idle a minute
+                // into it (run 46922604842): what it downloads (.NET 10's reference pack, and the app host pack for the Exe)
+                // says whether it was still fetching them from nuget.org.
+                string[] lines;
+                lock (log)
+                {
+                    lines = [.. log.TakeLast(30)];
+                }
+
+                Assert.Fail($"No framework after the restore ({solutions.RestoreState}, {clock.Elapsed.TotalSeconds:F1}s):\n" + string.Join('\n', lines) + "\n" + RestoreState(fixture));
             }
 
             var labels = Array.Empty<string>();
@@ -101,6 +121,44 @@ public sealed class RestoreRaceTests
             {
             }
         }
+    }
+
+    /// <summary>
+    /// Each project's assets file, and the packs the restore downloads in the NuGet packages folder: complete once
+    /// <c>.nupkg.metadata</c> is there (NuGet writes it last), still being fetched or extracted while only part is.
+    /// </summary>
+    private static string RestoreState(string fixture)
+    {
+        var lines = new List<string>();
+        foreach (var project in Directory.EnumerateFiles(fixture, "*.??proj", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            var assets = Path.Combine(Path.GetDirectoryName(project)!, "obj", "project.assets.json");
+            lines.Add($"[state] {Path.GetFileName(project)}: " + (File.Exists(assets) ? $"assets file written {File.GetLastWriteTimeUtc(assets):HH:mm:ss.f} UTC" : "no assets file"));
+        }
+
+        var packages = Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } configured
+            ? configured
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+        foreach (var id in new[] { "microsoft.netcore.app.ref", "microsoft.netcore.app.host." + System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier })
+        {
+            var folder = Path.Combine(packages, id);
+            var versions = Directory.Exists(folder) ? Directory.GetDirectories(folder).Where(v => Path.GetFileName(v).StartsWith("10.", StringComparison.Ordinal)).Order(StringComparer.Ordinal).ToArray() : [];
+            if (versions.Length == 0)
+            {
+                lines.Add($"[state] {id}: no 10.x in {packages}");
+            }
+
+            foreach (var version in versions)
+            {
+                var metadata = Path.Combine(version, ".nupkg.metadata");
+                lines.Add($"[state] {id} {Path.GetFileName(version)}: " + (File.Exists(metadata)
+                    ? $"complete {File.GetLastWriteTimeUtc(metadata):HH:mm:ss.f} UTC"
+                    : $"incomplete ({Directory.EnumerateFileSystemEntries(version).Count()} entries, folder made {Directory.GetCreationTimeUtc(version):HH:mm:ss.f} UTC)"));
+            }
+        }
+
+        lines.Add($"[state] now {DateTime.UtcNow:HH:mm:ss.f} UTC");
+        return string.Join('\n', lines);
     }
 
     private static bool VbRuntime(SolutionService solutions, string project) =>
