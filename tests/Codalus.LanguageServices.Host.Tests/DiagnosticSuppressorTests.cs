@@ -1,0 +1,219 @@
+using System.Collections.Concurrent;
+using Codalus.LanguageServices.Protocol;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+namespace Codalus.LanguageServices.Host.Tests;
+
+/// <summary>
+/// A project's diagnostic suppressor hides the compiler warnings it suppresses in the build on every path, with the
+/// default analysis scope too (#659): EF Core's hides CS8618 on a context's <c>DbSet</c> properties. A suppressor like
+/// it, compiled into a temp folder, and a project of one file.
+/// </summary>
+public sealed class DiagnosticSuppressorTests : IDisposable
+{
+    private const string Source = """
+        #nullable enable
+        namespace Contoso.Data;
+
+        public class DbSet<T> { }
+
+        public class Product { public string Name { get; set; } }
+
+        public class ShopContext
+        {
+            public DbSet<Product> Products { get; set; }
+
+            public int Count() { return 1; }
+        }
+        """;
+
+    /// <summary>Suppresses CS8618 on a line that declares a <c>DbSet</c>, as EF Core's suppressor does.</summary>
+    private const string Suppressor = """
+        using System.Collections.Immutable;
+        using Microsoft.CodeAnalysis;
+        using Microsoft.CodeAnalysis.Diagnostics;
+
+        [DiagnosticAnalyzer(LanguageNames.CSharp)]
+        public sealed class DbSetSuppressor : DiagnosticSuppressor
+        {
+            private static readonly SuppressionDescriptor s_rule = new("TEST0001", "CS8618", "A context sets its DbSet properties.");
+
+            public override ImmutableArray<SuppressionDescriptor> SupportedSuppressions => ImmutableArray.Create(s_rule);
+
+            public override void ReportSuppressions(SuppressionAnalysisContext context)
+            {
+                foreach (var diagnostic in context.ReportedDiagnostics)
+                {
+                    if (diagnostic.Location.SourceTree is { } tree
+                        && tree.GetText(context.CancellationToken).Lines.GetLineFromPosition(diagnostic.Location.SourceSpan.Start).ToString().Contains("DbSet<"))
+                    {
+                        context.ReportSuppression(Suppression.Create(s_rule, diagnostic));
+                    }
+                }
+            }
+        }
+        """;
+
+    private static readonly TimeSpan s_timeout = TimeSpan.FromSeconds(60);
+
+    private readonly string _root = Path.Combine(Codalus.Platform.RealPath.Resolve(Path.GetTempPath()), "codalus-suppressors-" + Guid.NewGuid().ToString("N"));
+    private readonly ConcurrentDictionary<string, PublishDiagnosticsParams> _published = new(StringComparer.Ordinal);
+    private readonly List<string> _log = [];
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task The_background_pass_applies_suppressors_with_the_open_documents_scope()
+    {
+        var (workspace, diagnostics, path) = Load();
+        using (workspace)
+        using (diagnostics)
+        {
+            Assert.Equal(DiagnosticsService.ScopeOpenDocuments, diagnostics.AnalysisScope);
+            await BackgroundPassAsync(diagnostics);
+            AssertSuppressed(await PublishedAsync(path, p => p.Version is null));
+        }
+    }
+
+    [Fact]
+    public async Task An_open_document_and_its_code_fixes_apply_suppressors()
+    {
+        var (workspace, diagnostics, path) = Load();
+        using (workspace)
+        using (diagnostics)
+        {
+            workspace.Open(path, Source, 1);
+            diagnostics.DocumentOpened(path);
+            AssertSuppressed(await PublishedAsync(path, p => p.Version == 1));
+
+            var document = workspace.CurrentSolution.Projects.SelectMany(p => p.Documents).Single(d => d.FilePath == path);
+            var found = await diagnostics.DiagnosticsInSpanAsync(document, null, Ct);
+            Assert.Single(found, d => d.Id == "CS8618" && !d.IsSuppressed);
+            Assert.Contains("'Name'", found.Single(d => d.Id == "CS8618").GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task An_edit_inside_a_method_body_keeps_the_suppression()
+    {
+        var (workspace, diagnostics, path) = Load();
+        using (workspace)
+        using (diagnostics)
+        {
+            // The solution scope, whose full pass applied suppressors before: the partial pass after the edit didn't.
+            diagnostics.AnalysisScope = DiagnosticsService.ScopeSolution;
+            workspace.Open(path, Source, 1);
+            await BackgroundPassAsync(diagnostics);
+
+            // Only a method body changed: a partial pass, which falls back to the full one for the suppressor.
+            var line = Source.Split('\n').Select((text, i) => (text, i)).Single(l => l.text.Contains("return 1;", StringComparison.Ordinal));
+            var column = line.text.IndexOf("1;", StringComparison.Ordinal);
+            Assert.True(workspace.Change(path, 2, [new TextDocumentContentChangeEvent(new Protocol.Range(new Position(line.i, column), new Position(line.i, column + 1)), "2")]));
+            await BackgroundPassAsync(diagnostics);
+
+            // Closed, the document shows what the background pass found.
+            _published.TryRemove(DocumentUris.FromPath(path), out _);
+            diagnostics.DocumentClosed(path);
+            AssertSuppressed(await PublishedAsync(path, p => p.Version is null));
+        }
+    }
+
+    private static void AssertSuppressed(PublishDiagnosticsParams published)
+    {
+        // Product.Name keeps its warning: the suppressor hides only the DbSet's.
+        var warnings = published.Diagnostics.Where(d => d.Code == "CS8618").ToList();
+        Assert.Single(warnings);
+        Assert.Contains("'Name'", warnings[0].Message, StringComparison.Ordinal);
+    }
+
+    private async Task BackgroundPassAsync(DiagnosticsService diagnostics)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Completed(int projects, int documents, bool finished) => done.TrySetResult();
+        diagnostics.BackgroundPassCompleted += Completed;
+        try
+        {
+            diagnostics.ScheduleBackground(TimeSpan.Zero);
+            await done.Task.WaitAsync(s_timeout, Ct);
+        }
+        finally
+        {
+            diagnostics.BackgroundPassCompleted -= Completed;
+        }
+    }
+
+    private async Task<PublishDiagnosticsParams> PublishedAsync(string path, Func<PublishDiagnosticsParams, bool> condition)
+    {
+        var uri = DocumentUris.FromPath(path);
+        var deadline = DateTime.UtcNow + s_timeout;
+        while (!(_published.TryGetValue(uri, out var published) && condition(published)))
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"Nothing published for {path}. Log:\n{string.Join('\n', _log)}");
+            await Task.Delay(50, Ct);
+        }
+
+        return _published[uri];
+    }
+
+    private (WorkspaceManager Workspace, DiagnosticsService Diagnostics, string Path) Load()
+    {
+        var project = Path.Combine(_root, "Data");
+        Directory.CreateDirectory(project);
+        var path = Path.Combine(project, "ShopContext.cs");
+        File.WriteAllText(path, Source);
+        var analyzer = Path.Combine(_root, "analyzers", "Suppressor.dll");
+        Directory.CreateDirectory(Path.GetDirectoryName(analyzer)!);
+        File.WriteAllBytes(analyzer, CompileSuppressor());
+
+        var framework = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Where(p => Path.GetFileName(p) is "System.Private.CoreLib.dll" or "System.Runtime.dll");
+        var output = Path.Combine(project, "obj", "Data.dll");
+        var data = new ProjectData(Path.Combine(project, "Data.csproj"), "Data", "C#", "net10.0",
+            ["/target:library", "/nullable:enable", $"/out:{output}", .. framework.Select(p => $"/reference:{p}"), $"/analyzer:{analyzer}", "ShopContext.cs"],
+            output, null);
+
+        var workspace = new WorkspaceManager();
+        workspace.UpdateProjects([data]);
+        void Log(string line)
+        {
+            lock (_log)
+            {
+                _log.Add(line);
+            }
+        }
+
+        var diagnostics = new DiagnosticsService(workspace, new AnalysisSolution(workspace, Log), p =>
+        {
+            _published[p.Uri] = p;
+            return Task.CompletedTask;
+        }, Log);
+        return (workspace, diagnostics, path);
+    }
+
+    private static byte[] CompileSuppressor()
+    {
+        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Where(p => Path.GetFileName(p) is "System.Private.CoreLib.dll" or "System.Runtime.dll" or "netstandard.dll" or "System.Collections.Immutable.dll")
+            .Append(typeof(DiagnosticSuppressor).Assembly.Location)
+            .Select(p => MetadataReference.CreateFromFile(p));
+        var compilation = CSharpCompilation.Create("Suppressor", [CSharpSyntaxTree.ParseText(Suppressor)], references,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var stream = new MemoryStream();
+        var result = compilation.Emit(stream);
+        Assert.True(result.Success, string.Join("\n", result.Diagnostics));
+        return stream.ToArray();
+    }
+}
