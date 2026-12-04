@@ -132,11 +132,11 @@ public sealed class DeclarativeView : UserControl
             // A text box with a Browse… button beside it (plugin API 1.6.0): the text boxes share the room the rest leave.
             var grid = new Grid();
             var children = node.Children;
-            for (var i = 0; i < children.Count; i++)
+            for (var i = 0; i < children.Length; i++)
             {
                 grid.ColumnDefinitions.Add(new ColumnDefinition(children[i].Kind == "textbox" ? GridLength.Star : GridLength.Auto));
                 var built = Build(children[i]);
-                built.Margin = new Thickness(0, 0, i == children.Count - 1 ? 0 : 8, 4);
+                built.Margin = new Thickness(0, 0, i == children.Length - 1 ? 0 : 8, 4);
                 built.VerticalAlignment = VerticalAlignment.Center;
                 Grid.SetColumn(built, i);
                 grid.Children.Add(built);

@@ -1665,7 +1665,7 @@ An element of a declarative view (D2, API 1.0, M22a). A plugin describes its vie
 | `static ViewNode Label(string text, string? style = null)` | A text, plain or `muted` or `code`, or since 1.6.0 `error` (what's wrong with a dialog's values). |
 | `static ViewNode Link(string id, string text)` | A button drawn as a link (since API 1.5.0): `Exclude All`, `Detected: 3 add(s)`. |
 | `static ViewNode MenuButton(string id, string text, params ViewNode[] items)` | A button that opens a menu of `items` (since API 1.5.0): `Actions ▾`. Choosing one raises its `click`; a `ViewNode.Separator` separates them. |
-| `static ViewNode Row(params ViewNode[] children)` | Elements side by side. |
+| `static ViewNode Row(params ViewNode[] children)` | Elements side by side, wrapping when the row is full. A row with a text box (since API 1.6.0) doesn't wrap: its text boxes share the width the other elements leave, as a path with a Browse… button beside it. |
 | `static ViewNode Separator()` | A line between elements. |
 | `static ViewNode Stack(params ViewNode[] children)` | Elements one under the other. |
 | `static ViewNode Table(string id, IReadOnlyList<string> columns, IReadOnlyList<IReadOnlyList<string>> rows)` | A table: `select` and `activate` events with the row's index. |

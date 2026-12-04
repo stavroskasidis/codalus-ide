@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -33,7 +34,7 @@ public sealed class DeclarativeViewTests
             var box = view.GetVisualDescendants().OfType<TextBox>().Single();
             var button = view.GetVisualDescendants().OfType<Button>().Single();
             Assert.True(box.Bounds.Width > 300, $"The text box is {box.Bounds.Width} wide.");
-            Assert.True(box.TranslatePoint(new Avalonia.Point(box.Bounds.Width, 0), view)!.Value.X <= button.TranslatePoint(default, view)!.Value.X);
+            Assert.True(box.TranslatePoint(new Point(box.Bounds.Width, 0), view)!.Value.X <= button.TranslatePoint(default, view)!.Value.X);
         }
         finally
         {
