@@ -233,17 +233,18 @@ public class GatesTests
     {
         var root = typeof(GatesTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "CodalusRepoRoot").Value!;
         var accepted = Gates.LoadAccepted(Path.Combine(root, "benchmarks", "accepted.json"));
-        // The newest accepted size counts: 306.5 MB, with the Codalus debugger's two Android bundles (1.1.0, #581, release
-        // run 46184397961), which took over from 0.13.0's 270.2 MB of 2026-11-12 (M58b's two Linux bundles), itself over
-        // 0.12.0's 232.7 MB of 2026-11-05, the first without the symbols.
-        var day = new DateOnly(2026, 11, 28).DayNumber - s_epoch.DayNumber;
+        // The newest accepted size counts: 355.5 MB, with the portable remote hosts (1.2.0, #596, release run 46950573966),
+        // which took over from 1.1.0's 306.5 MB of 2026-11-28 (the Codalus debugger's two Android bundles), itself over
+        // 0.13.0's 270.2 MB of 2026-11-12 (M58b's two Linux bundles) and 0.12.0's 232.7 MB of 2026-11-05, the first
+        // without the symbols.
+        var day = new DateOnly(2026, 12, 2).DayNumber - s_epoch.DayNumber;
         // 0.11.0's release run counted codalus.dbg: 419.2 MB, against which up to 440 MB would have passed.
-        ScenarioResult[] earlier = [Result("binary-size", day - 27, ("shell_mb", [419.249]))];
+        ScenarioResult[] earlier = [Result("binary-size", day - 31, ("shell_mb", [419.249]))];
 
-        Assert.False(Assert.Single(Gates.Compare(new RegressionPolicy(), [Result("binary-size", day + 1, ("shell_mb", [307.0]))], earlier, accepted)).Failed);
-        var grown = Assert.Single(Gates.Compare(new RegressionPolicy(), [Result("binary-size", day + 1, ("shell_mb", [325.0]))], earlier, accepted));
+        Assert.False(Assert.Single(Gates.Compare(new RegressionPolicy(), [Result("binary-size", day + 1, ("shell_mb", [356.0]))], earlier, accepted)).Failed);
+        var grown = Assert.Single(Gates.Compare(new RegressionPolicy(), [Result("binary-size", day + 1, ("shell_mb", [375.0]))], earlier, accepted));
         Assert.True(grown.Failed);
-        Assert.Contains("the value accepted on 2026-11-28 (306.5)", grown.Rule, StringComparison.Ordinal);
+        Assert.Contains("the value accepted on 2026-12-02 (355.5)", grown.Rule, StringComparison.Ordinal);
     }
 
     [Fact]
