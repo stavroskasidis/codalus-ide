@@ -214,6 +214,34 @@ public sealed class SourceLineColorizer(Func<int, (SourceTokens? Tokens, int Lin
         return null;
     }
 
+    /// <summary>
+    /// The colored runs of a 1-based line of <paramref name="tokens"/>, for a row a live pane draws above a line (the
+    /// inline view's removed lines are the old file's code, in the old file's colors).
+    /// </summary>
+    public List<(int Start, int Length, IBrush Brush)> RunsOf(SourceTokens? tokens, int line, int length)
+    {
+        var runs = new List<(int Start, int Length, IBrush Brush)>();
+        if (tokens is null || line < 1)
+        {
+            return runs;
+        }
+
+        foreach (var token in tokens.Line(line - 1))
+        {
+            if (token.Start >= length)
+            {
+                continue;
+            }
+
+            if ((token.Argb != 0 ? BrushOf(token.Argb) : Theme.Token(token.Type)) is { } brush)
+            {
+                runs.Add((token.Start, Math.Min(length, token.Start + token.Length) - token.Start, brush));
+            }
+        }
+
+        return runs;
+    }
+
     protected override void ColorizeLine(DocumentLine line)
     {
         var (tokens, source) = map(line.LineNumber);
@@ -256,7 +284,7 @@ public sealed class SourceLineColorizer(Func<int, (SourceTokens? Tokens, int Lin
 /// filler line stands for the other side's line, so the new side marks the old side's removed lines where they were,
 /// and its minimap maps the whole diff.
 /// </summary>
-public sealed class DiffMinimapColors(Func<Codalus.Workbench.Git.DiffPane> pane, SourceLineColorizer colors) : IMinimapColors
+public sealed class DiffMinimapColors(Func<Codalus.Workbench.Git.DiffPaneMap> pane, SourceLineColorizer colors) : IMinimapColors
 {
     public int Version { get; private set; }
 
@@ -267,18 +295,21 @@ public sealed class DiffMinimapColors(Func<Codalus.Workbench.Git.DiffPane> pane,
 
     public MinimapMark MarkOf(int line)
     {
-        var lines = pane();
-        if ((uint)line >= (uint)lines.Lines.Count)
-        {
-            return MinimapMark.None;
-        }
+        var map = pane();
+        var mark = (uint)line < (uint)map.Lines.Count
+            ? map.Lines[line].Kind switch
+            {
+                '+' => MinimapMark.Added,
+                '-' => MinimapMark.Removed,
+                'f' => Opposite(map),
+                _ => MinimapMark.None,
+            }
+            : MinimapMark.None;
 
-        return lines.Lines[line].Kind switch
-        {
-            '+' => MinimapMark.Added,
-            '-' => MinimapMark.Removed,
-            'f' => lines.Side == Codalus.Workbench.Git.DiffPaneSide.Old ? MinimapMark.Added : MinimapMark.Removed,
-            _ => MinimapMark.None,
-        };
+        // A live pane has no filler lines: the other side's lines are rows above the line they come before.
+        return mark == MinimapMark.None && map.Live is { } live && live.AboveLine(line + 1).Count > 0 ? Opposite(map) : mark;
     }
+
+    private static MinimapMark Opposite(Codalus.Workbench.Git.DiffPaneMap map) =>
+        map.Side == Codalus.Workbench.Git.DiffPaneSide.Old ? MinimapMark.Added : MinimapMark.Removed;
 }

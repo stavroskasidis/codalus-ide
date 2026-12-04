@@ -37,18 +37,18 @@ public sealed class DiffMinimapTests
         var (left, right) = DiffRows.SideBySide(rows, oldLines, newLines);
         var colors = new SourceLineColorizer(_ => (null, 0));
 
-        var newSide = new DiffMinimapColors(() => right, colors);
+        var newSide = new DiffMinimapColors(() => new DiffPaneMap(right), colors);
         Assert.Equal(
             [MinimapMark.None, MinimapMark.Removed, MinimapMark.None, MinimapMark.Added, MinimapMark.Added],
             Enumerable.Range(0, rows.Length).Select(newSide.MarkOf));
 
-        var oldSide = new DiffMinimapColors(() => left, colors);
+        var oldSide = new DiffMinimapColors(() => new DiffPaneMap(left), colors);
         Assert.Equal(
             [MinimapMark.None, MinimapMark.Removed, MinimapMark.None, MinimapMark.Added, MinimapMark.Removed],
             Enumerable.Range(0, rows.Length).Select(oldSide.MarkOf));
 
         var inline = DiffRows.Inline(rows, oldLines, newLines);
-        var inlineColors = new DiffMinimapColors(() => inline, colors);
+        var inlineColors = new DiffMinimapColors(() => new DiffPaneMap(inline), colors);
         Assert.Equal(
             inline.Lines.Select(l => l.Kind switch { '+' => MinimapMark.Added, '-' => MinimapMark.Removed, _ => MinimapMark.None }),
             Enumerable.Range(0, inline.Lines.Count).Select(inlineColors.MarkOf));
@@ -104,33 +104,35 @@ public sealed class DiffMinimapTests
         var editor = view.EditorOf(DiffPaneSide.New);
         Assert.True(minimap.TranslatePoint(default, editor)!.Value.X >= editor.Bounds.Width - 1, "The minimap isn't right of the code.");
 
-        // Each row's stripe: green for the added and changed lines, red where the old side's lines were removed.
+        // Each line's stripe: green for the added and changed lines, red on the line the removed ones came before.
+        // The working tree's side is the file itself (ADR 0008), so its minimap maps its own lines: the two lines
+        // removed at 10 and 11 have no line of their own there and mark line 10, which took their place.
+        Assert.True(view.IsLive(DiffPaneSide.New));
         var variant = f.Window.ActualThemeVariant;
         var added = Token("Shell.Diff.Added", variant);
         var removed = Token("Shell.Diff.Removed", variant);
+        var marks = new Dictionary<int, Color> { [10] = removed, [19] = added, [20] = added, [30] = added };
         using (var drawn = Draw(minimap))
         {
-            for (var row = 0; row < vm.Rows.Count; row++)
+            for (var line = 1; line <= vm.NewLines.Count; line++)
             {
-                var expected = vm.Rows[row].Kind switch { '+' or '~' => added, '-' => removed, _ => (Color?)null };
-                var stripe = PixelAt(drawn, 1, row);
-                if (expected is { } color)
+                var stripe = PixelAt(drawn, 1, line - 1);
+                if (marks.TryGetValue(line, out var color))
                 {
-                    Assert.True(stripe == color, $"Row {row} ({vm.Rows[row].Kind}): its stripe is {stripe}, not {color}.");
+                    Assert.True(stripe == color, $"Line {line}: its stripe is {stripe}, not {color}.");
                 }
                 else
                 {
-                    Assert.True(stripe != added && stripe != removed, $"Row {row} is unchanged, but its stripe is {stripe}.");
+                    Assert.True(stripe != added && stripe != removed, $"Line {line} is unchanged, but its stripe is {stripe}.");
                 }
             }
 
-            // A removed line's band, across the minimap: the new side has no text on it.
-            var removedRow = vm.Rows.ToList().FindIndex(r => r.Kind == '-');
-            Assert.Equal(Token("Shell.Diff.Removed.Line", variant), PixelAt(drawn, (int)minimap.Bounds.Width - 2, removedRow));
+            // A removed line's band, across the minimap: the line it marks is short, so the band shows at the far end.
+            Assert.Equal(Token("Shell.Diff.Removed.Line", variant), PixelAt(drawn, (int)minimap.Bounds.Width - 2, 9));
 
             // An added line's words lie on its band, blended: no pixel of the band lets the background through, neither
             // the word's (drawn at 80%) nor the half-covered row under it.
-            var addedRow = vm.Rows.ToList().FindIndex(r => r.Kind == '+');
+            var addedRow = 18;
             for (var dy = 0; dy < Minimap.LineHeight; dy++)
             {
                 for (var x = 0; x < 20; x++)
@@ -174,7 +176,11 @@ public sealed class DiffMinimapTests
         using (var drawn = Draw(inline))
         {
             var stripes = Enumerable.Range(0, lines - 1).Select(line => PixelAt(drawn, 1, line)).ToList();
-            Assert.Equal(3, stripes.Count(c => c == removed)); // lines 10, 11 and the old line 30
+
+            // The inline view is the working tree's file too: the removed lines are rows above the line they came
+            // before, so lines 10 and 11 mark the one line that took their place, and the old line 30 is above its new
+            // one, which is marked added.
+            Assert.Equal(1, stripes.Count(c => c == removed));
             Assert.Equal(3, stripes.Count(c => c == added)); // the two added lines and the new line 30
         }
     }

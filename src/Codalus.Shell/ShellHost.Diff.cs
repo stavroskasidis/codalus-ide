@@ -30,7 +30,60 @@ public sealed partial class ShellHost
         AcquireDocumentAsync = AcquireDiffDocumentAsync,
         ReleaseDocument = ReleaseModel,
         RunLensAsync = RunDiffLensAsync,
+        LiveEditor = MakeLiveDiffEditor,
+        EditorMenuFor = EditorMenuItems,
+        ViewsOf = ViewsOf,
     };
+
+    /// <summary>The tab-less editor views of files a diff pane the user types in shows (ADR 0008), counted as views of their documents.</summary>
+    private readonly List<CodeEditorDocument> _liveDiffViews = [];
+
+    /// <summary>
+    /// How many views a file's document has, tabs and the sides of diffs the user types in alike: the diffs are counted
+    /// from the documents they edit, not from the panes' editors, which a diff lets go of while its tab isn't shown.
+    /// </summary>
+    internal int ViewsOf(CodeDocument model) =>
+        Editors.Count(e => e.Model == model)
+        + Layout.Documents.OfType<DiffDocument>().Sum(d => d.ViewModel.LiveDocuments.Count(m => m == model));
+
+    /// <summary>The tab-less editor view of the diff side the user is typing in, when a diff is the active document.</summary>
+    internal CodeEditorDocument? ActiveDiffEditor =>
+        Layout.ActiveDocument is DiffDocument { View.LiveController: { } controller } ? _liveDiffViews.FirstOrDefault(v => v.Controller == controller) : null;
+
+    /// <summary>
+    /// A diff side the user types in becomes a real editor (ADR 0008): the file's own document in the pane's editor,
+    /// with completion, Find, quick actions and the rest, sharing the buffer and undo stack with any editor tab on it.
+    /// </summary>
+    private DiffPaneEditor MakeLiveDiffEditor(DiffPaneEditorRequest request)
+    {
+        var view = new CodeEditorDocument(request.Model, $"diff-pane:{request.Model.Uri}#{_nextLiveDiffView++}", ViewsOf, this, EditorFont);
+        _liveDiffViews.Add(view);
+        var controller = new CodeEditorController(request.Editor, view, this, request.Hover, attach: false, inDiff: true);
+        view.Attach(controller); // the holder is no tab, so the controller doesn't relocate with it; it is still its view
+        return new DiffPaneEditor(controller, () =>
+        {
+            controller.Dispose();
+            _liveDiffViews.Remove(view);
+        });
+    }
+
+    private int _nextLiveDiffView;
+
+    /// <summary>
+    /// The editor's own context-menu items for a live diff pane's one merged menu (ADR 0008): the diff's items, then
+    /// the editor's (Go To Definition, Rename, Quick Actions…), taken out of a menu of their own.
+    /// </summary>
+    private List<Avalonia.Controls.Control> EditorMenuItems(CodeEditorController editor)
+    {
+        if (EditorContextMenu(editor) is not { } menu)
+        {
+            return [];
+        }
+
+        var items = menu.Items.OfType<Avalonia.Controls.Control>().ToList();
+        menu.Items.Clear(); // the items move into the pane's own menu
+        return items;
+    }
 
     /// <summary>A working-tree diff holds its file's document (its language service then knows the file), or null when it can't be read.</summary>
     private async Task<CodeDocument?> AcquireDiffDocumentAsync(string path)
@@ -103,6 +156,9 @@ public sealed partial class ShellHost
         var vm = (Layout.ActiveDocument as DiffDocument)?.ViewModel;
         Workbench.Context.Set("diffCanStage", vm?.CanStage == true);
         Workbench.Context.Set("diffCanUnstage", vm?.CanUnstage == true);
+
+        // Save acts on the active diff when the user types in one of its sides (ADR 0008).
+        Workbench.Context.Set("diffCanSave", vm?.HasLiveSide == true);
     }
 
     /// <summary>Runs a diff command that takes time on the active diff document's view.</summary>
@@ -129,7 +185,9 @@ public sealed partial class ShellHost
     private DiffDocument NewDiffDocument(DiffViewModel viewModel)
     {
         ConfigureDiff(viewModel);
-        return new DiffDocument(viewModel, EditorFont, DiffServices);
+        var document = new DiffDocument(viewModel, EditorFont, DiffServices);
+        viewModel.LiveChanged += (_, _) => Ui.Post(UpdateDiffContext); // Save turns on once a side is the editor's
+        return document;
     }
 
     /// <summary>A diff's saved layout and staging controls, its shortcuts, and where Open File and the staged side go.</summary>

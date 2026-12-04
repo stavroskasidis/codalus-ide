@@ -45,7 +45,7 @@ internal static partial class BuiltIns
           { "key": "f6", "command": "build.buildSolution", "when": "keyboardScheme != vscode" },
           { "key": "alt+f6", "command": "workbench.focusNextPane", "when": "keyboardScheme != vscode" },
           { "key": "alt+shift+f6", "command": "workbench.focusPreviousPane", "when": "keyboardScheme != vscode" },
-          { "key": "primary+s", "command": "file.save", "when": "activeDocumentKind =~ /^(textFile|customEditor|resx|editorconfig|winformsDesigner)$/" },
+          { "key": "primary+s", "command": "file.save", "when": "activeDocumentKind =~ /^(textFile|customEditor|resx|editorconfig|winformsDesigner)$/ || diffCanSave" },
           { "key": "primary+w", "command": "workbench.closeActiveDocument", "when": "activeDocumentKind && keyboardScheme == vscode" },
           { "win": "ctrl+f4", "linux": "ctrl+f4", "mac": "cmd+f4", "command": "workbench.closeActiveDocument", "when": "activeDocumentKind" },
           { "mac": "cmd+q", "command": "workbench.quit" },
@@ -339,7 +339,7 @@ internal static partial class BuiltIns
         Add("workbench.openPluginsFolder", "Open User Plugins Folder", "Plugins", Ui(shell.OpenPluginsFolder));
         // The documents SaveActiveDocumentAsync saves: the text editor and the ISavableDocuments (custom editors, .resx,
         // .editorconfig, the Windows Forms designer).
-        Add("file.save", "Save", "File", Ui(shell.SaveActiveDocumentAsync), enablement: "activeDocumentKind =~ /^(textFile|customEditor|resx|editorconfig|winformsDesigner)$/");
+        Add("file.save", "Save", "File", Ui(shell.SaveActiveDocumentAsync), enablement: "activeDocumentKind =~ /^(textFile|customEditor|resx|editorconfig|winformsDesigner)$/ || diffCanSave");
         Add("workbench.closeActiveDocument", "Close Document", "File", Ui(shell.CloseActiveDocument), enablement: "activeDocumentKind");
         Add("workbench.quit", PlatformInfo.Current == PlatformKind.Windows ? Localizer.Get("command.workbench.quit.windows", "Exit") : Localizer.Get("command.workbench.quit.other", "Quit"), "File", Ui(() => shell.Window?.RequestClose()));
         Add("help.about", "About Codalus IDE", "Help", Ui(shell.ShowAbout));

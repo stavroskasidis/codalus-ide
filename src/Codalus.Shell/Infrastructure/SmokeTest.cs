@@ -704,6 +704,17 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
             await WaitAsync(() => diffView.ViewModel.Insights is not null, "the diff's working-tree side is the file's document, for Quick Info and CodeLens").ConfigureAwait(true);
             Screenshot("smoke-test-git-diff.png");
 
+            // Editing in the diff (D58): the working tree's side is the file's own buffer and a full editor on it;
+            // the index side stays read-only. The edit is undone again, so the steps below see the file as committed.
+            await WaitAsync(() => diffView.IsLive(Codalus.Workbench.Git.DiffPaneSide.New), "the diff's working-tree side is a real editor").ConfigureAwait(true);
+            Check(diffView.EditorOf(Codalus.Workbench.Git.DiffPaneSide.Old).IsReadOnly, "the index side of the diff stays read-only");
+            var diffModel = diffView.ControllerOf(Codalus.Workbench.Git.DiffPaneSide.New)!.Model;
+            diffModel.Text.Insert(0, "// typed in the diff\n");
+            await WaitAsync(() => diffModel.IsModified && diffView.RightText.StartsWith("// typed in the diff", StringComparison.Ordinal), "typing in the diff edits the file's buffer").ConfigureAwait(true);
+            await WaitAsync(() => shell.Layout.Documents.OfType<DiffDocument>().Any(d => d.View == diffView && d.IsModified), "the diff's tab shows the file's unsaved edits").ConfigureAwait(true);
+            Check(diffView.EditorOf(Codalus.Workbench.Git.DiffPaneSide.New).Undo(), "Undo in the diff takes the edit back");
+            await WaitAsync(() => !diffModel.IsModified && !diffView.RightText.StartsWith("// typed in the diff", StringComparison.Ordinal), "the file is as it was").ConfigureAwait(true);
+
             // The change peek (ADR 0008): a change marker's click opens the file's diff between the editor's lines.
             var edited = await OpenAsync(Greeter).ConfigureAwait(true);
             await WaitAsync(() => edited.GitMargin.Changes.Count > 0, "Greeter.cs shows its change markers", 60).ConfigureAwait(true);

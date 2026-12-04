@@ -219,7 +219,7 @@ The light bulb also offers, for each diagnostic, **Suppress with #pragma** and *
 
 ## Files and tabs
 
-- **Compare Files…** and **Compare Active File With…** (File menu) open two files in the diff viewer.
+- **Compare Files…** and **Compare Active File With…** (File menu) open two files in the diff viewer. Either side that is a file of your working tree is a full editor there, as in a Git diff ([editing in a diff](git.md#editing-in-a-diff)).
 - **Close All to the Right** and **Close All But This** (Window menu, and the tab's context menu).
 - **Unsaved changes** are asked about in one dialog, **Save changes to the following items?**, when you close a tab, close several (Close All, All But This, All But Pinned, All to the Right), close the solution or exit. It lists the unsaved files under their solution, solution folders and project, as Solution Explorer does; a file outside the solution comes after them, with its folder. When there are several, each has a check box: **Save** (`Enter`) saves the checked ones and discards the changes to the others, **Don't Save** discards them all, and **Cancel** (`Escape`) closes nothing. If a save fails, nothing closes.
 - **Images** (PNG, JPEG, GIF, BMP, ICO, WebP) open in an image viewer: zoom with `Ctrl+Wheel`, `Ctrl+=` and `Ctrl+-`, `Ctrl+0` for the actual size, or **Fit**. SVG files open as XML.

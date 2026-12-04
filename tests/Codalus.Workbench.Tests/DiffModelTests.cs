@@ -147,4 +147,78 @@ public sealed class DiffModelTests
         var inline = DiffRows.Inline(rows, old, now, folds, (fold, _) => $"{fold.Count} unchanged lines");
         Assert.Equal("z   -+   z", string.Concat(inline.Lines.Select(l => l.Kind)));
     }
+
+    /// <summary>
+    /// The live pane (the side the editor owns) draws the same rows as the composed one: its own lines, with the other
+    /// side's rows above the line they come before, so the two sides stay row for row aligned.
+    /// </summary>
+    [Fact]
+    public void A_live_pane_draws_the_rows_its_composed_pane_does()
+    {
+        string[] old = ["a", "b", "c", "d"];
+        string[] now = ["a", "B", "x", "c"];
+        var rows = Rows(old, now);
+
+        var (_, composed) = DiffRows.SideBySide(rows, old, now);
+        var live = DiffRows.Live(DiffPaneSide.New, rows, now.Length);
+        Assert.Equal(Drawn(composed, now), Drawn(live, now));
+        Assert.Equal([now.Length + 1], live.Above.Keys); // the gap opposite "d" goes above no line: the file ends first
+        Assert.Empty(live.AboveLine(1));
+        Assert.Single(live.AfterEnd);
+        Assert.Equal('f', live.AfterEnd[0].Kind);
+        Assert.Equal(0, live.RowOf(1));
+        Assert.Equal(-1, live.RowOf(now.Length + 1)); // past the end
+
+        // The old file as the live side (a revision compared against the working tree, which is on the left).
+        var (left, _) = DiffRows.SideBySide(rows, old, now);
+        Assert.Equal(Drawn(left, old), Drawn(DiffRows.Live(DiffPaneSide.Old, rows, old.Length), old));
+
+        // Inline: the removed lines of each change together, above its first line, as the composed pane has them.
+        var inline = DiffRows.Live(DiffPaneSide.Inline, rows, now.Length, old);
+        Assert.Equal(Drawn(DiffRows.Inline(rows, old, now), now), Drawn(inline, now));
+        Assert.Equal("b", inline.AboveLine(2)[0].Text);
+    }
+
+    [Fact]
+    public void A_live_pane_folds_the_runs_summary_folds()
+    {
+        var old = Enumerable.Range(1, 30).Select(i => $"line {i}").ToArray();
+        var now = old.Select(l => l == "line 15" ? "LINE 15" : l).ToArray();
+        var rows = Rows(old, now);
+        var folds = DiffRows.Folds(rows);
+        string Label(DiffFold fold, bool isOld) => $"{fold.Count} unchanged lines";
+
+        var (_, composed) = DiffRows.SideBySide(rows, old, now, folds, Label);
+        var live = DiffRows.Live(DiffPaneSide.New, rows, now.Length, old, folds, Label);
+        Assert.Equal(Drawn(composed, now), Drawn(live, now));
+        Assert.Equal([new DiffLiveFold(0, 1, 11, "11 unchanged lines"), new DiffLiveFold(18, 19, 30, "12 unchanged lines")], live.Folds);
+    }
+
+    /// <summary>What a composed pane draws, row by row: each row's kind and text.</summary>
+    private static List<(char Kind, string Text)> Drawn(DiffPane pane, string[] lines)
+    {
+        var text = pane.Text.Split('\n');
+        return [.. pane.Lines.Select((line, i) => (line.Kind, text[i]))];
+    }
+
+    /// <summary>What a live pane draws: the rows above each line, the line itself, and one row for each folded run.</summary>
+    private static List<(char Kind, string Text)> Drawn(DiffLivePane pane, string[] lines)
+    {
+        var drawn = new List<(char, string)>();
+        for (var line = 1; line <= pane.Lines.Count; line++)
+        {
+            drawn.AddRange(pane.AboveLine(line).Select(a => (a.Kind, a.Text)));
+            if (pane.Folds.FirstOrDefault(f => f.FirstLine == line) is { Label: not null } fold && fold.FirstLine == line)
+            {
+                drawn.Add(('z', fold.Label));
+                line = fold.LastLine;
+                continue;
+            }
+
+            drawn.Add((pane.Lines[line - 1].Kind, lines[line - 1]));
+        }
+
+        drawn.AddRange(pane.AfterEnd.Select(a => (a.Kind, a.Text)));
+        return drawn;
+    }
 }
