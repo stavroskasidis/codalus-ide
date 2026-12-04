@@ -10,7 +10,8 @@ Hand-written notes for each release. The release pages add the list of changes, 
 
 **Fixed and changed since 1.2.0:**
 - **Fixed: an expression could time out while another thread of the program was in the middle of loading code** ([user guide](docs/user-guide/debugging.md#while-stopped)): under the Codalus debugger, an evaluation (a watch, a data tip, a property in Locals, a type proxy's view) runs only its own thread, and one that needed a lock another stopped thread held, such as the runtime's while that thread prepared a method for its first call, waited until it timed out and read "Couldn't evaluate". Now an evaluation that hasn't returned after a second lets the program's other threads run until it does, as threads initializing a class already did; a frozen thread stays frozen, and a breakpoint the others reach meanwhile doesn't stop.
-- **Newer external agents** ([user guide](docs/user-guide/ai.md#connecting-one)): the templates connect Gemini CLI 0.72.0 (it was 0.71.1) and GitHub Copilot 1.0.118 (it was 1.0.117), the ACP registry's versions on 2026-12-03.
+- **Newer external agents** ([user guide](docs/user-guide/ai.md#connecting-one)): the templates connect Claude 0.114.0 (it was 0.113.0), Codex 2.13.0 (it was 2.12.1), Gemini CLI 0.72.0 (it was 0.71.1) and GitHub Copilot 1.0.119 (it was 1.0.117), the ACP registry's versions on 2026-12-04, and the pi template installs pi's CLI 1.8.0 (it was 1.7.0).
+- **Fixed: closing a solution just as code search finished indexing it lost the index**: the next open then waited for the language host before searching. The index is now saved whenever it changed since it was last saved.
 - **Fixed: the Properties window could stay in Loading with nothing selected**: when the Solution Explorer's selection was cleared while the window loaded an item's properties, it showed "Select an item in the Solution Explorer" but kept showing that it was loading.
 
 ## 1.2.0
