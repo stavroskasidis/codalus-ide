@@ -814,6 +814,18 @@ public sealed class BuildHostIntegrationTests : IAsyncLifetime
         var watched = await OpenAsync();
         Assert.True(watched.Contains("Design-time build cache: 3 hit(s), 0 miss(es).", StringComparison.Ordinal), $"Watched:{Environment.NewLine}{watched}");
 
+        // An edit to the project file that leaves its items as they were (a property; a target conditioned on
+        // DesignTimeBuild, issue #658): the project file is stamped, so its cached result isn't served for the new file.
+        var appXml = File.ReadAllText(AppProject);
+        File.WriteAllText(AppProject, appXml.Replace("<OutputType>Exe</OutputType>", "<OutputType>Exe</OutputType><DefineConstants>$(DefineConstants);CODALUS_EDITED</DefineConstants>", StringComparison.Ordinal));
+        Assert.NotEqual(appXml, File.ReadAllText(AppProject));
+
+        // (Dated before the last restore, as the property means nothing to it: newer, the open restores, finds nothing to
+        // do, and ends with an empty batch, which OpenAsync can't tell from one still to come. MSBuild still reads it again.)
+        File.SetLastWriteTimeUtc(AppProject, File.GetLastWriteTimeUtc(assets).AddSeconds(-1));
+        var edited = await OpenAsync();
+        Assert.True(_service.CompilerInputs[AppProject].Arguments.Any(a => a.Contains("CODALUS_EDITED", StringComparison.Ordinal)), $"Edited:{Environment.NewLine}{edited}");
+
         // A new source file in Core (a glob, no project file change): Core builds again, and so do the projects that
         // reference it; asking for design-time builds bypasses the cache.
         File.WriteAllText(Path.Combine(Fixture, "src", "Core", "Added.cs"), "namespace Core; public static class Added { }");

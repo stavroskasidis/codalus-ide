@@ -10,7 +10,9 @@ namespace Codalus.Projects.Host;
 /// project file, its imports and the assets file with their sizes and timestamps. Environment variables are not part
 /// of it. <c>CODALUS_DESIGNTIME_CACHE_TRACE=&lt;folder&gt;</c> writes what each fingerprint hashed there, to compare two.
 /// An import MSBuild took from its cache as it was before the file changed on disk is stamped with the date it was read
-/// with: stamped with the file's, a design-time build of the old content was cached under the key of the new.
+/// with: stamped with the file's, a design-time build of the old content was cached under the key of the new. The project
+/// file is stamped the same way: MSBuild's <see cref="Project.Imports"/> lists the files it imports, not itself (hashed by
+/// path alone, an edit that left the items as they were, a target or a property, kept serving the old design-time build).
 /// </summary>
 internal sealed class Fingerprint
 {
@@ -47,19 +49,19 @@ internal sealed class Fingerprint
             Append(item);
         }
 
-        foreach (var import in project.Imports.Select(i => i.ImportedProject).Where(i => i.LastWriteTimeWhenRead != DateTime.MinValue))
+        foreach (var file in project.Imports.Select(i => i.ImportedProject).Prepend(project.Xml).Where(i => i.LastWriteTimeWhenRead != DateTime.MinValue))
         {
-            _read[import.FullPath] = import.LastWriteTimeWhenRead.ToUniversalTime();
+            _read[file.FullPath] = file.LastWriteTimeWhenRead.ToUniversalTime();
         }
     }
 
-    /// <summary>The imports that changed on disk since MSBuild read them, as <see cref="Finish"/> found them.</summary>
+    /// <summary>The project file and imports that changed on disk since MSBuild read them, as <see cref="Finish"/> found them.</summary>
     public List<string> Stale { get; } = [];
 
     /// <param name="restored">Further files a restore changes (M43a: a non-SDK-style project's <c>packages.config</c> and its references' hint paths).</param>
     public string Finish(IEnumerable<string> imports, string? assetsFile, IEnumerable<string>? restored = null)
     {
-        foreach (var file in imports.Order(StringComparer.OrdinalIgnoreCase))
+        foreach (var file in imports.Where(i => !string.Equals(i, _path, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase).Prepend(_path))
         {
             Stamp(file, _read.TryGetValue(file, out var read) ? read : null);
         }
