@@ -25,9 +25,17 @@ public sealed class CodeSearchIndex
     private Snapshot _snapshot = Snapshot.Empty;
     private LastMatch? _lastMatch;
     private int _generation; // counts Clear's: what was built for a closed solution isn't put back
+    private long _version; // counts the snapshots put in place: what was saved is known by its version
 
     /// <summary>Raised (on any thread) when the index changed: loaded, rebuilt or updated.</summary>
     public event EventHandler? Changed;
+
+    /// <summary>
+    /// Counts the changes to what the index holds (built, updated, loaded, cleared, its files), on any thread: a saved
+    /// index is current while this is the version it saved (ReplaceAsync puts a complete index in place off the UI
+    /// thread, before the caller can mark it unsaved).
+    /// </summary>
+    public long Version => Interlocked.Read(ref _version);
 
     /// <summary>Whether the index was read from the solution's state or built in this session.</summary>
     public bool IsLoaded => _snapshot.Loaded;
@@ -51,6 +59,7 @@ public sealed class CodeSearchIndex
         lock (_gate)
         {
             _snapshot = Snapshot.Empty;
+            Interlocked.Increment(ref _version);
             _lastMatch = null;
             _generation++;
         }
@@ -75,6 +84,7 @@ public sealed class CodeSearchIndex
             }
 
             _snapshot = built with { Files = _snapshot.Files };
+            Interlocked.Increment(ref _version);
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -128,6 +138,7 @@ public sealed class CodeSearchIndex
                 if (ReferenceEquals(_snapshot, basis))
                 {
                     _snapshot = built;
+                    Interlocked.Increment(ref _version);
                     break;
                 }
             }
@@ -167,6 +178,7 @@ public sealed class CodeSearchIndex
         lock (_gate)
         {
             _snapshot = Build(map, _snapshot.Files, loaded: true, complete: true, completedAt: DateTime.UtcNow);
+            Interlocked.Increment(ref _version);
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -192,6 +204,7 @@ public sealed class CodeSearchIndex
             }
 
             _snapshot = Build(map, _snapshot.Files, loaded: true, _snapshot.Complete, _snapshot.CompletedAt);
+            Interlocked.Increment(ref _version);
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -208,6 +221,7 @@ public sealed class CodeSearchIndex
             }
 
             _snapshot = _snapshot with { Files = files };
+            Interlocked.Increment(ref _version);
         }
     }
 
@@ -792,6 +806,7 @@ public sealed class CodeSearchIndex
             }
 
             _snapshot = Build(map, saved.Files ?? [], loaded: true, complete: false, completedAt: null);
+            Interlocked.Increment(ref _version);
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
