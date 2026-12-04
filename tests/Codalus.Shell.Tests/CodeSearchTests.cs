@@ -327,7 +327,7 @@ public sealed class CodeSearchTests
         try
         {
             await using var f = ShellFixture.Create();
-            await f.Shell.OpenSolutionAsync(solution);
+            Assert.True(await f.Shell.OpenSolutionAsync(solution, trusted: false)); // the structure is enough: no C# host index to race
             var source = Directory.EnumerateFiles(Path.Combine(root, "LanguageFeatures"), "*.cs", SearchOption.AllDirectories).First();
 
             // Complete, as the C# host's index makes it, without the shell's continuation that marks it unsaved.
