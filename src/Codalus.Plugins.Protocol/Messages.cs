@@ -56,6 +56,32 @@ public sealed record ShowInputBoxParams(string PluginId, string Title, string? P
 /// <summary>The entered text, or null when cancelled.</summary>
 public sealed record ShowInputBoxResult(string? Value);
 
+/// <summary>A dialog's button (API 1.6.0).</summary>
+public sealed record DialogButtonDto(string Id, string Text, bool IsDefault, bool IsCancel, bool IsEnabled);
+
+/// <param name="AsksOnButton">The plugin decides whether a button closes the dialog (<see cref="PluginMethods.DialogButton"/>).</param>
+public sealed record ShowDialogParams(string PluginId, string DialogId, string Title, ViewNodeDto Root, DialogButtonDto[] Buttons, double? Width, bool AsksOnButton);
+
+/// <summary>The button's id (null: cancelled) and the dialog's values by element id.</summary>
+public sealed record ShowDialogResult(string? Button, Dictionary<string, string> Values);
+
+public sealed record DialogButtonParams(string DialogId, string Button, Dictionary<string, string> Values);
+
+public sealed record DialogButtonResult(bool Close);
+
+/// <param name="DialogId">The host's id for the question, so <see cref="PluginMethods.CloseDialog"/> can close it.</param>
+/// <param name="Severity"><c>info</c>, <c>warning</c> or <c>error</c>.</param>
+public sealed record ShowMessageParams(string PluginId, string DialogId, string? Title, string Message, string? Detail, string Severity, string[] Buttons, string? DefaultButton);
+
+/// <summary>The button chosen, or null when cancelled.</summary>
+public sealed record ShowMessageResult(string? Button);
+
+public sealed record DialogIdParams(string PluginId, string DialogId);
+
+public sealed record PickFolderParams(string PluginId, string? Title, string? Folder);
+
+public sealed record PickFolderResult(string? Path);
+
 /// <summary>A plugin's task (API 1.0): <see cref="Id"/> is the host's, unique within it.</summary>
 public sealed record ProgressStartParams(string PluginId, string Id, string Title, bool Cancellable);
 
@@ -113,9 +139,18 @@ public sealed record ScmRequestParams(string ProviderId)
 {
     public string? Message { get; init; }
     public string? Path { get; init; }
+
+    /// <summary>The read-only files of <see cref="PluginMethods.ScmPrepareEdit"/> and <see cref="PluginMethods.ScmPrepareSave"/>.</summary>
+    public string[]? Paths { get; init; }
 }
 
 public sealed record ScmOriginalResult(string? Text);
+
+/// <summary>
+/// The provider's answer about read-only files (API 1.6.0): <c>default</c>, <c>writable</c>, <c>inMemory</c> or <c>refused</c>
+/// for an edit; <c>default</c>, <c>writable</c>, <c>saveAs</c> or <c>cancel</c> for a save.
+/// </summary>
+public sealed record ScmAnswerResult(string Answer);
 
 public sealed record AuthGetSessionParams(string PluginId, string ProviderId, string[] Scopes, bool CreateIfNone);
 

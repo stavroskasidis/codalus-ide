@@ -30,6 +30,25 @@ public interface IPluginPrompts
 
     /// <summary>Returns the entered text, or null when cancelled. <paramref name="browse"/>: <c>folder</c> or <c>file</c> for a path's Browse button, or null.</summary>
     Task<string?> InputAsync(string title, string? prompt, string? value, string? browse, string source, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Shows a plugin's modal dialog (API 1.6.0) until a button closes it: <paramref name="askButton"/> asks the plugin
+    /// whether a button closes it (<see cref="ShowDialogParams.AsksOnButton"/>). Its content changes come as views of its
+    /// id (<see cref="PluginManager.ViewChanged"/>), and its events go as view events.
+    /// </summary>
+    Task<ShowDialogResult> ShowDialogAsync(ShowDialogParams dialog, string source, Func<string, Dictionary<string, string>, CancellationToken, Task<bool>> askButton, CancellationToken cancellationToken) =>
+        Task.FromResult(new ShowDialogResult(null, []));
+
+    /// <summary>Asks a plugin's question in a modal dialog (API 1.6.0): the button chosen, or null.</summary>
+    Task<string?> ShowMessageAsync(ShowMessageParams message, string source, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+    /// <summary>Closes a plugin's dialog or question as cancelled (its token was cancelled).</summary>
+    void CloseDialog(string pluginId, string dialogId)
+    {
+    }
+
+    /// <summary>The OS's folder picker (API 1.6.0): the folder, or null.</summary>
+    Task<string?> PickFolderAsync(string? title, string? folder, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
 }
 
 /// <summary>
@@ -877,6 +896,13 @@ public sealed class PluginManager : IAsyncDisposable
     // ------------------------------------------------------------------ declarative views and custom editors (API 1.0)
 
     private readonly ConcurrentDictionary<string, (string PluginId, ViewNodeDto Root)> _views = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Plugins' dialogs that closed, by id, until one with the id opens again: a view/set the plugin sent before the
+    /// dialog's answer reached it can arrive after the dialog closed (notifications are dispatched apart from responses),
+    /// and must not leave the dialog's view behind.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, string> _closedDialogs = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _customEditorOwners = new(StringComparer.Ordinal);
 
     private readonly ConcurrentDictionary<string, (string PluginId, PluginFileSystem FileSystem, IDisposable Mount)> _fileSystems = new(StringComparer.Ordinal);
@@ -939,6 +965,46 @@ public sealed class PluginManager : IAsyncDisposable
     {
         var connection = SourceControlConnection(providerId) ?? throw new InvalidOperationException($"The source control provider '{providerId}' isn't running.");
         return (await connection.InvokeAsync(PluginMethods.ScmOriginal, new ScmRequestParams(providerId) { Path = path }, PluginJsonContext.Default.ScmRequestParams, PluginJsonContext.Default.ScmOriginalResult, cancellationToken).ConfigureAwait(false)).Text;
+    }
+
+    /// <summary>The provider whose root holds <paramref name="path"/> (the innermost when roots nest), or null.</summary>
+    public SourceControlInfo? SourceControlFor(string path) =>
+        _sourceControls.Values
+            .Where(s => s.Root.Length > 0 && FileSystem.FileSystems.IsUnder(path, s.Root))
+            .MaxBy(s => s.Root.Length);
+
+    /// <summary>
+    /// Asks the provider about read-only files the user started editing (API 1.6.0): <c>default</c>, <c>writable</c>,
+    /// <c>inMemory</c> or <c>refused</c>. A provider that isn't running, or fails, leaves it to the IDE (<c>default</c>).
+    /// </summary>
+    public Task<string> PrepareSourceControlEditAsync(string providerId, IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
+        AskSourceControlAsync(PluginMethods.ScmPrepareEdit, providerId, paths, cancellationToken);
+
+    /// <summary>
+    /// Asks the provider about read-only files the user is saving (API 1.6.0): <c>default</c>, <c>writable</c>,
+    /// <c>saveAs</c> or <c>cancel</c>. A provider that isn't running, or fails, leaves it to the IDE (<c>default</c>).
+    /// </summary>
+    public Task<string> PrepareSourceControlSaveAsync(string providerId, IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
+        AskSourceControlAsync(PluginMethods.ScmPrepareSave, providerId, paths, cancellationToken);
+
+    private async Task<string> AskSourceControlAsync(string method, string providerId, IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        if (SourceControlConnection(providerId) is not { } connection)
+        {
+            return "default";
+        }
+
+        try
+        {
+            var result = await connection.InvokeAsync(method, new ScmRequestParams(providerId) { Paths = [.. paths] }, PluginJsonContext.Default.ScmRequestParams, PluginJsonContext.Default.ScmAnswerResult, cancellationToken).ConfigureAwait(false);
+            return result.Answer;
+        }
+        catch (Exception ex) when (ex is JsonRpcRemoteException or JsonRpcConnectionLostException or IOException)
+        {
+            // A host from before 1.6.0 doesn't know the method; a provider that failed has said so in its log.
+            PluginLog.AppendLine($"[{providerId}] {method} failed: {ex.Message}");
+            return "default";
+        }
     }
 
     // ------------------------------------------------------------------ authentication providers (API 1.0)
@@ -1544,6 +1610,37 @@ public sealed class PluginManager : IAsyncDisposable
                 new ShowInputBoxResult(_manager.Prompts is { } prompts
                     ? await prompts.InputAsync(p.Title, p.Prompt, p.Value, p.Browse, _manager.Find(p.PluginId)?.DisplayName ?? p.PluginId, ct).ConfigureAwait(false)
                     : null));
+            connection.OnRequest(PluginMethods.ShowDialog, json.ShowDialogParams, json.ShowDialogResult, async (p, ct) =>
+            {
+                if (_manager.Prompts is not { } prompts)
+                {
+                    return new ShowDialogResult(null, []);
+                }
+
+                // The dialog is a view of its id while it's open: the plugin's view/set changes it, and its events go as view events.
+                _manager._closedDialogs.TryRemove(p.DialogId, out _);
+                _manager._views[p.DialogId] = (p.PluginId, p.Root);
+                try
+                {
+                    return await prompts.ShowDialogAsync(
+                        p,
+                        _manager.Find(p.PluginId)?.DisplayName ?? p.PluginId,
+                        async (button, values, buttonCt) => (await connection.InvokeAsync(PluginMethods.DialogButton, new DialogButtonParams(p.DialogId, button, values), json.DialogButtonParams, json.DialogButtonResult, buttonCt).ConfigureAwait(false)).Close,
+                        ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _manager._closedDialogs[p.DialogId] = p.PluginId;
+                    _manager._views.TryRemove(p.DialogId, out _);
+                }
+            });
+            connection.OnRequest(PluginMethods.ShowMessage, json.ShowMessageParams, json.ShowMessageResult, async (p, ct) =>
+                new ShowMessageResult(_manager.Prompts is { } prompts
+                    ? await prompts.ShowMessageAsync(p, _manager.Find(p.PluginId)?.DisplayName ?? p.PluginId, ct).ConfigureAwait(false)
+                    : null));
+            connection.OnNotification(PluginMethods.CloseDialog, json.DialogIdParams, p => _manager.Prompts?.CloseDialog(p.PluginId, p.DialogId));
+            connection.OnRequest(PluginMethods.PickFolder, json.PickFolderParams, json.PickFolderResult, async (p, ct) =>
+                new PickFolderResult(_manager.Prompts is { } prompts ? await prompts.PickFolderAsync(p.Title, p.Folder, ct).ConfigureAwait(false) : null));
             connection.OnNotification(PluginMethods.ProgressStart, json.ProgressStartParams, p =>
             {
                 var source = _manager.Find(p.PluginId)?.DisplayName ?? p.PluginId;
@@ -1638,6 +1735,11 @@ public sealed class PluginManager : IAsyncDisposable
             });
             connection.OnNotification(PluginMethods.ViewSet, json.ViewSetParams, p =>
             {
+                if (_manager._closedDialogs.TryGetValue(p.ViewId, out var closedBy) && closedBy == p.PluginId)
+                {
+                    return; // a closed dialog's late update
+                }
+
                 _manager._views[p.ViewId] = (p.PluginId, p.Root);
                 _manager.ViewChanged?.Invoke(_manager, p.ViewId);
             });

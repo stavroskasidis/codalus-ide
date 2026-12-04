@@ -36,6 +36,15 @@ public sealed class DeclarativeView : UserControl
     /// </summary>
     public Func<string, IReadOnlyList<int>, ContextMenu?>? RowMenu { get; set; }
 
+    /// <summary>The space around the content (a dialog's lines its content up with its title).</summary>
+    public Thickness ContentPadding { get; set; } = new(12);
+
+    /// <summary>
+    /// What the user typed, checked or picked since the plugin last set each of those values, by element id: a text box's
+    /// text, a check box's or a tree item's <c>true</c> or <c>false</c>, a drop-down's option (a dialog's values, plugin API 1.6.0).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Typed => _typed;
+
     /// <summary>The empty state while the plugin hasn't set its view yet.</summary>
     public string EmptyText { get; set; } = Localizer.Get("msg.declarativeView.loading", "Loading…");
 
@@ -63,7 +72,7 @@ public sealed class DeclarativeView : UserControl
 
             ((ScrollViewer)Content!).Content = value is null
                 ? new TextBlock { Text = EmptyText, Classes = { "emptyState" } }
-                : new Border { Padding = new Thickness(12), Child = Build(value) };
+                : new Border { Padding = ContentPadding, Child = Build(value) };
         }
     }
 
@@ -71,7 +80,7 @@ public sealed class DeclarativeView : UserControl
     {
         if (node.Id is { } id)
         {
-            values[id] = node.Value;
+            values[id] = node.Checked is { } isChecked && node.Kind is "checkbox" or "item" ? (isChecked ? "true" : "false") : node.Value;
         }
 
         foreach (var child in node.Children ?? [])
@@ -118,6 +127,24 @@ public sealed class DeclarativeView : UserControl
     /// </summary>
     private Panel Stack(ViewNodeDto node)
     {
+        if (node.Orientation == "horizontal" && node.Children?.Any(c => c.Kind == "textbox") == true)
+        {
+            // A text box with a Browse… button beside it (plugin API 1.6.0): the text boxes share the room the rest leave.
+            var grid = new Grid();
+            var children = node.Children;
+            for (var i = 0; i < children.Count; i++)
+            {
+                grid.ColumnDefinitions.Add(new ColumnDefinition(children[i].Kind == "textbox" ? GridLength.Star : GridLength.Auto));
+                var built = Build(children[i]);
+                built.Margin = new Thickness(0, 0, i == children.Count - 1 ? 0 : 8, 4);
+                built.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(built, i);
+                grid.Children.Add(built);
+            }
+
+            return grid;
+        }
+
         if (node.Orientation == "horizontal")
         {
             var row = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -152,6 +179,9 @@ public sealed class DeclarativeView : UserControl
                 break;
             case "muted":
                 text.Classes.Add("muted");
+                break;
+            case "error":
+                text.Classes.Add("error"); // plugin API 1.6.0: what's wrong with a dialog's values
                 break;
             case "code":
                 text.FontFamily = new FontFamily("Cascadia Mono, Consolas, Menlo, monospace");
@@ -237,21 +267,40 @@ public sealed class DeclarativeView : UserControl
 
     private CheckBox CheckBox(ViewNodeDto node)
     {
-        var box = new CheckBox { Content = node.Text, IsChecked = node.Checked == true };
-        box.IsCheckedChanged += (_, _) => Raise(node.Id ?? string.Empty, "change", box.IsChecked == true ? "true" : "false");
+        // A box the user changed stays as they left it when the plugin sets the view again without changing it (API 1.6.0).
+        var id = node.Id ?? string.Empty;
+        var box = new CheckBox { Content = node.Text, IsChecked = _typed.TryGetValue(id, out var typed) ? typed == "true" : node.Checked == true };
+        box.IsCheckedChanged += (_, _) =>
+        {
+            var value = box.IsChecked == true ? "true" : "false";
+            if (id.Length > 0)
+            {
+                _typed[id] = value;
+            }
+
+            Raise(id, "change", value);
+        };
         return box;
     }
 
     private ComboBox Dropdown(ViewNodeDto node)
     {
         var options = node.Options ?? [];
-        var box = new ComboBox { ItemsSource = options, SelectedIndex = node.Value is { } selected ? Array.IndexOf(options, selected) : -1, MinWidth = 160 };
+        var id = node.Id ?? string.Empty;
+        var shown = _typed.TryGetValue(id, out var typed) ? typed : node.Value;
+        var box = new ComboBox { ItemsSource = options, SelectedIndex = shown is { } selected ? Array.IndexOf(options, selected) : -1, MinWidth = 160 };
         Avalonia.Automation.AutomationProperties.SetName(box, node.Id);
         box.SelectionChanged += (_, _) =>
         {
-            if (box.SelectedItem is string value && value != node.Value)
+            if (box.SelectedItem is string value && value != shown)
             {
-                Raise(node.Id ?? string.Empty, "change", value);
+                shown = value;
+                if (id.Length > 0)
+                {
+                    _typed[id] = value;
+                }
+
+                Raise(id, "change", value);
             }
         };
         return box;
@@ -386,6 +435,29 @@ public sealed class DeclarativeView : UserControl
         TreeViewItem Item(ViewNodeDto item)
         {
             var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            CheckBox? check = null;
+            if (item.Checked is { } isChecked && item.Id is { } itemId)
+            {
+                // A check box before the item (plugin API 1.6.0): Check Out's files. Space checks the selected items.
+                check = new CheckBox
+                {
+                    IsChecked = _typed.TryGetValue(itemId, out var typed) ? typed == "true" : isChecked,
+                    IsEnabled = !item.Disabled,
+                    IsTabStop = false,
+                    MinWidth = 0,
+                    Padding = default,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                Avalonia.Automation.AutomationProperties.SetName(check, item.Text ?? itemId);
+                check.IsCheckedChanged += (_, _) =>
+                {
+                    var value = check.IsChecked == true ? "true" : "false";
+                    _typed[itemId] = value;
+                    Raise(itemId, "change", value);
+                };
+                header.Children.Add(check);
+            }
+
             if (IconKind(item.Icon) is { } kind)
             {
                 header.Children.Add(new Icon { Kind = kind, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center });
@@ -397,7 +469,7 @@ public sealed class DeclarativeView : UserControl
                 header.Children.Add(new TextBlock { Text = description, Classes = { "muted" }, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
             }
 
-            var control = new TreeViewItem { Header = header, IsExpanded = item.Expanded ?? true };
+            var control = new TreeViewItem { Header = header, IsExpanded = item.Expanded ?? true, Tag = check };
             Avalonia.Automation.AutomationProperties.SetName(control, item.Text ?? item.Id ?? string.Empty);
             flat.Add((item, control));
             foreach (var child in item.Children ?? [])
@@ -440,12 +512,30 @@ public sealed class DeclarativeView : UserControl
             }
         }
 
-        tree.DoubleTapped += (_, _) => Activate();
+        tree.DoubleTapped += (_, e) =>
+        {
+            if ((e.Source as Visual)?.FindAncestorOfType<CheckBox>(includeSelf: true) is null)
+            {
+                Activate();
+            }
+        };
         tree.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter)
             {
                 Activate();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.None
+                && flat.Where(x => tree.SelectedItems.Contains(x.Control) && x.Control.Tag is CheckBox { IsEffectivelyEnabled: true }).Select(x => (CheckBox)x.Control.Tag!).ToList() is [var firstBox, ..] boxes)
+            {
+                // Space checks the selected items, or unchecks them when the first is checked.
+                var check = firstBox.IsChecked != true;
+                foreach (var box in boxes)
+                {
+                    box.IsChecked = check;
+                }
+
                 e.Handled = true;
             }
         };

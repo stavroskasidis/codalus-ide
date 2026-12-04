@@ -31,6 +31,11 @@ A protocol major mismatch in `initialize` is an error. On a minor mismatch, both
 | `window/showNotification` | host → shell | request | `{pluginId, severity: info\|warning\|error, message, actions: string[]}` → `{action?: string}`, resolved when the user picks an action or dismisses |
 | `window/showQuickPick` | host → shell | request | `{pluginId, items: [{label, description?, detail?}], placeholder?}` → `{index?: number}` (null when cancelled). Since API 0.1.1. |
 | `window/showInputBox` | host → shell | request | `{pluginId, title, prompt?, value?, browse?}` → `{value?: string}` (null when cancelled). Since API 0.1.1; `browse` (`folder` or `file`: the text is a path, with a Browse button) since API 1.1.0. |
+| `window/showDialog` | host → shell | request | `{pluginId, dialogId, title, root: viewNode, buttons: [{id, text, isDefault, isCancel, isEnabled}], width?, asksOnButton}` → `{button?, values: {id: value}}` (`button` null when cancelled). While it's open, `dialogId` is a view's id (`view/set`, `view/event`). Since 1.6.0. |
+| `dialog/button` | shell → host | request | `{dialogId, button, values}` → `{close}`: a button of a dialog with `asksOnButton` was pressed; false keeps it open. Since 1.6.0. |
+| `window/showMessage` | host → shell | request | `{pluginId, dialogId, title?, message, detail?, severity: info\|warning\|error, buttons: string[], defaultButton?}` → `{button?}`: a question in a dialog. Since 1.6.0. |
+| `window/closeDialog` | host → shell | notification | `{pluginId, dialogId}`: closes a dialog or question as cancelled (its token was cancelled). Since 1.6.0. |
+| `window/pickFolder` | host → shell | request | `{pluginId, title?, folder?}` → `{path?}`: the OS's folder picker. Since 1.6.0. |
 | `output/append` | host → shell | notification | `{pluginId, channel, text}` (channels are created on first use) |
 | `output/clear` | host → shell | notification | `{pluginId, channel}` |
 | `output/show` | host → shell | notification | `{pluginId, channel}` |
@@ -166,7 +171,7 @@ Progress, declarative views and custom editors ([plugins.md](plugins.md#progress
 | `customEditor/close` | shell → host | notification | `{viewId}` |
 | `customEditor/setText` | host → shell | notification | `{pluginId, viewId, text}`: the document's new text (it shows as modified) |
 
-A view node is `{kind, id?, text?, style?, value?, placeholder?, checked?, disabled, options?, columns?, rows?: string[][], rowIds?: string[], rowContexts?: string[], multiSelect, children?, orientation?, description?, icon?, context?, expanded?}`, `kind` one of `stack`, `text`, `button`, `textbox`, `checkbox`, `dropdown`, `table`, `toolbar` and `separator`, and since 1.5.0 `tree` (its `children` are `item`s, each with its own `children`) and `menubutton` (its `children` are buttons and separators); a `button`'s `style` may be `link`, a `textbox`'s `multiline` (Ctrl+Enter sends a `submit` event). A `table`'s `value` is the index of its selected row (since 1.1), or with `multiSelect` its selected rows' indexes, comma-separated (since 1.4.0), so a view set again keeps its selection; `rowIds` and `rowContexts` are what its row menu's commands (`view/row`) get and its when-clauses read, and a multi-select table's `select` event has the selected indexes as its `value`.
+A view node is `{kind, id?, text?, style?, value?, placeholder?, checked?, disabled, options?, columns?, rows?: string[][], rowIds?: string[], rowContexts?: string[], multiSelect, children?, orientation?, description?, icon?, context?, expanded?}`, `kind` one of `stack`, `text`, `button`, `textbox`, `checkbox`, `dropdown`, `table`, `toolbar` and `separator`, and since 1.5.0 `tree` (its `children` are `item`s, each with its own `children`, and since 1.6.0 a `checked` item has a check box) and `menubutton` (its `children` are buttons and separators); a `button`'s `style` may be `link`, a `textbox`'s `multiline` (Ctrl+Enter sends a `submit` event). A `table`'s `value` is the index of its selected row (since 1.1), or with `multiSelect` its selected rows' indexes, comma-separated (since 1.4.0), so a view set again keeps its selection; `rowIds` and `rowContexts` are what its row menu's commands (`view/row`) get and its when-clauses read, and a multi-select table's `select` event has the selected indexes as its `value`.
 
 File system providers:
 
@@ -204,6 +209,8 @@ Source control providers:
 | `scm/unregister` | host → shell | notification | `{pluginId, providerId, label, root}` |
 | `scm/accept` | shell → host | request | `{providerId, message}` → `{}` |
 | `scm/original` | shell → host | request | `{providerId, path}` → `{text?}` |
+| `scm/prepareEdit` | shell → host | request | `{providerId, paths}` → `{answer: default\|writable\|inMemory\|refused}`: files read-only on disk the user started editing. Since 1.6.0. |
+| `scm/prepareSave` | shell → host | request | `{providerId, paths}` → `{answer: default\|writable\|saveAs\|cancel}`: files read-only on disk being saved. Since 1.6.0. |
 
 ## Errors
 

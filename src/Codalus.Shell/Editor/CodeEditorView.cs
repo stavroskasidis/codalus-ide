@@ -29,6 +29,8 @@ public sealed class CodeEditorView : UserControl, IPaneView
     private readonly ComboBox _context = new() { MinWidth = 140, Margin = new Thickness(4, 2) };
     private readonly Border _contextBar;
     private readonly Border _largeFileBar;
+    private readonly Border _readOnlyBar;
+    private readonly TextBlock _readOnlyText = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly Popup _hover = new() { IsLightDismissEnabled = true };
     private readonly Popup _exception = new() { IsLightDismissEnabled = true };
     private PeekPresenter? _peek;
@@ -86,6 +88,40 @@ public sealed class CodeEditorView : UserControl, IPaneView
             IsVisible = document.Model.IsLarge,
         };
         _largeFileBar.Bind(Border.BorderBrushProperty, this.GetResourceObservable("Shell.Border"));
+
+        // A file read-only on disk, edited (plugin API 1.6.0's read-only handling): the edits stay in the editor until the
+        // file is made writable, by its source control or by Make Writable here; saving asks first.
+        var makeWritable = new Button { Content = Localizer.Get("msg.editor.makeWritable", "Make Writable"), Classes = { "link" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        makeWritable.Click += (_, _) =>
+        {
+            try
+            {
+                _document.Model.MakeWritable();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _readOnlyText.Text = Localizer.Format("msg.editor.couldNotMakeWritable", "Could not make {0} writable: {1}", _document.Model.Name, ex.Message);
+            }
+        };
+        DockPanel.SetDock(makeWritable, Avalonia.Controls.Dock.Right);
+        _readOnlyBar = new Border
+        {
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Padding = new Thickness(8, 3),
+            Child = new DockPanel
+            {
+                Children =
+                {
+                    makeWritable,
+                    new Icon { Kind = "lock", Width = 14, Height = 14, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, [DockPanel.DockProperty] = Avalonia.Controls.Dock.Left },
+                    _readOnlyText,
+                },
+            },
+            IsVisible = false,
+        };
+        AutomationProperties.SetName(_readOnlyBar, Localizer.Get("msg.editor.readOnlyFile", "This file is read-only"));
+        _readOnlyBar.Bind(Border.BorderBrushProperty, this.GetResourceObservable("Shell.Border"));
+        UpdateReadOnlyBar();
         _lightbulb.Click += (_, _) => _ = _services.ShowCodeActionsAsync();
         AutomationProperties.SetName(_lightbulb, Localizer.Get("msg.editor.showQuickActions", "Show quick actions (Ctrl+.)"));
         ToolTip.SetTip(_lightbulb, Localizer.Get("msg.editor.quickActions", "Quick actions (Ctrl+.)"));
@@ -99,6 +135,8 @@ public sealed class CodeEditorView : UserControl, IPaneView
         DockPanel.SetDock(_contextBar, Avalonia.Controls.Dock.Top);
         DockPanel.SetDock(_navigationBar, Avalonia.Controls.Dock.Top);
         DockPanel.SetDock(_largeFileBar, Avalonia.Controls.Dock.Top);
+        DockPanel.SetDock(_readOnlyBar, Avalonia.Controls.Dock.Top);
+        layout.Children.Add(_readOnlyBar);
         layout.Children.Add(_largeFileBar);
         layout.Children.Add(_contextBar);
         layout.Children.Add(_navigationBar);
@@ -144,6 +182,10 @@ public sealed class CodeEditorView : UserControl, IPaneView
         {
             Ui.Post(UpdateMarkdownPreview);
         }
+        else if (e.PropertyName == nameof(CodeDocument.ShowsReadOnlyBar))
+        {
+            Ui.Post(UpdateReadOnlyBar);
+        }
     }
 
     public TextEditor Editor => _primary?.Editor ?? throw new InvalidOperationException("The view is not attached.");
@@ -156,6 +198,21 @@ public sealed class CodeEditorView : UserControl, IPaneView
 
     /// <summary>The type and member drop-downs (tests).</summary>
     public NavigationBar NavigationBar => _navigationBar;
+
+    /// <summary>Shows the bar saying the file is read-only while the document is edited and its file still is.</summary>
+    private void UpdateReadOnlyBar()
+    {
+        var shows = _document.Model.ShowsReadOnlyBar;
+        if (shows && !_readOnlyBar.IsVisible)
+        {
+            _readOnlyText.Text = Localizer.Get("msg.editor.readOnlyFileEdited", "This file is read-only. Your changes stay in the editor until it is made writable; saving asks first.");
+        }
+
+        _readOnlyBar.IsVisible = shows;
+    }
+
+    /// <summary>Whether the bar saying the file is read-only shows (tests).</summary>
+    internal bool ShowsReadOnlyBar => _readOnlyBar.IsVisible;
 
     /// <summary>Whether the bar saying the file opened in large-file mode shows (tests).</summary>
     internal bool ShowsLargeFileBar => _largeFileBar.IsVisible;

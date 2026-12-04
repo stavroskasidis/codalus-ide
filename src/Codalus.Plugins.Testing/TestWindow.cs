@@ -169,6 +169,8 @@ public sealed class TestWindow : IWindow
     private readonly ConcurrentDictionary<string, ICustomEditorProvider> _customEditors = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _customEditorTexts = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<ProgressRecord> _progress = new();
+    private readonly ConcurrentQueue<TestDialog> _dialogs = new();
+    private readonly ConcurrentQueue<ShownMessage> _messages = new();
     private int _nextEditor;
 
     internal TestWindow(TestCommands commands) => _commands = commands;
@@ -181,6 +183,28 @@ public sealed class TestWindow : IWindow
 
     /// <summary>Answers an input box (default: null, as if cancelled).</summary>
     public Func<InputBoxOptions, string?> InputBoxResponder { get; set; } = _ => null;
+
+    /// <summary>
+    /// Acts in a dialog the plugin shows (plugin API 1.6.0), as the user would, and presses one of its buttons. A dialog the
+    /// responder leaves open is cancelled. Default: cancel.
+    /// </summary>
+    public Func<TestDialog, Task> DialogResponder { get; set; } = dialog =>
+    {
+        dialog.Cancel();
+        return Task.CompletedTask;
+    };
+
+    /// <summary>Answers a question of <see cref="ShowMessageAsync"/> (default: null, as if cancelled).</summary>
+    public Func<MessageOptions, string?> MessageResponder { get; set; } = _ => null;
+
+    /// <summary>Picks a folder for <see cref="PickFolderAsync"/>: from the title and the folder it opens at (default: none).</summary>
+    public Func<string?, string?, string?> FolderPicker { get; set; } = (_, _) => null;
+
+    /// <summary>The dialogs shown, in order.</summary>
+    public IReadOnlyList<TestDialog> Dialogs => [.. _dialogs];
+
+    /// <summary>The questions asked, in order, with their answers.</summary>
+    public IReadOnlyList<ShownMessage> Messages => [.. _messages];
 
     /// <summary>The notifications shown, in order.</summary>
     public IReadOnlyList<ShownNotification> Notifications => [.. _notifications];
@@ -232,6 +256,39 @@ public sealed class TestWindow : IWindow
         Task.FromResult(InputBoxResponder(options));
 
     /// <inheritdoc/>
+    public async Task<DialogResult> ShowDialogAsync(DialogOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _views[options.Id] = options.Content;
+        var dialog = new TestDialog(this, options);
+        _dialogs.Enqueue(dialog);
+        try
+        {
+            await DialogResponder(dialog).ConfigureAwait(false);
+            dialog.Cancel(); // left open: cancelled
+            return await dialog.Result.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            dialog.Closed();
+            _views.TryRemove(options.Id, out _);
+        }
+    }
+
+    /// <inheritdoc/>
+    public Task<string?> ShowMessageAsync(MessageOptions options, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        var chosen = MessageResponder(options);
+        _messages.Enqueue(new ShownMessage(options, chosen));
+        return Task.FromResult(chosen);
+    }
+
+    /// <inheritdoc/>
+    public Task<string?> PickFolderAsync(string? title = null, string? folder = null, CancellationToken cancellationToken = default) =>
+        Task.FromResult(FolderPicker(title, folder));
+
+    /// <inheritdoc/>
     public async Task<T> WithProgressAsync<T>(string title, Func<IProgress<ProgressReport>, CancellationToken, Task<T>> work, bool cancellable = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(work);
@@ -257,6 +314,8 @@ public sealed class TestWindow : IWindow
         _viewHandlers[viewId] = handler;
         return new Registration(() => _viewHandlers.TryRemove(viewId, out _));
     }
+
+    internal bool HasViewHandler(string viewId) => _viewHandlers.ContainsKey(viewId);
 
     /// <summary>Acts in a declarative view, as the user would: a click, a change, a table row selected or activated.</summary>
     public Task RaiseViewEventAsync(string viewId, ViewEvent viewEvent, CancellationToken cancellationToken = default) =>

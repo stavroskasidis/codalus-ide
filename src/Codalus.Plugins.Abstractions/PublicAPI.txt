@@ -100,6 +100,44 @@ class Codalus.Plugins.DeviceCode
   UserCode { get; init; } : System.String
   VerificationUri { get; init; } : System.String
   VerificationUriComplete { get; init; } : System.String?
+class Codalus.Plugins.DialogButton
+  .ctor(System.String Id, System.String Text)
+  Cancel { get; } : Codalus.Plugins.DialogButton
+  Deconstruct(out System.String Id, out System.String Text) -> System.Void
+  Equals(Codalus.Plugins.DialogButton? other) -> System.Boolean
+  Equals(System.Object? obj) -> System.Boolean
+  GetHashCode() -> System.Int32
+  Id { get; init; } : System.String
+  IsCancel { get; init; } : System.Boolean
+  IsDefault { get; init; } : System.Boolean
+  IsEnabled { get; init; } : System.Boolean
+  Ok { get; } : Codalus.Plugins.DialogButton
+  Text { get; init; } : System.String
+  ToString() -> System.String
+class Codalus.Plugins.DialogOptions
+  .ctor(System.String Id, System.String Title, Codalus.Plugins.ViewNode Content)
+  Buttons { get; init; } : System.Collections.Generic.IReadOnlyList<Codalus.Plugins.DialogButton>
+  Content { get; init; } : Codalus.Plugins.ViewNode
+  Deconstruct(out System.String Id, out System.String Title, out Codalus.Plugins.ViewNode Content) -> System.Void
+  Equals(Codalus.Plugins.DialogOptions? other) -> System.Boolean
+  Equals(System.Object? obj) -> System.Boolean
+  GetHashCode() -> System.Int32
+  Id { get; init; } : System.String
+  OnButton { get; init; } : System.Func<Codalus.Plugins.DialogResult, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Boolean>>?
+  Title { get; init; } : System.String
+  ToString() -> System.String
+  Width { get; init; } : System.Nullable<System.Double>
+class Codalus.Plugins.DialogResult
+  .ctor(System.String? Button, System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Values)
+  Button { get; init; } : System.String?
+  Deconstruct(out System.String? Button, out System.Collections.Generic.IReadOnlyDictionary<System.String, System.String> Values) -> System.Void
+  Equals(Codalus.Plugins.DialogResult? other) -> System.Boolean
+  Equals(System.Object? obj) -> System.Boolean
+  GetHashCode() -> System.Int32
+  IsChecked(System.String elementId) -> System.Boolean
+  ToString() -> System.String
+  Value(System.String elementId) -> System.String?
+  Values { get; init; } : System.Collections.Generic.IReadOnlyDictionary<System.String, System.String>
 class Codalus.Plugins.DirectoryEntry
   .ctor(System.String Name, System.Boolean IsDirectory, System.Int64 Size, System.DateTimeOffset Modified)
   Deconstruct(out System.String Name, out System.Boolean IsDirectory, out System.Int64 Size, out System.DateTimeOffset Modified) -> System.Void
@@ -297,6 +335,8 @@ interface Codalus.Plugins.ISourceControl
 interface Codalus.Plugins.ISourceControlProvider
   AcceptAsync(System.String message, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
   GetOriginalAsync(System.String path, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<System.String?>
+  PrepareEditAsync(System.Collections.Generic.IReadOnlyList<System.String> paths, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Codalus.Plugins.ReadOnlyEditAnswer>
+  PrepareSaveAsync(System.Collections.Generic.IReadOnlyList<System.String> paths, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<Codalus.Plugins.ReadOnlySaveAnswer>
 interface Codalus.Plugins.IStatusBarItem
   Command { get; set; } : System.String?
   Hide() -> System.Void
@@ -346,13 +386,16 @@ interface Codalus.Plugins.IWindow
   CreateOutputChannel(System.String name) -> Codalus.Plugins.IOutputChannel
   CreateStatusBarItem(System.String id, Codalus.Plugins.StatusBarAlignment alignment = Left, System.Int32 priority = 0) -> Codalus.Plugins.IStatusBarItem
   OnViewEvent(System.String viewId, System.Func<Codalus.Plugins.ViewEvent, System.Threading.CancellationToken, System.Threading.Tasks.Task> handler) -> System.IDisposable
+  PickFolderAsync(System.String? title = null, System.String? folder = null, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<System.String?>
   RegisterCustomEditor(System.String viewType, Codalus.Plugins.ICustomEditorProvider provider) -> System.IDisposable
   RegisterTreeDataProvider<T>(System.String viewId, Codalus.Plugins.ITreeDataProvider<T> provider) -> System.IDisposable
   SetCustomEditorText(System.String viewId, System.String text) -> System.Void
   SetMarkdown(System.String viewId, System.String markdown) -> System.Void
   SetToolbarItem(System.String id, Codalus.Plugins.ToolbarItemState state) -> System.Void
   SetView(System.String viewId, Codalus.Plugins.ViewNode root) -> System.Void
+  ShowDialogAsync(Codalus.Plugins.DialogOptions options, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<Codalus.Plugins.DialogResult>
   ShowInputBoxAsync(Codalus.Plugins.InputBoxOptions options, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<System.String?>
+  ShowMessageAsync(Codalus.Plugins.MessageOptions options, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<System.String?>
   ShowNotificationAsync(Codalus.Plugins.NotificationSeverity severity, System.String message, System.Collections.Generic.IReadOnlyList<System.String>? actions = null, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<System.String?>
   ShowQuickPickAsync(System.Collections.Generic.IReadOnlyList<Codalus.Plugins.QuickPickItem> items, System.String? placeholder = null, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<Codalus.Plugins.QuickPickItem?>
   WithProgressAsync<T>(System.String title, System.Func<System.IProgress<Codalus.Plugins.ProgressReport>, System.Threading.CancellationToken, System.Threading.Tasks.Task<T?>> work, System.Boolean cancellable = False, System.Threading.CancellationToken cancellationToken = null) -> System.Threading.Tasks.Task<T?>
@@ -390,6 +433,19 @@ class Codalus.Plugins.LineCoverage
   GetHashCode() -> System.Int32
   Hits { get; init; } : System.Int32
   Line { get; init; } : System.Int32
+  ToString() -> System.String
+class Codalus.Plugins.MessageOptions
+  .ctor(System.String Message, System.Collections.Generic.IReadOnlyList<System.String> Buttons)
+  Buttons { get; init; } : System.Collections.Generic.IReadOnlyList<System.String>
+  Deconstruct(out System.String Message, out System.Collections.Generic.IReadOnlyList<System.String> Buttons) -> System.Void
+  DefaultButton { get; init; } : System.String?
+  Detail { get; init; } : System.String?
+  Equals(Codalus.Plugins.MessageOptions? other) -> System.Boolean
+  Equals(System.Object? obj) -> System.Boolean
+  GetHashCode() -> System.Int32
+  Message { get; init; } : System.String
+  Severity { get; init; } : Codalus.Plugins.NotificationSeverity
+  Title { get; init; } : System.String?
   ToString() -> System.String
 class Codalus.Plugins.MethodCoverage
   .ctor(System.String Assembly, System.String? Namespace, System.String Class, System.String Method, System.String? Uri, System.Int32 Line, System.Int32 LinesCovered, System.Int32 LinesTotal, System.Int32 BranchesCovered, System.Int32 BranchesTotal)
@@ -459,7 +515,7 @@ class Codalus.Plugins.ParameterOutline
   Type { get; init; } : System.String
 static class Codalus.Plugins.PluginApi
   DeprecationDiagnostic : System.String = CODALUS0001
-  Version : System.String = 1.5.0
+  Version : System.String = 1.6.0
 class Codalus.Plugins.PluginInfo
   .ctor(System.String Id, System.String Version, System.String InstallPath)
   Deconstruct(out System.String Id, out System.String Version, out System.String InstallPath) -> System.Void
@@ -708,6 +764,16 @@ class Codalus.Plugins.QuickPickItem
   Label { get; init; } : System.String
   Tag { get; init; } : System.Object?
   ToString() -> System.String
+enum Codalus.Plugins.ReadOnlyEditAnswer
+  Default = 0
+  InMemory = 2
+  Refused = 3
+  Writable = 1
+enum Codalus.Plugins.ReadOnlySaveAnswer
+  Cancel = 3
+  Default = 0
+  SaveAs = 2
+  Writable = 1
 class Codalus.Plugins.ReviewComment
   .ctor(System.String Author, System.String Body, System.DateTimeOffset CreatedAt)
   Author { get; init; } : System.String

@@ -13,6 +13,33 @@ namespace Codalus.Shell.Tests;
 /// </summary>
 public sealed class DeclarativeViewTests
 {
+    [AvaloniaFact]
+    public void A_row_with_a_text_box_gives_it_the_width_the_rest_leave()
+    {
+        // A path with a Browse… button beside it (plugin API 1.6.0): a wrapping row left the text box as narrow as its text.
+        var view = new Controls.DeclarativeView
+        {
+            Root = new ViewNodeDto("stack")
+            {
+                Orientation = "horizontal",
+                Children = [new ViewNodeDto("textbox") { Id = "folder", Value = "$/" }, new ViewNodeDto("button") { Id = "browse", Text = "Browse…" }],
+            },
+        };
+        var window = new Window { Width = 500, Height = 200, Content = view };
+        window.Show();
+        try
+        {
+            window.UpdateLayout();
+            var box = view.GetVisualDescendants().OfType<TextBox>().Single();
+            var button = view.GetVisualDescendants().OfType<Button>().Single();
+            Assert.True(box.Bounds.Width > 300, $"The text box is {box.Bounds.Width} wide.");
+            Assert.True(box.TranslatePoint(new Avalonia.Point(box.Bounds.Width, 0), view)!.Value.X <= button.TranslatePoint(default, view)!.Value.X);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
 
     [AvaloniaFact]
     public async Task A_custom_editor_shows_the_plugins_view_and_saves_its_text()

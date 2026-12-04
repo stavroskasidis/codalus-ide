@@ -52,6 +52,9 @@ public interface IShellWindow
     /// <summary>Asks for a folder (null: cancelled).</summary>
     Task<string?> PickFolderAsync(string title);
 
+    /// <summary>Asks for a folder, starting in <paramref name="folder"/> where it exists (null: cancelled).</summary>
+    Task<string?> PickFolderAsync(string title, string? folder) => PickFolderAsync(title);
+
     /// <summary>The window's native handle (an <c>HWND</c> on Windows), which owns another process's dialogs (#461); zero for none.</summary>
     IntPtr NativeHandle => IntPtr.Zero;
 }
@@ -396,6 +399,9 @@ public sealed partial class ShellHost : IAsyncDisposable
     public DocumentSwitcherViewModel Switcher { get; } = new();
 
     public DialogViewModel Dialogs { get; }
+
+    /// <summary>Plugins' modal dialogs and questions (plugin API 1.6.0), stacked under <see cref="Dialogs"/>.</summary>
+    public PluginDialogsViewModel PluginDialogs { get; } = new();
 
     public StatusBarViewModel StatusBar { get; }
 

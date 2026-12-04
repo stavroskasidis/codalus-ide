@@ -81,6 +81,25 @@ internal sealed class PluginHostServer : IAsyncDisposable
         });
         _connection.OnRequest(PluginMethods.ScmOriginal, json.ScmRequestParams, json.ScmOriginalResult, async (p, ct) =>
             new ScmOriginalResult(await SourceControl(p).GetOriginalAsync(p.Path ?? string.Empty, ct).ConfigureAwait(false)));
+        _connection.OnRequest(PluginMethods.ScmPrepareEdit, json.ScmRequestParams, json.ScmAnswerResult, async (p, ct) =>
+            new ScmAnswerResult((await SourceControl(p).PrepareEditAsync(p.Paths ?? [], ct).ConfigureAwait(false)) switch
+            {
+                ReadOnlyEditAnswer.Writable => "writable",
+                ReadOnlyEditAnswer.InMemory => "inMemory",
+                ReadOnlyEditAnswer.Refused => "refused",
+                _ => "default",
+            }));
+        _connection.OnRequest(PluginMethods.ScmPrepareSave, json.ScmRequestParams, json.ScmAnswerResult, async (p, ct) =>
+            new ScmAnswerResult((await SourceControl(p).PrepareSaveAsync(p.Paths ?? [], ct).ConfigureAwait(false)) switch
+            {
+                ReadOnlySaveAnswer.Writable => "writable",
+                ReadOnlySaveAnswer.SaveAs => "saveAs",
+                ReadOnlySaveAnswer.Cancel => "cancel",
+                _ => "default",
+            }));
+        _connection.OnRequest(PluginMethods.DialogButton, json.DialogButtonParams, json.DialogButtonResult, async (p, ct) =>
+            new DialogButtonResult(!_dialogButtons.TryGetValue(p.DialogId, out var onButton)
+                || await onButton(new DialogResult(p.Button, p.Values ?? []), ct).ConfigureAwait(false)));
         _connection.OnRequest(PluginMethods.AuthGetSessions, json.AuthRequestParams, json.AuthSessionsResult, async (p, ct) =>
             new AuthSessionsResult([.. (await Authentication(p).GetSessionsAsync(p.Scopes, ct).ConfigureAwait(false)).Select(ToDto)]));
         _connection.OnRequest(PluginMethods.AuthCreateSession, json.AuthRequestParams, json.AuthSessionResult, async (p, ct) =>
@@ -447,6 +466,15 @@ internal sealed class PluginHostServer : IAsyncDisposable
         {
             throw new JsonRpcHandlerException(FsErrors.Failed, ex.Message);
         }
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Func<DialogResult, CancellationToken, Task<bool>>> _dialogButtons = new(StringComparer.Ordinal);
+
+    /// <summary>A dialog's <see cref="DialogOptions.OnButton"/>, while it's open.</summary>
+    internal IDisposable RegisterDialogButton(string dialogId, Func<DialogResult, CancellationToken, Task<bool>> onButton)
+    {
+        _dialogButtons[dialogId] = onButton;
+        return new Disposable(() => _dialogButtons.TryRemove(new KeyValuePair<string, Func<DialogResult, CancellationToken, Task<bool>>>(dialogId, onButton)));
     }
 
     internal IDisposable RegisterViewHandler(string viewId, Func<ViewEvent, CancellationToken, Task> handler)

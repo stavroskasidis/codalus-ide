@@ -1,6 +1,6 @@
 # Plugin API reference
 
-The plugin API, version 1.5.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
+The plugin API, version 1.6.0: every public type and member of `Codalus.Plugins.Abstractions`, from its documentation comments. How to write a plugin is in the [plugin guide](../plugins.md); this page is generated from the API and checked by its tests, so it matches the version it names.
 
 ## Codalus.Plugins
 
@@ -15,6 +15,9 @@ The plugin API, version 1.5.0: every public type and member of `Codalus.Plugins.
 - [`DebugValue`](#debugvalue)
 - [`DebugVisualizerOptions`](#debugvisualizeroptions)
 - [`DeviceCode`](#devicecode)
+- [`DialogButton`](#dialogbutton)
+- [`DialogOptions`](#dialogoptions)
+- [`DialogResult`](#dialogresult)
 - [`DirectoryEntry`](#directoryentry)
 - [`DocumentTestCandidates`](#documenttestcandidates)
 - [`DocumentsChangedEventArgs`](#documentschangedeventargs)
@@ -59,6 +62,7 @@ The plugin API, version 1.5.0: every public type and member of `Codalus.Plugins.
 - [`InputBoxBrowse`](#inputboxbrowse)
 - [`InputBoxOptions`](#inputboxoptions)
 - [`LineCoverage`](#linecoverage)
+- [`MessageOptions`](#messageoptions)
 - [`MethodCoverage`](#methodcoverage)
 - [`MethodOutline`](#methodoutline)
 - [`NewPullRequest`](#newpullrequest)
@@ -78,6 +82,8 @@ The plugin API, version 1.5.0: every public type and member of `Codalus.Plugins.
 - [`PullRequestDetails`](#pullrequestdetails)
 - [`PullRequestFilter`](#pullrequestfilter)
 - [`QuickPickItem`](#quickpickitem)
+- [`ReadOnlyEditAnswer`](#readonlyeditanswer)
+- [`ReadOnlySaveAnswer`](#readonlysaveanswer)
 - [`ReviewComment`](#reviewcomment)
 - [`ReviewThread`](#reviewthread)
 - [`SettingsChangedEventArgs`](#settingschangedeventargs)
@@ -280,6 +286,53 @@ A device code (RFC 8628) for the user to enter at `DeviceCode.VerificationUri`.
 | `string UserCode { get; init; }` | The code, such as `WDJB-MJHT`. |
 | `string VerificationUri { get; init; }` | Where to enter it. |
 | `string? VerificationUriComplete { get; init; }` | A URL with the code filled in, when the host gives one. |
+
+### `DialogButton`
+
+`record Codalus.Plugins.DialogButton`
+
+A button of a `DialogOptions` (since API 1.6.0).
+
+| Member | Description |
+|---|---|
+| `DialogButton(string Id, string Text)` | A button of a `DialogOptions` (since API 1.6.0). |
+| `DialogButton Cancel { get; }` | Cancel. The IDE shows it in the user's language. |
+| `string Id { get; init; }` | What `DialogResult.Button` says when it's pressed. |
+| `bool IsCancel { get; init; }` | It closes the dialog as Escape does, without asking `DialogOptions.OnButton`. |
+| `bool IsDefault { get; init; }` | Enter presses it, and it is drawn as the primary button. |
+| `bool IsEnabled { get; init; }` | Whether it can be pressed. |
+| `DialogButton Ok { get; }` | OK, the default button. The IDE shows it in the user's language. |
+| `string Text { get; init; }` | Its label; an underscore marks the access key. |
+
+### `DialogOptions`
+
+`record Codalus.Plugins.DialogOptions`
+
+A modal dialog a plugin shows with `IWindow.ShowDialogAsync` (since API 1.6.0): a title, content made of the same elements as a declarative view (`ViewNode`), and the IDE's row of buttons. While it is open, the plugin hears what the user does in it with `IWindow.OnViewEvent` and changes it with `IWindow.SetView`, both by `Id`.
+
+| Member | Description |
+|---|---|
+| `DialogOptions(string Id, string Title, ViewNode Content)` | A modal dialog a plugin shows with `IWindow.ShowDialogAsync` (since API 1.6.0): a title, content made of the same elements as a declarative view (`ViewNode`), and the IDE's row of buttons. While it is open, the plugin hears what the user does in it with `IWindow.OnViewEvent` and changes it with `IWindow.SetView`, both by `Id`. |
+| `IReadOnlyList<DialogButton> Buttons { get; init; }` | The buttons, the primary one first (the IDE shows them in the OS's order). Default: OK (the default button) and Cancel. |
+| `ViewNode Content { get; init; }` | What it shows. |
+| `string Id { get; init; }` | The dialog's id, unique among the plugin's views and dialogs open at the same time. |
+| `Func<DialogResult, CancellationToken, Task<bool>>? OnButton { get; init; }` | Called when the user presses a button that isn't `DialogButton.IsCancel`, with the dialog's values: return false to keep the dialog open (after showing what's wrong with `IWindow.SetView`), true to close it with that button. Null: every button closes the dialog. |
+| `string Title { get; init; }` | The dialog's title. |
+| `double? Width { get; init; }` | The dialog's width in pixels; null for the IDE's (520, wider for wide content). |
+
+### `DialogResult`
+
+`record Codalus.Plugins.DialogResult`
+
+How a dialog closed (since API 1.6.0).
+
+| Member | Description |
+|---|---|
+| `DialogResult(string? Button, IReadOnlyDictionary<string, string> Values)` | How a dialog closed (since API 1.6.0). |
+| `string? Button { get; init; }` | The button's id; null when it was cancelled (Escape, its close button, a cancel button, or the token). |
+| `IReadOnlyDictionary<string, string> Values { get; init; }` | The values of its elements, by id: a text box's text, a check box's `true` or `false`, a drop-down's option, and a table's or a tree's selection as its select event gives it. |
+| `bool IsChecked(string elementId)` | A check box's value. |
+| `string? Value(string elementId)` | An element's value, or null when it has none. |
 
 ### `DirectoryEntry`
 
@@ -685,6 +738,8 @@ A source control system a plugin provides (API 1.0, M22a): Mercurial, Perforce, 
 |---|---|
 | `Task AcceptAsync(string message, CancellationToken cancellationToken)` | Commits (submits, checks in) with the commit box's message. |
 | `Task<string?> GetOriginalAsync(string path, CancellationToken cancellationToken)` | The file as the repository has it (to compare with); null when it's new. |
+| `Task<ReadOnlyEditAnswer> PrepareEditAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)` | The user started editing read-only files under the provider's root (since API 1.6.0): a system that keeps files read-only until they're checked out checks them out here, asking the user first if it should. The editor goes on taking the user's typing while this runs. The default leaves it to the IDE, which says the file is read-only and offers to make it writable. |
+| `Task<ReadOnlySaveAnswer> PrepareSaveAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)` | The user is saving read-only files under the provider's root (since API 1.6.0): check them out, or say to save elsewhere or not at all. The default leaves it to the IDE, which asks whether to overwrite the file or save it elsewhere. |
 
 ### `IStatusBarItem`
 
@@ -806,13 +861,16 @@ The parts of the workbench UI a plugin can contribute to.
 | `IOutputChannel CreateOutputChannel(string name)` | A channel of the Output window, shown as "&lt;plugin&gt;: &lt;name&gt;". |
 | `IStatusBarItem CreateStatusBarItem(string id, StatusBarAlignment alignment = StatusBarAlignment.Left, int priority = 0)` | A status bar entry. It stays hidden until `IStatusBarItem.Show`. |
 | `IDisposable OnViewEvent(string viewId, Func<ViewEvent, CancellationToken, Task> handler)` | What the user does in a declarative view (since 1.0). |
+| `Task<string?> PickFolderAsync(string? title = null, string? folder = null, CancellationToken cancellationToken = default)` | The OS's folder picker (since API 1.6.0), opened at `folder` when it exists. Completes with the folder chosen, or null when cancelled. |
 | `IDisposable RegisterCustomEditor(string viewType, ICustomEditorProvider provider)` | Provides the custom editor `viewType` of the manifest's `customEditors` (since 1.0). |
 | `IDisposable RegisterTreeDataProvider<T>(string viewId, ITreeDataProvider<T> provider)` | Supplies the content of a tool window declared with `"kind": "tree"`. |
 | `void SetCustomEditorText(string viewId, string text)` | A custom editor's file has new text: its document shows as modified, and Save writes it (since 1.0). |
 | `void SetMarkdown(string viewId, string markdown)` | Sets the content of a tool window declared with `"kind": "markdown"`. |
 | `void SetToolbarItem(string id, ToolbarItemState state)` | Sets a toolbar or status bar control's state (since API 1.5.0): one the manifest's `contributes.toolbarItems` declares, by its id. The state's nulls keep what the control has. |
 | `void SetView(string viewId, ViewNode root)` | Sets a declarative view's content (since 1.0): a tool window of kind `view`, or a custom editor's document. Setting it again replaces it; the user's input in elements that stay (by `ViewNode.Id`) is kept. |
+| `Task<DialogResult> ShowDialogAsync(DialogOptions options, CancellationToken cancellationToken = default)` | Shows a modal dialog (since API 1.6.0) and completes when it closes, with the button and the values of its elements. While it's open, `IWindow.OnViewEvent` and `IWindow.SetView` with the dialog's id hear and change it, and the plugin can show another dialog over it. Cancelling the token closes it as cancelled. |
 | `Task<string?> ShowInputBoxAsync(InputBoxOptions options, CancellationToken cancellationToken = default)` | Asks the user for a line of text. Completes with the text, or null when cancelled. Since API 0.1.1. |
+| `Task<string?> ShowMessageAsync(MessageOptions options, CancellationToken cancellationToken = default)` | Asks a question in a modal dialog (since API 1.6.0): a confirmation before something that can't be undone, a choice between ways to go on. Completes with the button chosen, or null when cancelled (Escape). Use `IWindow.ShowNotificationAsync` for what needs no answer now. |
 | `Task<string?> ShowNotificationAsync(NotificationSeverity severity, string message, IReadOnlyList<string>? actions = null, CancellationToken cancellationToken = default)` | Shows a notification. Completes with the chosen action, or null when the user dismissed it. |
 | `Task<QuickPickItem?> ShowQuickPickAsync(IReadOnlyList<QuickPickItem> items, string? placeholder = null, CancellationToken cancellationToken = default)` | Lets the user pick one of `items` in the command palette (fuzzy filtering, keyboard). Completes with the chosen item, or null when cancelled. Since API 0.1.1. |
 | `Task<T> WithProgressAsync<T>(string title, Func<IProgress<ProgressReport>, CancellationToken, Task<T>> work, bool cancellable = false, CancellationToken cancellationToken = default)` | Runs `work` as a task the user sees in the status bar, with what it reports (since 1.0). When `cancellable`, the user can cancel it: the token passed to `work` is cancelled. |
@@ -873,6 +931,22 @@ Coverage of one line (zero-based). `LineCoverage.BranchesTotal` is 0 for lines w
 | `int BranchesTotal { get; init; }` | Its branches; 0 when it has none. |
 | `int Hits { get; init; }` | How many times it ran. |
 | `int Line { get; init; }` | The line (zero-based). |
+
+### `MessageOptions`
+
+`record Codalus.Plugins.MessageOptions`
+
+A question `IWindow.ShowMessageAsync` asks in a modal dialog (since API 1.6.0).
+
+| Member | Description |
+|---|---|
+| `MessageOptions(string Message, IReadOnlyList<string> Buttons)` | A question `IWindow.ShowMessageAsync` asks in a modal dialog (since API 1.6.0). |
+| `IReadOnlyList<string> Buttons { get; init; }` | The answers, the primary one first (the IDE shows them in the OS's order). |
+| `string? DefaultButton { get; init; }` | The answer Enter gives; null for the first. |
+| `string? Detail { get; init; }` | More text under the message (muted). |
+| `string Message { get; init; }` | The question or the message, a sentence or two. |
+| `NotificationSeverity Severity { get; init; }` | The icon: information, a warning or an error. |
+| `string? Title { get; init; }` | The dialog's title; null for the plugin's name. |
 
 ### `MethodCoverage`
 
@@ -972,7 +1046,7 @@ Constants of this version of the plugin API.
 | Member | Description |
 |---|---|
 | `const string DeprecationDiagnostic = "CODALUS0001"` | The diagnostic id of deprecated API members (`[Obsolete(..., DiagnosticId = "CODALUS0001")]`). |
-| `const string Version = "1.5.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
+| `const string Version = "1.6.0"` | The API version that a plugin's `engines.codalus` range is checked against. Since 1.0 (M22a), minor versions only add to the API and a member goes away only after a major version, deprecated first with the `PluginApi.DeprecationDiagnostic` warning (ADR 0003, docs/plugins.md#changelog). |
 
 ### `PluginInfo`
 
@@ -1144,6 +1218,32 @@ An entry of `IWindow.ShowQuickPickAsync`. Since API 0.1.1.
 | `string? Detail { get; init; }` | Muted text shown on the right (for example a key or a path). |
 | `string Label { get; init; }` | The text that is filtered and shown. |
 | `object? Tag { get; init; }` | Your own data; not sent to the shell. |
+
+### `ReadOnlyEditAnswer`
+
+`enum Codalus.Plugins.ReadOnlyEditAnswer`
+
+What a provider did when the user started editing read-only files (since API 1.6.0).
+
+| Member | Description |
+|---|---|
+| `Default = 0` | Nothing: the IDE says the file is read-only and offers to make it writable. |
+| `InMemory = 2` | They stay read-only and the user's edits stay in the editor: saving asks again. |
+| `Refused = 3` | They stay read-only and can't be edited: the IDE takes the edits back and the editor stops taking input. |
+| `Writable = 1` | The files are writable now (checked out). |
+
+### `ReadOnlySaveAnswer`
+
+`enum Codalus.Plugins.ReadOnlySaveAnswer`
+
+What a provider did when the user saved read-only files (since API 1.6.0).
+
+| Member | Description |
+|---|---|
+| `Cancel = 3` | Don't save. |
+| `Default = 0` | Nothing: the IDE asks whether to overwrite the file or save it elsewhere. |
+| `SaveAs = 2` | Save elsewhere: the IDE asks where. |
+| `Writable = 1` | The files are writable now (checked out): the save goes on. |
 
 ### `ReviewComment`
 
@@ -1538,7 +1638,7 @@ An element of a declarative view (D2, API 1.0, M22a). A plugin describes its vie
 | Member | Description |
 |---|---|
 | `ViewNode(string Kind)` | An element of a declarative view (D2, API 1.0, M22a). A plugin describes its view as a tree of these and the IDE renders it with its own controls, in its theme, with no plugin UI code. Use the factory methods; `ViewNode.Kind` is one of `stack`, `text`, `button`, `textbox`, `checkbox`, `dropdown`, `table`, `toolbar` and `separator`, and since API 1.5.0 `tree`, its `item`s and `menubutton`. Elements the user acts on need an `ViewNode.Id`. |
-| `bool? Checked { get; init; }` | A check box's state. |
+| `bool? Checked { get; init; }` | A check box's state. On a `ViewNode.TreeItem` (since 1.6.0), a check box before the item: `change` events with the item's id and `true` or `false`; Space checks the selected items. A box the user changed keeps their state when the view is set again with the same value here (since 1.6.0). |
 | `IReadOnlyList<ViewNode>? Children { get; init; }` | A stack's or a toolbar's elements. |
 | `IReadOnlyList<string>? Columns { get; init; }` | A table's column headers. |
 | `string? Context { get; init; }` | A tree item's short value that the when-clauses of its row menu read as `viewRowContext` (since API 1.5.0). |
@@ -1562,7 +1662,7 @@ An element of a declarative view (D2, API 1.0, M22a). A plugin describes its vie
 | `static ViewNode CheckBox(string id, string text, bool isChecked)` | A check box: a `change` event with `true` or `false`. |
 | `static ViewNode Dropdown(string id, IReadOnlyList<string> options, string? selected = null)` | A dropdown: a `change` event with the chosen option. |
 | `static ViewNode Heading(string text)` | A heading. |
-| `static ViewNode Label(string text, string? style = null)` | A text, plain or `muted` or `code`. |
+| `static ViewNode Label(string text, string? style = null)` | A text, plain or `muted` or `code`, or since 1.6.0 `error` (what's wrong with a dialog's values). |
 | `static ViewNode Link(string id, string text)` | A button drawn as a link (since API 1.5.0): `Exclude All`, `Detected: 3 add(s)`. |
 | `static ViewNode MenuButton(string id, string text, params ViewNode[] items)` | A button that opens a menu of `items` (since API 1.5.0): `Actions ▾`. Choosing one raises its `click`; a `ViewNode.Separator` separates them. |
 | `static ViewNode Row(params ViewNode[] children)` | Elements side by side. |

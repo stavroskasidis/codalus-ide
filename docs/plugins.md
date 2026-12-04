@@ -2,7 +2,7 @@
 
 Plugins extend Codalus IDE with commands, menus, key bindings, settings, tool windows, notifications, output channels and status bar items. This guide walks through the sample in [`samples/plugins/HelloWorld`](../samples/plugins/HelloWorld). The design and its reasons are in [ADR 0003](adr/0003-plugin-api.md), and the wire protocol is in [plugin-protocol.md](plugin-protocol.md).
 
-**API version 1.5.0** ([ADR 0058](adr/0058-plugin-api-1-0.md)). The API is frozen: minor releases (1.x) only add, and a member goes away only in a major release, after it has been marked obsolete (warning `CODALUS0001`) for at least two minor releases. Ask for `^1.0.0`, or `^1.1.0`, `^1.2.0`, `^1.3.0`, `^1.4.0` or `^1.5.0` when you use what that version added. See the [changelog](#changelog).
+**API version 1.6.0** ([ADR 0058](adr/0058-plugin-api-1-0.md)). The API is frozen: minor releases (1.x) only add, and a member goes away only in a major release, after it has been marked obsolete (warning `CODALUS0001`) for at least two minor releases. Ask for `^1.0.0`, or `^1.1.0`, `^1.2.0`, `^1.3.0`, `^1.4.0`, `^1.5.0` or `^1.6.0` when you use what that version added. See the [changelog](#changelog).
 
 ## How plugins run
 
@@ -137,7 +137,7 @@ public sealed class HelloPlugin : ICodalusPlugin
 
 - `IPluginContext` gives you `Commands`, `Window`, `Settings`, `Log` and `Subscriptions`, and the [workbench APIs](#workbench-apis): `Tests`, `Workspace`, `Build`, `Debug`, `Terminals`, `Hosting`, `Secrets`, `FileSystems`, `Authentication` and `SourceControl`. Add every registration to `Subscriptions`; they are disposed on deactivation.
 - **Commands** take and return JSON-serializable values (`CommandInvocation.Arg<T>(i)` reads arguments). `Commands.ExecuteAsync` runs any command, including the shell's built-ins below.
-- **Window:** notifications with actions (the task completes with the chosen action, or null), `ShowQuickPickAsync` (pick from a list in the command palette) and `ShowInputBoxAsync` (ask for a line of text; for a path, `Browse = InputBoxBrowse.Folder` or `File` adds a Browse button that opens the OS's picker, since 1.1) since 0.1.1, output channels, status bar items, tree data providers and `SetMarkdown` for Markdown views.
+- **Window:** notifications with actions (the task completes with the chosen action, or null), `ShowQuickPickAsync` (pick from a list in the command palette) and `ShowInputBoxAsync` (ask for a line of text; for a path, `Browse = InputBoxBrowse.Folder` or `File` adds a Browse button that opens the OS's picker, since 1.1) since 0.1.1, output channels, status bar items, tree data providers and `SetMarkdown` for Markdown views. Since 1.6.0, [dialogs](#dialogs): `ShowDialogAsync`, `ShowMessageAsync` (a question the user must answer, in a dialog rather than a notification) and `PickFolderAsync` (the OS's folder picker).
 - **Settings:** `GetValue<T>(key, fallback)` and a `Changed` event (`e.Affects("section")`).
 - **Log** goes to Output → Plugins.
 
@@ -165,11 +165,11 @@ context.Window.SetView("todoboard.summary", ViewNode.Stack(
 context.Subscriptions.Add(context.Window.OnViewEvent("todoboard.summary", async (e, ct) => { /* e.ElementId, e.Kind, e.Value, e.Row */ }));
 ```
 
-- Elements: `Stack`, `Row`, `Heading`, `Label` (plain, `muted`, `code`), `Button`, `TextBox`, `CheckBox`, `Dropdown`, `Table`, `Toolbar` and `Separator`; since 1.5.0 `Tree` with its `TreeItem`s, `Link` (a button drawn as a link), `MenuButton` (a button with a menu of buttons, `Actions ▾`; `with { Style = "link" }` draws it as a link) and `TextArea` (several lines; Ctrl+Enter, Cmd+Enter on macOS, raises `submit` with the text).
-- A tree (since 1.5.0): `ViewNode.Tree(id, items)` of `ViewNode.TreeItem(id, text, children…)`, each with an optional `Description` (muted text after the label), `Icon` (a name of the IDE's set, or `file:<name>` / `folder:<name>` for the icon theme's icon of that file or folder, as Solution Explorer shows it), `Context` (read by its row menu's `viewRowContext`) and `Expanded` (default true). `select` has the selected items' ids, one per line, as the value; `activate` the item's id. The tree's `Value` is the selected ids, one per line, and `MultiSelect` lets users select several. Its row menu (`view/row`, `viewTable` being the tree's id) gets the items' ids. `samples/plugins/TodoBoard`'s summary is a tree of boards and their items.
+- Elements: `Stack`, `Row`, `Heading`, `Label` (plain, `muted`, `code`, and since 1.6.0 `error`), `Button`, `TextBox`, `CheckBox`, `Dropdown`, `Table`, `Toolbar` and `Separator`; since 1.5.0 `Tree` with its `TreeItem`s, `Link` (a button drawn as a link), `MenuButton` (a button with a menu of buttons, `Actions ▾`; `with { Style = "link" }` draws it as a link) and `TextArea` (several lines; Ctrl+Enter, Cmd+Enter on macOS, raises `submit` with the text).
+- A tree (since 1.5.0): `ViewNode.Tree(id, items)` of `ViewNode.TreeItem(id, text, children…)`, each with an optional `Description` (muted text after the label), `Icon` (a name of the IDE's set, or `file:<name>` / `folder:<name>` for the icon theme's icon of that file or folder, as Solution Explorer shows it), `Context` (read by its row menu's `viewRowContext`), `Expanded` (default true) and, since 1.6.0, `Checked`: a check box before the item, whose `change` event has the item's id and `true` or `false` (Space checks the selected items). `select` has the selected items' ids, one per line, as the value; `activate` the item's id. The tree's `Value` is the selected ids, one per line, and `MultiSelect` lets users select several. Its row menu (`view/row`, `viewTable` being the tree's id) gets the items' ids. `samples/plugins/TodoBoard`'s summary is a tree of boards and their items.
 - Events: `click`; `change` with the value (a text box when the user presses Enter or leaves it); `select` and `activate` (double-click or Enter) with a table's row.
 - A `Row` wraps onto a new line when the pane is too narrow for it (since 1.5.0), as a `Toolbar` does.
-- Call `SetView` again to update the view. Elements keep the user's input across updates by their `Id`.
+- Call `SetView` again to update the view. Elements keep the user's input across updates by their `Id`: a text box's text, and since 1.6.0 a check box's (and a tree item's) state and a drop-down's choice, unless the update changes that element's value.
 - A table's selected row (since Codalus IDE 1.1): set its `Value` to the row's index (`ViewNode.Table(…) with { Value = "2" }`), so a view set again keeps showing it.
 - A table's row menu (since 1.4.0): the menu location `view/row` puts commands on the rows of your views' tables, with the right-click (or `Shift+F10`, the Menu key). Give the table `RowIds` (an id per row that stays the row's when you set the view again: a path, a key) and `RowContexts` (a short value per row, for when-clauses), and `MultiSelect = true` to let users select several rows with Ctrl and Shift: a right-click on a selected row keeps the others. The command gets the view's id, the table's id and the chosen rows' ids, an array (`invocation.Arg<string>(0)`, `(1)`, `invocation.Arg<string[]>(2)`); without `RowIds` a row's id is its index. Its when-clauses read `view` (the tool window's id, or a custom editor's view type), `viewTable` and `viewRowContext` (the context of the row the menu opened on). A multi-select table's `select` event has the selected rows' indexes, comma-separated, as its value, and its `Value` takes them the same way. `samples/plugins/TodoBoard` marks a board's items done or removes them this way:
 
@@ -186,6 +186,40 @@ context.Subscriptions.Add(context.Window.OnViewEvent("todoboard.summary", async 
   ```
 
 A **custom editor** opens files in such a view. Declare it (`contributes.customEditors`), then `Window.RegisterCustomEditor(viewType, provider)`. The provider's `OpenAsync` gets a `CustomEditorDocument` (a view id, the path and the text) and fills the view; `SetCustomEditorText(viewId, text)` gives the file's new text, which marks the document modified, and the user saves it with Ctrl+S. `samples/plugins/TodoBoard` is a board for `*.todos.json` files and a summary tool window.
+
+### Dialogs
+
+Since 1.6.0 a plugin asks in the IDE's own modal dialogs, drawn like the IDE's (its frame, the window dimmed behind it, the buttons in the OS's order: the default one last on macOS), rather than in notifications that can be missed:
+
+```csharp
+// A question: the answer chosen, or null when the user pressed Escape.
+var answer = await context.Window.ShowMessageAsync(new MessageOptions("Undo changes to 3 files?", ["Undo Changes", "Cancel"])
+{
+    Detail = "Your edits to these files are lost.",
+    Severity = NotificationSeverity.Warning,
+    DefaultButton = "Cancel",
+}, ct);
+
+// A dialog of declarative elements: the same ViewNodes as a view.
+var result = await context.Window.ShowDialogAsync(new DialogOptions("contoso.newWorkspace", "Add Workspace", ViewNode.Stack(
+    ViewNode.Label("Name"), ViewNode.TextBox("name"),
+    ViewNode.CheckBox("local", "Local workspace", true)))
+{
+    OnButton = (r, ct) => ValidateAsync(r, ct), // false keeps it open
+}, ct);
+if (result.Button == "ok") { var name = result.Value("name"); var local = result.IsChecked("local"); }
+```
+
+- `DialogOptions(id, title, content)`: `Buttons` (default `DialogButton.Ok` and `DialogButton.Cancel`, shown in the user's language; your own are `new DialogButton(id, text) { IsDefault, IsCancel, IsEnabled }`) and `Width` (default 520 pixels).
+- `DialogResult`: the button's id (null when cancelled: Escape, the close button, a cancel button or the token) and the elements' `Values` by id: a text box's text (typed but not committed too), a check box's and a tree item's `true` or `false`, a drop-down's choice, a table's selected rows and a tree's selected ids in the format of their `Value`.
+- `OnButton` is asked when a button that isn't a cancel button is pressed, with the values: return false to keep the dialog open, after showing what's wrong (`SetView` with the dialog's id and a `Label(…, "error")`). Without it, every button closes the dialog.
+- While a dialog is open, its id is a view's: `OnViewEvent(id, …)` hears its elements (a Browse… button, a selection that fills a text box) and `SetView(id, …)` changes it.
+- A dialog can open another (Add… in a list's dialog): it goes over the first, and closing it returns there. The IDE's own dialogs go over plugins' ones. Cancelling the token closes the dialog as cancelled.
+- `PickFolderAsync(title, folder)`: the OS's folder picker, starting at `folder` where it exists; null when cancelled.
+- A `Row` with a text box doesn't wrap: its text boxes take the width the other elements leave, for a path with a **Browse…** button beside it (`Row(TextBox("folder", path), Button("browse", "Browse…"))`).
+- `Codalus.Plugins.Testing` answers them: `TestWindow.DialogResponder` acts in a `TestDialog` (`ChangeAsync`, `SelectAsync`, `ActivateAsync`, `ClickAsync`, `PressAsync`) as the user would, and its `Values` follow the plugin's `SetView` as the IDE's do; `MessageResponder` answers questions, and `FolderPicker` picks folders.
+
+`samples/plugins/HelloWorld`'s **Greet Someone in a Dialog** checks its name with `OnButton`, has a tree with check boxes, and asks a question after it.
 
 ### Toolbar and status bar controls
 
@@ -354,6 +388,13 @@ A plugin can sign users in to a service for itself and for other plugins (`contr
 
 The command gets the file's path, its group's id and the provider's id (`invocation.Arg<string>(0)`, `(1)`, `(2)`).
 
+**Read-only files** (since 1.6.0). A source control whose files are read-only until checked out (TFVC's server workspaces, Perforce) is asked before the IDE edits or saves them, rather than finding out from a failed save:
+
+- `PrepareEditAsync(paths)`: the user started editing files of the provider's root that are read-only on disk (the first edit since they were saved; edits across files, a rename, come together). Typing goes on while the provider answers. Check them out (asking the user first, if that's the provider's setting) and answer `Writable`; `InMemory` or `Refused` keeps them read-only, the edits in the editor, and the editor's bar says so; `Default` leaves them to the IDE.
+- `PrepareSaveAsync(paths)`: files still read-only are being saved. Answer `Writable` (checked out now), `SaveAs` (the IDE asks where to save a copy), `Cancel`, or `Default`: the IDE asks the user to overwrite, save as, or cancel.
+
+Both default to `Default`, so providers built for 1.0 to 1.5 keep the IDE's own handling: the editor's bar with **Make Writable**, and the question when saving.
+
 ## Proposed APIs
 
 Proposed APIs are not covered by the versioning policy: they may change in any release, and are proved by built-in plugins before they become stable. Set `"enableProposedApi": true` and call `context.Proposed()` (namespace `Codalus.Plugins.Proposed`). Third-party plugins also need `--enable-proposed-api`. 1.0 had none: they all became members of `IPluginContext`. Webviews are expected to start here.
@@ -444,6 +485,12 @@ Plugins are NuGet packages of type `CodalusPlugin` ([ADR 0060](adr/0060-plugin-d
 - An update is a new version: installed copies update at their next start.
 
 ## Changelog
+
+### 1.6.0 (Codalus IDE 1.3)
+
+Added: [dialogs](#dialogs). `IWindow.ShowDialogAsync` shows a modal dialog of declarative elements with the IDE's buttons (`DialogOptions`, `DialogButton`, `DialogResult`), which the plugin can keep open (`OnButton`) and change while it's open (`SetView` and `OnViewEvent` with its id); `ShowMessageAsync` (`MessageOptions`) asks a question in a dialog; `PickFolderAsync` opens the OS's folder picker. A tree item's `Checked` draws a check box before it, a label's `error` style shows what's wrong, a `Row` with a text box gives it the room the rest leave, and a view set again keeps a check box's or drop-down's value the user changed unless the update changes it. `Codalus.Plugins.Testing` answers dialogs (`TestWindow.DialogResponder`, `TestDialog`, `MessageResponder`, `FolderPicker`).
+
+Also added: read-only files' handling for source control providers. `ISourceControlProvider.PrepareEditAsync` and `PrepareSaveAsync` (default members, answering `ReadOnlyEditAnswer` and `ReadOnlySaveAnswer`) are asked before the IDE edits or saves a file of the provider's root that is read-only on disk. Plugins that use them ask for `^1.6.0`; plugins built for 1.0 to 1.5 keep working. `PublicAPI.txt` adds the dialog types, the three `IWindow` members, the two provider members and their answers. `samples/plugins/HelloWorld` uses each.
 
 ### 1.5.0 (Codalus IDE 1.2)
 

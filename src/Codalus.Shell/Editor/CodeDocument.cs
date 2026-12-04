@@ -95,7 +95,92 @@ public sealed class CodeDocument : ObservableObject, IDisposable
     public bool IsModified
     {
         get => _isModified;
-        private set => SetField(ref _isModified, value);
+        private set
+        {
+            if (SetField(ref _isModified, value))
+            {
+                OnPropertyChanged(nameof(ShowsReadOnlyBar));
+                if (value && !IsReadOnly)
+                {
+                    // The first edit since the last save: a file read-only on disk (a server workspace's, a checked-in file)
+                    // is the source control's to make writable, or the user's (plugin API 1.6.0). Typing goes on meanwhile.
+                    RefreshFileReadOnly();
+                    if (IsFileReadOnly)
+                    {
+                        EditedWhileFileReadOnly?.Invoke(this, EventArgs.Empty);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The file on disk is read-only: its read-only attribute is set, or this user may not write it (a source control's
+    /// file that isn't checked out). The document can still be edited; saving asks first.
+    /// </summary>
+    public bool IsFileReadOnly
+    {
+        get => _isFileReadOnly;
+        private set
+        {
+            if (SetField(ref _isFileReadOnly, value))
+            {
+                OnPropertyChanged(nameof(ShowsReadOnlyBar));
+            }
+        }
+    }
+
+    private bool _isFileReadOnly;
+
+    /// <summary>The source control is being asked to make the file writable (a check-out): the bar waits for its answer.</summary>
+    public bool IsPreparingEdit
+    {
+        get => _isPreparingEdit;
+        set
+        {
+            if (SetField(ref _isPreparingEdit, value))
+            {
+                OnPropertyChanged(nameof(ShowsReadOnlyBar));
+            }
+        }
+    }
+
+    private bool _isPreparingEdit;
+
+    /// <summary>The editor's bar saying the file is read-only shows: the document was edited and its file is still read-only.</summary>
+    public bool ShowsReadOnlyBar => IsModified && IsFileReadOnly && !IsPreparingEdit;
+
+    /// <summary>The document was edited while its file is read-only on disk (the first edit since it was saved or opened).</summary>
+    public event EventHandler? EditedWhileFileReadOnly;
+
+    /// <summary>Reads whether the file is read-only on disk again (after a check-out, or before a save).</summary>
+    public void RefreshFileReadOnly()
+    {
+        if (IsReadOnly || Remote is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            var info = new FileInfo(Path);
+            IsFileReadOnly = info.Exists && info.IsReadOnly;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>Make Writable: clears the file's read-only attribute (on Linux and macOS, gives its owner write permission).</summary>
+    public void MakeWritable()
+    {
+        var info = new FileInfo(Path);
+        if (info.Exists && info.IsReadOnly)
+        {
+            info.IsReadOnly = false;
+        }
+
+        RefreshFileReadOnly();
     }
 
     /// <summary>The file was deleted (or moved) outside the editor while the document is open.</summary>
@@ -489,6 +574,10 @@ public sealed class CodeDocument : ObservableObject, IDisposable
         {
             var info = new FileInfo(Path);
             (_lastWrite, _lastLength) = info.Exists ? (info.LastWriteTimeUtc, info.Length) : (default, -1);
+            if (!IsReadOnly)
+            {
+                _isFileReadOnly = info.Exists && info.IsReadOnly; // raised from the UI thread by RefreshFileReadOnly
+            }
         }
         catch (IOException)
         {

@@ -50,7 +50,7 @@ public sealed partial class ShellHost
     /// Whether the Terminal tool window is out of sight: under the setup or the start window (which the main window owns,
     /// so they stay above it), or under an in-window dialog (Connect, the dialog frame, Report a Problem).
     /// </summary>
-    internal bool TerminalIsCovered => OverlayWindow is not null || Dialogs.IsOpen || ConnectAgent.IsOpen || Feedback.IsOpen;
+    internal bool TerminalIsCovered => OverlayWindow is not null || Dialogs.IsOpen || PluginDialogs.IsOpen || ConnectAgent.IsOpen || Feedback.IsOpen;
 
     /// <summary>
     /// A command the IDE started in the Terminal that the user may have to answer (an install's sudo password, an agent's
