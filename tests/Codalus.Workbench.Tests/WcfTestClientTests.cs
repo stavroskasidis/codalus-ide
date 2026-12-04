@@ -332,14 +332,18 @@ public sealed class WcfTestClientTests
         await using (server)
         {
             // The second limit is the test's own: only the first request may run out.
-            using var client = new WcfTestClient(new HttpClient()) { QuickLimit = TimeSpan.FromMilliseconds(250), SlowLimit = System.Threading.Timeout.InfiniteTimeSpan };
+            var sent = new SentOrder();
+            using var client = new WcfTestClient(new HttpClient(sent)) { QuickLimit = TimeSpan.FromMilliseconds(250), SlowLimit = System.Threading.Timeout.InfiniteTimeSpan };
             var service = Path.Combine(ContainerToolsTests.RepoRoot, "samples", "Wcf", "CalculatorService", "CalculatorService.csproj");
             var found = await client.DiscoverAsync([(service, "Now listening on: " + server.BaseUrl + "\n")], ct);
             held.Cancel();
 
             Assert.Equal([server.BaseUrl + "/CalculatorService.svc?wsdl"], found.Select(s => s.MetadataUrl));
-            // Asked again only after every address had its quick request: the others aren't kept waiting.
-            Assert.Equal(["/CalculatorService.svc", "/CalculatorServiceWs.svc", "/CalculatorService.svc"], server.Requests.Select(r => r.Path));
+            // Asked again only after every address had its quick request: the others aren't kept waiting. The order is
+            // the client's, as it sends: the mock logs a request when it reads it, and on a loaded runner it read the
+            // second one after the third (Linux CI, run 47240707846: "/CalculatorService.svc" where "...Ws.svc" was due).
+            // The endpoint's quick request may run out there too, and is then asked again after it.
+            Assert.Equal(["/CalculatorService.svc", "/CalculatorServiceWs.svc", "/CalculatorService.svc"], sent.Paths.Take(3));
         }
     }
 
@@ -397,5 +401,19 @@ public sealed class WcfTestClientTests
         Assert.Equal(
             [new Uri("http://localhost:5280"), new Uri("https://localhost:7280")],
             WcfServiceDiscovery.ListeningAddresses("Now listening on: https://[::]:7280\nNow listening on: http://0.0.0.0:5280\nNow listening on: http://192.0.2.1:5000\n"));
+    }
+
+    /// <summary>The paths of the requests a client sends, in the order it sends them.</summary>
+    private sealed class SentOrder() : DelegatingHandler(new HttpClientHandler())
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<string> _paths = new();
+
+        public IReadOnlyList<string> Paths => [.. _paths];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            _paths.Enqueue(request.RequestUri!.AbsolutePath);
+            return base.SendAsync(request, cancellationToken);
+        }
     }
 }
