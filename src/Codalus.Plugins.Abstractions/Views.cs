@@ -28,7 +28,11 @@ public sealed record ViewNode(string Kind)
     /// <summary>A text box's hint while it's empty.</summary>
     public string? Placeholder { get; init; }
 
-    /// <summary>A check box's state.</summary>
+    /// <summary>
+    /// A check box's state. On a <see cref="TreeItem"/> (since 1.6.0), a check box before the item: <c>change</c> events
+    /// with the item's id and <c>true</c> or <c>false</c>; Space checks the selected items. A box the user changed keeps
+    /// their state when the view is set again with the same value here (since 1.6.0).
+    /// </summary>
     public bool? Checked { get; init; }
 
     /// <summary>The element is shown but can't be used.</summary>
@@ -87,13 +91,16 @@ public sealed record ViewNode(string Kind)
     /// <summary>Elements one under the other.</summary>
     public static ViewNode Stack(params ViewNode[] children) => new("stack") { Children = children };
 
-    /// <summary>Elements side by side.</summary>
+    /// <summary>
+    /// Elements side by side, wrapping when the row is full. A row with a text box (since API 1.6.0) doesn't wrap: its text
+    /// boxes share the width the other elements leave, as a path with a Browse… button beside it.
+    /// </summary>
     public static ViewNode Row(params ViewNode[] children) => new("stack") { Children = children, Orientation = "horizontal" };
 
     /// <summary>A heading.</summary>
     public static ViewNode Heading(string text) => new("text") { Text = text, Style = "heading" };
 
-    /// <summary>A text, plain or <c>muted</c> or <c>code</c>.</summary>
+    /// <summary>A text, plain or <c>muted</c> or <c>code</c>, or since 1.6.0 <c>error</c> (what's wrong with a dialog's values).</summary>
     public static ViewNode Label(string text, string? style = null) => new("text") { Text = text, Style = style };
 
     /// <summary>A button: a <c>click</c> event.</summary>

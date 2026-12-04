@@ -41,6 +41,55 @@ public interface ISourceControlProvider
 
     /// <summary>The file as the repository has it (to compare with); null when it's new.</summary>
     Task<string?> GetOriginalAsync(string path, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The user started editing read-only files under the provider's root (since API 1.6.0): a system that keeps files
+    /// read-only until they're checked out checks them out here, asking the user first if it should. The editor goes on
+    /// taking the user's typing while this runs. The default leaves it to the IDE, which says the file is read-only and
+    /// offers to make it writable.
+    /// </summary>
+    Task<ReadOnlyEditAnswer> PrepareEditAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
+        Task.FromResult(ReadOnlyEditAnswer.Default);
+
+    /// <summary>
+    /// The user is saving read-only files under the provider's root (since API 1.6.0): check them out, or say to save
+    /// elsewhere or not at all. The default leaves it to the IDE, which asks whether to overwrite the file or save it
+    /// elsewhere.
+    /// </summary>
+    Task<ReadOnlySaveAnswer> PrepareSaveAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken) =>
+        Task.FromResult(ReadOnlySaveAnswer.Default);
+}
+
+/// <summary>What a provider did when the user started editing read-only files (since API 1.6.0).</summary>
+public enum ReadOnlyEditAnswer
+{
+    /// <summary>Nothing: the IDE says the file is read-only and offers to make it writable.</summary>
+    Default,
+
+    /// <summary>The files are writable now (checked out).</summary>
+    Writable,
+
+    /// <summary>They stay read-only and the user's edits stay in the editor: saving asks again.</summary>
+    InMemory,
+
+    /// <summary>They stay read-only and can't be edited: the IDE takes the edits back and the editor stops taking input.</summary>
+    Refused,
+}
+
+/// <summary>What a provider did when the user saved read-only files (since API 1.6.0).</summary>
+public enum ReadOnlySaveAnswer
+{
+    /// <summary>Nothing: the IDE asks whether to overwrite the file or save it elsewhere.</summary>
+    Default,
+
+    /// <summary>The files are writable now (checked out): the save goes on.</summary>
+    Writable,
+
+    /// <summary>Save elsewhere: the IDE asks where.</summary>
+    SaveAs,
+
+    /// <summary>Don't save.</summary>
+    Cancel,
 }
 
 /// <summary>Source control providers (API 1.0, M22a).</summary>

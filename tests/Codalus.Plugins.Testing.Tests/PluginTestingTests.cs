@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Codalus.Plugins;
 using Codalus.Plugins.Testing;
 using HelloWorld;
@@ -61,6 +62,39 @@ public sealed class PluginTestingTests
 
         await context.Window.ClickTreeItemAsync(root, Ct);
         Assert.Single(context.Window.Notifications);
+    }
+
+    [Fact]
+    public async Task A_dialog_is_answered_as_the_user_would_and_its_question_after_it()
+    {
+        // API 1.6.0: the test types in the dialog, presses OK, sees the plugin keep it open with why, and presses again.
+        var context = new TestPluginContext();
+        await using var host = await PluginTestHost.ActivateAsync<HelloPlugin>(context, Ct);
+        var refused = false;
+        context.Window.DialogResponder = async dialog =>
+        {
+            Assert.Equal(("Greet Someone", "true", "false"), (dialog.Options.Title, dialog.Values["polite"], dialog.Values["mars"]));
+            refused = !await dialog.PressAsync("ok");
+            Assert.Equal("A name is needed.", dialog.Content.Children![2].Text);
+            await dialog.ChangeAsync("name", "Ada");
+            await dialog.ChangeAsync("mars", "true");
+            Assert.True(await dialog.PressAsync("ok"));
+        };
+        context.Window.MessageResponder = message => message.DefaultButton;
+
+        var result = JsonSerializer.SerializeToElement(await context.Commands.ExecuteAsync("hello.greetDialog", Ct));
+
+        Assert.True(refused);
+        Assert.Equal("Ada", result.GetProperty("name").GetString());
+        Assert.Equal(["earth", "mars"], result.GetProperty("planets").EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal("Quietly", result.GetProperty("loudness").GetString());
+        Assert.Equal("Greet Ada loudly?", Assert.Single(context.Window.Messages).Options.Message);
+        Assert.Null(context.Window.GetView("hello.greetDialog")); // a view only while it's open
+
+        // The default responder cancels.
+        context.Window.DialogResponder = new TestPluginContext().Window.DialogResponder;
+        var cancelled = JsonSerializer.SerializeToElement(await context.Commands.ExecuteAsync("hello.greetDialog", Ct));
+        Assert.Equal(JsonValueKind.Null, cancelled.GetProperty("name").ValueKind);
     }
 
     [Fact]

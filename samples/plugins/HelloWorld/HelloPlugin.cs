@@ -138,6 +138,49 @@ public sealed class HelloPlugin : ICodalusPlugin
             return new { picked = picked?.Description, folder, file };
         }));
 
+        // A dialog (API 1.6.0): a name, which OnButton won't take empty (it shows why and keeps the dialog open), a check box
+        // and a tree of planets with check boxes; then a question in a dialog of its own. The dialog's id is a view's while
+        // it's open: SetView changes it.
+        context.Subscriptions.Add(context.Commands.Register("hello.greetDialog", async (_, ct) =>
+        {
+            static ViewNode Content(string? error) => ViewNode.Stack(
+            [
+                ViewNode.Label("Who should be greeted?"),
+                ViewNode.TextBox("name", null, "Name"),
+                .. error is null ? Array.Empty<ViewNode>() : [ViewNode.Label(error, "error")],
+                ViewNode.CheckBox("polite", "Politely", true),
+                ViewNode.Tree("planets",
+                    ViewNode.TreeItem("earth", "Earth") with { Checked = true },
+                    ViewNode.TreeItem("mars", "Mars") with { Checked = false }),
+            ]);
+            var dialog = await context.Window.ShowDialogAsync(new DialogOptions("hello.greetDialog", "Greet Someone", Content(null))
+            {
+                OnButton = (result, _) =>
+                {
+                    if (string.IsNullOrWhiteSpace(result.Value("name")))
+                    {
+                        context.Window.SetView("hello.greetDialog", Content("A name is needed."));
+                        return Task.FromResult(false);
+                    }
+
+                    return Task.FromResult(true);
+                },
+            }, ct);
+            if (dialog.Button != "ok")
+            {
+                return new { name = (string?)null, polite = false, planets = Array.Empty<string>(), loudness = (string?)null };
+            }
+
+            var name = dialog.Value("name")!;
+            var loudness = await context.Window.ShowMessageAsync(new MessageOptions($"Greet {name} loudly?", ["Loudly", "Quietly"])
+            {
+                Detail = "Loudly wakes the neighbors.",
+                Severity = NotificationSeverity.Warning,
+                DefaultButton = "Quietly",
+            }, ct);
+            return new { name, polite = dialog.IsChecked("polite"), planets = new[] { "earth", "mars" }.Where(dialog.IsChecked).ToArray(), loudness };
+        }));
+
         // Simulates a fatal plugin bug, so the shell's host supervision can be exercised.
         context.Subscriptions.Add(context.Commands.Register("hello.crashHost", () => Environment.Exit(42)));
 
@@ -341,4 +384,42 @@ internal sealed class FolderScm(string root, ISourceControl sourceControl) : ISo
 
     public Task<string?> GetOriginalAsync(string path, CancellationToken cancellationToken) =>
         Task.FromResult<string?>("the original of " + Path.GetFileName(path) + "\n");
+
+    /// <summary>The paths the IDE asked to make writable, one call per line (tests).</summary>
+    public List<string> Prepared { get; } = [];
+
+    /// <summary>
+    /// A read-only file the user started editing (API 1.6.0): a source control with server workspaces checks it out here.
+    /// This one makes the files writable, except ones named <c>*.locked.*</c>, which stay read-only (the IDE says so).
+    /// </summary>
+    public Task<ReadOnlyEditAnswer> PrepareEditAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        Prepared.Add("edit " + string.Join(',', paths.Select(Path.GetFileName)));
+        return Task.FromResult(MakeWritable(paths) ? ReadOnlyEditAnswer.Writable : ReadOnlyEditAnswer.InMemory);
+    }
+
+    /// <summary>A read-only file the user is saving (API 1.6.0): a <c>*.locked.*</c> one is saved as another file.</summary>
+    public Task<ReadOnlySaveAnswer> PrepareSaveAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken)
+    {
+        Prepared.Add("save " + string.Join(',', paths.Select(Path.GetFileName)));
+        return Task.FromResult(MakeWritable(paths) ? ReadOnlySaveAnswer.Writable : ReadOnlySaveAnswer.SaveAs);
+    }
+
+    private static bool MakeWritable(IReadOnlyList<string> paths)
+    {
+        var all = true;
+        foreach (var path in paths)
+        {
+            if (Path.GetFileName(path).Contains(".locked.", StringComparison.Ordinal))
+            {
+                all = false;
+            }
+            else
+            {
+                new FileInfo(path).IsReadOnly = false;
+            }
+        }
+
+        return all;
+    }
 }

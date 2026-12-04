@@ -4,7 +4,7 @@
   "displayName": "Hello World",
   "publisher": "codalus-samples",
   "description": "A sample plugin that exercises every v0 contribution point.",
-  "engines": { "codalus": "^1.5.0" },
+  "engines": { "codalus": "^1.6.0" },
   "entry": { "runtime": "dotnet", "assembly": "HelloWorld.dll" },
   "activationEvents": [ "onSettingChanged:hello.announce" ],
   "contributes": {
@@ -22,6 +22,7 @@
       { "id": "hello.startScm", "title": "Track a Folder with Hello Source Control", "category": "Hello" },
       { "id": "hello.forgetScmFile", "title": "Forget Until the Next Commit", "category": "Hello" },
       { "id": "hello.ask", "title": "Ask for a Choice, a Folder and a File", "category": "Hello" },
+      { "id": "hello.greetDialog", "title": "Greet Someone in a Dialog", "category": "Hello" },
       { "id": "hello.chooseGreeting", "title": "Choose a Greeting", "category": "Hello" },
       { "id": "hello.search", "title": "Search Greetings", "category": "Hello" },
       { "id": "hello.toggleLoud", "title": "Greet Loudly", "category": "Hello" }
