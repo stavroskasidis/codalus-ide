@@ -1364,6 +1364,9 @@ internal sealed class CorDebugTarget : IClrProcess
     /// <summary>How long a func-eval runs before the debugger looks for a suspended thread it may be waiting on.</summary>
     internal static readonly TimeSpan ClassConstructorGrace = TimeSpan.FromMilliseconds(300);
 
+    /// <summary>How long after <see cref="ClassConstructorGrace"/> a func-eval runs before every other thread runs too.</summary>
+    internal static readonly TimeSpan OtherThreadsGrace = TimeSpan.FromSeconds(1);
+
     /// <summary>
     /// Whether a thread is running a class constructor (a <c>.cctor</c> frame, or the runtime's helper that calls one):
     /// a func-eval that needs that class waits for it, which never ends while the thread is suspended.
@@ -1371,10 +1374,14 @@ internal sealed class CorDebugTarget : IClrProcess
     public Func<IClrThread, bool>? RunsClassConstructor { get; set; }
 
     /// <summary>
-    /// Waits for a func-eval up to <paramref name="timeout"/>. One that hasn't returned after <see cref="ClassConstructorGrace"/>
+    /// Waits for a func-eval up to <paramref name="timeout"/>, letting the threads it may wait on run as the classic IDE
+    /// lets threads run when an evaluation needs them. One that hasn't returned after <see cref="ClassConstructorGrace"/>
     /// may be waiting for a class constructor that a suspended thread is running (a type's initialization lock): those
-    /// threads run too until it returns, as the classic IDE lets every thread run when an evaluation needs it. A breakpoint
-    /// or exception they reach meanwhile is not a stop (<see cref="Dispatch"/>).
+    /// threads run. One that still hasn't returned <see cref="OtherThreadsGrace"/> later may be waiting on a lock that
+    /// another suspended thread holds where no frame shows it: the runtime's string-literal lock, held by a thread
+    /// suspended in a method's prestub (CI run 47021751613, docs/ci-flakes.md), or the program's own. Every thread but
+    /// a frozen one runs then. Released threads run until the evaluation returns; a breakpoint or exception they reach
+    /// meanwhile is not a stop (<see cref="Dispatch"/>).
     /// </summary>
     private bool WaitForEval(TaskCompletionSource<bool> completion, IClrThread thread, TimeSpan timeout)
     {
@@ -1384,19 +1391,36 @@ internal sealed class CorDebugTarget : IClrProcess
             return true;
         }
 
-        ReleaseClassConstructors(thread);
+        if (RunsClassConstructor is { } runs)
+        {
+            Release(thread, other => runs(other), released => released.Count == 0
+                ? "[clr] continue (a func-eval; no suspended thread runs a class constructor)"
+                : "[clr] continue (a func-eval; thread " + Ids(released) + " runs a class constructor, so it runs too)");
+        }
+
+        var others = ClassConstructorGrace + OtherThreadsGrace;
+        var untilOthers = (timeout < others ? timeout : others) - System.Diagnostics.Stopwatch.GetElapsedTime(_evalStarted);
+        if (untilOthers > TimeSpan.Zero && completion.Task.Wait(untilOthers))
+        {
+            return true;
+        }
+
+        if (System.Diagnostics.Stopwatch.GetElapsedTime(_evalStarted) < timeout)
+        {
+            Release(thread, _ => true, released => released.Count == 0
+                ? "[clr] continue (a func-eval still running; no other thread to run)"
+                : "[clr] continue (a func-eval still running after " + others.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s; thread " + Ids(released) + " runs too until it returns)");
+        }
+
         var rest = timeout - System.Diagnostics.Stopwatch.GetElapsedTime(_evalStarted);
         return rest > TimeSpan.Zero ? completion.Task.Wait(rest) : completion.Task.IsCompleted;
     }
 
-    /// <summary>Stops the program, lets the suspended threads that run a class constructor run, and continues the func-eval.</summary>
-    private void ReleaseClassConstructors(IClrThread evaluating)
-    {
-        if (RunsClassConstructor is not { } runs)
-        {
-            return;
-        }
+    private static string Ids(List<int> ids) => string.Join(", ", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)));
 
+    /// <summary>Stops the program, lets the suspended threads <paramref name="release"/> picks run (never a frozen one), and continues the func-eval.</summary>
+    private void Release(IClrThread evaluating, Func<CorThread, bool> release, Func<List<int>, string> describe)
+    {
         List<CorThread> threads;
         lock (_gate)
         {
@@ -1419,7 +1443,7 @@ internal sealed class CorDebugTarget : IClrProcess
             {
                 try
                 {
-                    if (runs(other))
+                    if (other.Raw.DebugState != CorDebugThreadState.THREAD_RUN && release(other))
                     {
                         other.Raw.DebugState = CorDebugThreadState.THREAD_RUN;
                         released.Add(other.Id);
@@ -1433,9 +1457,7 @@ internal sealed class CorDebugTarget : IClrProcess
         finally
         {
             Generation++;
-            Continuing?.Invoke(released.Count == 0
-                ? "[clr] continue (a func-eval; no suspended thread runs a class constructor)"
-                : "[clr] continue (a func-eval; thread " + string.Join(", ", released.Select(id => id.ToString(CultureInfo.InvariantCulture))) + " runs a class constructor, so it runs too)");
+            Continuing?.Invoke(describe(released));
             try
             {
                 Translate(() => Process.Continue(false));
