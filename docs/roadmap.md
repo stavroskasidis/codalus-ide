@@ -3393,13 +3393,13 @@ The "Codalus" column uses these terms:
 | .NET Aspire orchestration and dashboard | M17b (done: run and debug through the IDE execution protocol, the resource tree, the dashboard); every project resource debugged, Hot Reloaded and profiled alone: M63 (planned) |
 | Azure tooling (publish, Functions, Connected Services to Azure, Cloud Explorer) | Candidate (plugins) |
 | Dev Tunnels | Trap |
-| Kubernetes | Candidate |
+| Kubernetes | Candidate (databases in a cluster through `kubectl port-forward`: done in 1.3, ADR 0119) |
 
 ### Data
 
 | Classic IDE feature | Codalus |
 |---|---|
-| Server Explorer, SQL Server Object Explorer | M27b (done: the Database Explorer, ADR 0037) |
+| Server Explorer, SQL Server Object Explorer | M27b (done: the Database Explorer, ADR 0037); connections through an SSH host or into a Kubernetes cluster with the user's ssh and kubectl (done in 1.3, [#676](https://github.com/codalus-dev/codalus-ide/issues/676), ADR 0119) |
 | SQL editor, results grid, execution plans | M27b (done: the query editor and Query Results; plans as trees, ADRs 0037 and 0038) |
 | Table data viewer and editor | M27b (done: paged, explicit commit, CSV/JSON export and import) |
 | EF Core migrations, reverse engineering, model view | M27a (done: the user's dotnet-ef through the build host, ADR 0036) |

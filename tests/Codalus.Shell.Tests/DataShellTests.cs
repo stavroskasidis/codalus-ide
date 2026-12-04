@@ -4,6 +4,7 @@ using Codalus.Data.Protocol;
 using Codalus.LanguageServices.Protocol;
 using Codalus.Shell.ViewModels;
 using Codalus.Shell.Views;
+using Codalus.Workbench.Data;
 
 namespace Codalus.Shell.Tests;
 
@@ -137,5 +138,91 @@ public sealed class DataShellTests
         Assert.Equal(DataEngines.Sqlite, connection.Engine);
         Assert.Equal("Data Source=" + Path.Combine(folder, "Blogging", "blogging.db"), connection.ConnectionString); // relative to the project
         Assert.False(File.Exists(Path.Combine(f.UserData, "state", "data-connections.json")) && File.ReadAllText(Path.Combine(f.UserData, "state", "data-connections.json")).Contains("blogging", StringComparison.OrdinalIgnoreCase));
+
+        // Copy to My Connections (#676): the solution's connection as one of the user's, editable (and able to go through a tunnel).
+        f.Shell.DbExplorer.Selected = blogging;
+        Assert.Equal(true, f.Shell.Workbench.Context.GetValue("dataConnectionDiscovered"));
+        await f.Shell.Workbench.Commands.ExecuteAsync("data.copyConnection", TestContext.Current.CancellationToken);
+        var form = Assert.IsType<ConnectionFormDocument>(f.Shell.Layout.ActiveDocument).ViewModel;
+        Assert.True(form.IsNew);
+        Assert.Equal(connection.ConnectionString, form.ConnectionString);
+        Assert.Equal(DataEngines.Sqlite, form.Engine);
+        await form.SaveAsync();
+        Assert.Contains(f.Shell.Data.UserConnections, c => c.Name == "Blogging: Blogging" && c.ConnectionString == connection.ConnectionString && !c.IsDiscovered);
+    }
+
+    [AvaloniaFact]
+    public async Task A_connection_through_kubernetes_or_ssh_in_the_form()
+    {
+        await using var f = ShellFixture.Create();
+        var root = Path.Combine(f.UserData, "kubectl");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "get.json"), """
+            { "kind": "List", "items": [
+              { "kind": "Service", "metadata": { "name": "postgres" }, "spec": { "ports": [ { "port": 15432, "protocol": "TCP" } ] } },
+              { "kind": "Pod", "metadata": { "name": "postgres-0" }, "spec": { "containers": [ { "ports": [ { "containerPort": 5432 } ] } ] }, "status": { "phase": "Running" } } ] }
+            """);
+        var kubectl = Path.Combine(root, OperatingSystem.IsWindows() ? "kubectl.cmd" : "kubectl");
+        Codalus.Tests.StandInScript.Write(kubectl, OperatingSystem.IsWindows()
+            ? $"@echo off\r\necho %*>\"{root}\\arguments.txt\"\r\ntype \"{root}\\get.json\"\r\n"
+            : $"#!/bin/sh\necho \"$@\" > '{root}/arguments.txt'\ncat '{root}/get.json'\n");
+        f.Shell.Data.Tunnels.KubectlProgram = kubectl;
+
+        var document = f.Shell.OpenConnectionForm();
+        var form = document.ViewModel;
+        await ShellFixture.PumpUntil(() => f.Window.GetVisualDescendants().OfType<ConnectionView>().Any());
+        form.EngineName = "PostgreSQL";
+        Assert.Equal(3, form.TunnelKinds.Count);
+        Assert.True(form.ShowsServerName);
+        form.TunnelKindDisplay = form.TunnelKinds[2];
+        Assert.Equal(DataTunnel.Kubernetes, form.TunnelKind);
+        Assert.True(form.IsKubernetesTunnel);
+        Assert.False(form.ShowsServerName);
+        Assert.NotNull(form.TunnelHint);
+        form.Host = string.Empty;
+        form.Database = "shop";
+        form.User = "app";
+        await form.SaveAsync();
+        Assert.Contains("Kubernetes resource", form.Result, StringComparison.Ordinal);
+
+        // Browse lists the namespace's services and pods; picking one fills the resource and its port.
+        form.KubeNamespace = "shop";
+        form.BrowseKubernetesCommand.Execute(null);
+        await ShellFixture.PumpUntil(() => f.Shell.Palette.IsOpen && f.Shell.Palette.Rows.Count == 2);
+        Assert.Equal("--namespace shop get services,pods --output json", File.ReadAllText(Path.Combine(root, "arguments.txt")).Trim());
+        f.Shell.Palette.Accept(f.Shell.Palette.Rows.Single(r => r.Label == "svc/postgres"));
+        await ShellFixture.PumpUntil(() => form.KubeResource == "svc/postgres" && !form.IsBusy);
+        Assert.Equal("15432", form.Port);
+        Assert.Equal("Host=localhost;Port=15432;Database=shop;Username=app", form.BuildConnectionString());
+        Assert.Equal(new DataTunnel(DataTunnel.Kubernetes, Namespace: "shop", Resource: "svc/postgres"), form.BuildTunnel());
+        Assert.Equal("shop on svc/postgres", form.DefaultName());
+        NavigationDepthTests.Screenshot(f, "data-connection-kubernetes");
+        await form.SaveAsync();
+        var saved = Assert.Single(f.Shell.Data.UserConnections);
+        Assert.Equal(form.BuildTunnel(), saved.Tunnel);
+        Assert.Contains("kubectl svc/postgres (shop)", Assert.Single(f.Shell.DbExplorer.Roots).Description, StringComparison.Ordinal);
+
+        // Editing it shows the tunnel again; an SSH host instead.
+        f.Shell.DbExplorer.Selected = f.Shell.DbExplorer.Roots[0];
+        Assert.Equal(false, f.Shell.Workbench.Context.GetValue("dataConnectionDiscovered"));
+        f.Shell.EditConnection();
+        var edit = Assert.IsType<ConnectionFormDocument>(f.Shell.Layout.ActiveDocument).ViewModel;
+        Assert.Equal("svc/postgres", edit.KubeResource);
+        Assert.Equal("shop", edit.KubeNamespace);
+        edit.TunnelKindDisplay = edit.TunnelKinds[1];
+        Assert.True(edit.IsSshTunnel);
+        edit.SshHost = "-oProxyCommand=x";
+        await edit.SaveAsync();
+        Assert.Contains("SSH host", edit.Result, StringComparison.Ordinal);
+        edit.SshHost = "deploy@bastion.example.com";
+        await edit.SaveAsync();
+        Assert.Equal(new DataTunnel(DataTunnel.Ssh, SshHost: "deploy@bastion.example.com"), Assert.Single(f.Shell.Data.UserConnections).Tunnel);
+
+        // A SQLite file never goes through a tunnel.
+        var sqlite = f.Shell.OpenConnectionForm().ViewModel;
+        sqlite.TunnelKind = DataTunnel.Ssh;
+        sqlite.EngineName = "SQLite";
+        Assert.False(sqlite.IsSshTunnel);
+        Assert.Null(sqlite.BuildTunnel());
     }
 }

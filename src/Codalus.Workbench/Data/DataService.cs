@@ -35,9 +35,10 @@ public static class DataHostLaunch
 /// <summary>
 /// A database connection. The user's own are kept in the state folder without their password (<see cref="SavePassword"/>:
 /// it is in the OS credential store); the solution's (<see cref="Source"/> set: an appsettings file, user secrets or an
-/// Aspire AppHost) are read from where they are each time and never stored.
+/// Aspire AppHost) are read from where they are each time and never stored. A user connection can go through a
+/// <see cref="Tunnel"/> (SSH or Kubernetes, ADR 0119).
 /// </summary>
-public sealed record DataConnection(string Id, string Name, string Engine, string ConnectionString, bool SavePassword = false, string? Source = null, string? Project = null)
+public sealed record DataConnection(string Id, string Name, string Engine, string ConnectionString, bool SavePassword = false, string? Source = null, string? Project = null, DataTunnel? Tunnel = null)
 {
     [JsonIgnore]
     public bool IsDiscovered => Source is not null;
@@ -46,7 +47,7 @@ public sealed record DataConnection(string Id, string Name, string Engine, strin
     public string Label => Source is null ? Name : $"{Name} ({Source})";
 
     [JsonIgnore]
-    public string Description => DatabaseEngines.DisplayName(Engine) + " · " + ConnectionDiscovery.Mask(ConnectionString);
+    public string Description => DatabaseEngines.DisplayName(Engine) + " · " + ConnectionDiscovery.Mask(ConnectionString) + (Tunnel is { } tunnel ? " · " + tunnel.Display : string.Empty);
 }
 
 /// <summary>A query run from a query editor, for the history.</summary>
@@ -88,6 +89,8 @@ public sealed class DataService : IAsyncDisposable
     {
         _launch = launch;
         _secrets = secrets;
+        Tunnels.Log += (_, line) => Log?.Invoke(this, line);
+        Tunnels.Closed += (_, e) => _ = OnTunnelClosedAsync(e);
         _connectionsFile = Path.Combine(stateFolder, "data-connections.json");
         _historyFile = Path.Combine(stateFolder, "query-history.json");
         _connections = Load(_connectionsFile, DataStateJsonContext.Default.ListDataConnection) ?? [];
@@ -101,6 +104,12 @@ public sealed class DataService : IAsyncDisposable
     public event EventHandler<bool>? HostCrashed;
 
     public event EventHandler<string>? Log;
+
+    /// <summary>A connected connection's tunnel ended by itself; the connection opens a new one when it is next used.</summary>
+    public event EventHandler<DataTunnelClosedEventArgs>? TunnelClosed;
+
+    /// <summary>The tunnels of the connections that have one (ADR 0119).</summary>
+    public DataTunnels Tunnels { get; } = new();
 
     public bool IsAvailable => _launch() is not null;
 
@@ -229,7 +238,7 @@ public sealed class DataService : IAsyncDisposable
         return user && !integrated;
     }
 
-    /// <summary>The connection string without its password, and the password.</summary>
+    /// <summary>The connection string without its password, and the password; a string without one is returned as it is.</summary>
     public static (string ConnectionString, string? Password) SplitPassword(string connectionString)
     {
         try
@@ -245,7 +254,8 @@ public sealed class DataService : IAsyncDisposable
                 }
             }
 
-            return (builder.ConnectionString, password);
+            // Rewritten only when a password came out: the builder lower-cases every keyword.
+            return password is null ? (connectionString, null) : (builder.ConnectionString, password);
         }
         catch (ArgumentException)
         {
@@ -275,13 +285,56 @@ public sealed class DataService : IAsyncDisposable
     {
         var connectionString = await ConnectionStringAsync(connection, cancellationToken).ConfigureAwait(false);
         var host = await ConnectionToHostAsync(cancellationToken).ConfigureAwait(false);
-        var result = await host.InvokeAsync(DataMethods.Connect, new ConnectParams(connection.Id, connection.Engine, connectionString), Json.ConnectParams, Json.ConnectResult, cancellationToken).ConfigureAwait(false);
-        _connected[connection.Id] = (connection.Engine, connectionString);
-        Changed?.Invoke(this, EventArgs.Empty);
-        return result;
+        if (connection.Tunnel is { } tunnel)
+        {
+            connectionString = await ThroughTunnelAsync(connection.Id, connection.Engine, connectionString, tunnel, cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            var result = await host.InvokeAsync(DataMethods.Connect, new ConnectParams(connection.Id, connection.Engine, connectionString), Json.ConnectParams, Json.ConnectResult, cancellationToken).ConfigureAwait(false);
+            _connected[connection.Id] = (connection.Engine, connectionString);
+            Changed?.Invoke(this, EventArgs.Empty);
+            return result;
+        }
+        catch when (connection.Tunnel is not null)
+        {
+            await Tunnels.CloseAsync(connection.Id).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Opens (or reuses) <paramref name="id"/>'s tunnel to the database <paramref name="connectionString"/> names, and
+    /// returns the string pointed at the tunnel's end here.
+    /// </summary>
+    private async Task<string> ThroughTunnelAsync(string id, string engine, string connectionString, DataTunnel tunnel, CancellationToken cancellationToken)
+    {
+        var target = DatabaseEndpoints.Read(engine, connectionString);
+        var port = await Tunnels.OpenAsync(id, tunnel, target, cancellationToken).ConfigureAwait(false);
+        return DatabaseEndpoints.Through(engine, connectionString, port, target);
+    }
+
+    /// <summary>A tunnel ended by itself: its connection is disconnected, and connects (through a new one) when next used.</summary>
+    private async Task OnTunnelClosedAsync(DataTunnelClosedEventArgs e)
+    {
+        if (e.Id.StartsWith(TestTunnelPrefix, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        await ForgetAsync(e.Id).ConfigureAwait(false);
+        TunnelClosed?.Invoke(this, e);
     }
 
     public async Task DisconnectAsync(string id)
+    {
+        await Tunnels.CloseAsync(id).ConfigureAwait(false);
+        await ForgetAsync(id).ConfigureAwait(false);
+    }
+
+    /// <summary>Drops the connection's schemas and its session in the host.</summary>
+    private async Task ForgetAsync(string id)
     {
         foreach (var key in _schemas.Keys.Where(k => k.Id == id).ToList())
         {
@@ -302,11 +355,28 @@ public sealed class DataService : IAsyncDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task<TestResult> TestAsync(string engine, string connectionString, CancellationToken cancellationToken)
+    /// <summary>Tries a connection string (through a tunnel of its own when <paramref name="tunnel"/> is given, closed afterwards).</summary>
+    public async Task<TestResult> TestAsync(string engine, string connectionString, CancellationToken cancellationToken, DataTunnel? tunnel = null)
     {
         var host = await ConnectionToHostAsync(cancellationToken).ConfigureAwait(false);
-        return await host.InvokeAsync(DataMethods.Test, new TestParams(engine, connectionString), Json.TestParams, Json.TestResult, cancellationToken).ConfigureAwait(false);
+        if (tunnel is null)
+        {
+            return await host.InvokeAsync(DataMethods.Test, new TestParams(engine, connectionString), Json.TestParams, Json.TestResult, cancellationToken).ConfigureAwait(false);
+        }
+
+        var id = TestTunnelPrefix + Guid.NewGuid().ToString("N");
+        try
+        {
+            var through = await ThroughTunnelAsync(id, engine, connectionString, tunnel, cancellationToken).ConfigureAwait(false);
+            return await host.InvokeAsync(DataMethods.Test, new TestParams(engine, through), Json.TestParams, Json.TestResult, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await Tunnels.CloseAsync(id).ConfigureAwait(false);
+        }
     }
+
+    private const string TestTunnelPrefix = "test:";
 
     // ------------------------------------------------------------------ requests
 
@@ -512,6 +582,8 @@ public sealed class DataService : IAsyncDisposable
         {
             await process.DisposeAsync().ConfigureAwait(false);
         }
+
+        await Tunnels.DisposeAsync().ConfigureAwait(false);
 
         _gate.Dispose();
     }

@@ -893,16 +893,26 @@ public sealed class ConnectionFormViewModel : ObservableObject
     private string _connectionString = string.Empty;
     private string? _result;
     private bool _isBusy;
+    private string? _tunnelKind;
+    private string _sshHost = string.Empty;
+    private string _kubeContext = string.Empty;
+    private string _kubeNamespace = string.Empty;
+    private string _kubeResource = string.Empty;
+    private readonly Func<ConnectionFormViewModel, Task>? _browseKubernetes;
 
-    public ConnectionFormViewModel(string? id, Func<ConnectionFormViewModel, Task<string>> test, Func<ConnectionFormViewModel, Task> save)
+    /// <param name="browseKubernetes">Lists the cluster's services and pods to pick <see cref="KubeResource"/> from (ADR 0119).</param>
+    public ConnectionFormViewModel(string? id, Func<ConnectionFormViewModel, Task<string>> test, Func<ConnectionFormViewModel, Task> save, Func<ConnectionFormViewModel, Task>? browseKubernetes = null)
     {
         Id = id ?? Guid.NewGuid().ToString("N")[..12];
         IsNew = id is null;
         _engine = DataEngines.SqlServer;
         _test = test;
         _save = save;
+        _browseKubernetes = browseKubernetes;
         TestCommand = new RelayCommand(() => _ = TestAsync());
         SaveCommand = new RelayCommand(() => _ = SaveAsync());
+        BrowseKubernetesCommand = new RelayCommand(() => _ = BrowseKubernetesAsync());
+        TunnelKinds = [TunnelKindName(null), TunnelKindName(DataTunnel.Ssh), TunnelKindName(DataTunnel.Kubernetes)];
     }
 
     public string Id { get; }
@@ -924,6 +934,7 @@ public sealed class ConnectionFormViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsServer));
                 OnPropertyChanged(nameof(IsSqlServer));
                 OnPropertyChanged(nameof(UsesPassword));
+                OnTunnelChanged();
             }
         }
     }
@@ -1003,6 +1014,124 @@ public sealed class ConnectionFormViewModel : ObservableObject
 
     public bool HasResult => _result is not null;
 
+    // ------------------------------------------------------------------ the tunnel (ADR 0119)
+
+    /// <summary>"Directly", "Through an SSH host", "Through Kubernetes (kubectl port-forward)".</summary>
+    public IReadOnlyList<string> TunnelKinds { get; }
+
+    private static string TunnelKindName(string? kind) => kind switch
+    {
+        DataTunnel.Ssh => Localizer.Get("msg.data.tunnelSsh", "Through an SSH host (ssh -L)"),
+        DataTunnel.Kubernetes => Localizer.Get("msg.data.tunnelKubernetes", "Into a Kubernetes cluster (kubectl port-forward)"),
+        _ => Localizer.Get("msg.data.tunnelNone", "Directly"),
+    };
+
+    public string TunnelKindDisplay
+    {
+        get => TunnelKindName(_tunnelKind);
+        set => TunnelKind = value == TunnelKindName(DataTunnel.Ssh) ? DataTunnel.Ssh : value == TunnelKindName(DataTunnel.Kubernetes) ? DataTunnel.Kubernetes : null;
+    }
+
+    /// <summary>Null (directly), <see cref="DataTunnel.Ssh"/> or <see cref="DataTunnel.Kubernetes"/>.</summary>
+    public string? TunnelKind
+    {
+        get => _tunnelKind;
+        set
+        {
+            if (SetField(ref _tunnelKind, value is DataTunnel.Ssh or DataTunnel.Kubernetes ? value : null))
+            {
+                OnPropertyChanged(nameof(TunnelKindDisplay));
+                OnTunnelChanged();
+            }
+        }
+    }
+
+    private void OnTunnelChanged()
+    {
+        OnPropertyChanged(nameof(IsSshTunnel));
+        OnPropertyChanged(nameof(IsKubernetesTunnel));
+        OnPropertyChanged(nameof(ShowsServerName));
+        OnPropertyChanged(nameof(TunnelHint));
+    }
+
+    /// <summary>A server database (SQLite files don't go through a tunnel) with an SSH tunnel.</summary>
+    public bool IsSshTunnel => IsServer && _tunnelKind == DataTunnel.Ssh;
+
+    public bool IsKubernetesTunnel => IsServer && _tunnelKind == DataTunnel.Kubernetes;
+
+    /// <summary>The server box: a Kubernetes tunnel reaches its resource, so only the port counts.</summary>
+    public bool ShowsServerName => !IsKubernetesTunnel;
+
+    public string? TunnelHint => IsSshTunnel
+        ? Localizer.Get("msg.data.tunnelSshHint", "Your ssh signs in with its keys, agent and config; a passphrase or a new host key is asked here and never stored. The server and port above are the database's address as the SSH host sees it (localhost for one on that host).")
+        : IsKubernetesTunnel
+            ? Localizer.Get("msg.data.tunnelKubernetesHint", "Your kubectl and its kubeconfig are used; empty context and namespace mean kubectl's current ones. The port is the database's port in the service or pod.")
+            : null;
+
+    /// <summary><c>user@host</c>, <c>host:port</c> or a name from <c>~/.ssh/config</c>.</summary>
+    public string SshHost { get => _sshHost; set => SetField(ref _sshHost, value ?? string.Empty); }
+
+    public string KubeContext { get => _kubeContext; set => SetField(ref _kubeContext, value ?? string.Empty); }
+
+    public string KubeNamespace { get => _kubeNamespace; set => SetField(ref _kubeNamespace, value ?? string.Empty); }
+
+    /// <summary><c>svc/postgres</c>, <c>pod/db-0</c>, <c>deployment/db</c>.</summary>
+    public string KubeResource { get => _kubeResource; set => SetField(ref _kubeResource, value ?? string.Empty); }
+
+    public ICommand BrowseKubernetesCommand { get; }
+
+    public bool CanBrowseKubernetes => _browseKubernetes is not null;
+
+    /// <summary>The tunnel the connection goes through; null when it connects directly (or is a SQLite file).</summary>
+    public DataTunnel? BuildTunnel() => !IsServer ? null : _tunnelKind switch
+    {
+        DataTunnel.Ssh => new DataTunnel(DataTunnel.Ssh, SshHost: _sshHost.Trim()),
+        DataTunnel.Kubernetes => new DataTunnel(DataTunnel.Kubernetes, Context: Empty(_kubeContext), Namespace: Empty(_kubeNamespace), Resource: _kubeResource.Trim()),
+        _ => null,
+    };
+
+    private static string? Empty(string value) => value.Trim() is { Length: > 0 } trimmed ? trimmed : null;
+
+    /// <summary>Fills the tunnel's fields from a stored connection's.</summary>
+    public void SetTunnel(DataTunnel? tunnel)
+    {
+        TunnelKind = tunnel?.Kind;
+        SshHost = tunnel?.SshHost ?? string.Empty;
+        KubeContext = tunnel?.Context ?? string.Empty;
+        KubeNamespace = tunnel?.Namespace ?? string.Empty;
+        KubeResource = tunnel?.Resource ?? string.Empty;
+    }
+
+    private async Task BrowseKubernetesAsync()
+    {
+        if (_browseKubernetes is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await _browseKubernetes(this).ConfigureAwait(true);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private string? ValidateTunnel()
+    {
+        if (BuildTunnel() is not { } tunnel || tunnel.Validate() is null)
+        {
+            return null;
+        }
+
+        return tunnel.Kind == DataTunnel.Ssh
+            ? Localizer.Get("msg.data.enterTheSshHost", "Enter the SSH host: user@host, host:port or a name from your SSH config.")
+            : Localizer.Get("msg.data.enterTheKubernetesResource", "Enter the Kubernetes resource to forward to, such as svc/postgres or pod/db-0 (and a context and namespace without spaces).");
+    }
+
     public bool IsBusy { get => _isBusy; set => SetField(ref _isBusy, value); }
 
     public ICommand TestCommand { get; }
@@ -1019,13 +1148,15 @@ public sealed class ConnectionFormViewModel : ObservableObject
 
         var parts = new List<string>();
         string Port(string separator) => _port.Trim() is { Length: > 0 } port ? separator + port : string.Empty;
+        // Through Kubernetes the resource is the server; the string keeps a name of its own all the same.
+        var host = _host.Trim() is { Length: > 0 } h ? h : IsKubernetesTunnel ? "localhost" : string.Empty;
         switch (_engine)
         {
             case DataEngines.Sqlite:
                 parts.Add("Data Source=" + _file.Trim());
                 break;
             case DataEngines.SqlServer:
-                parts.Add("Server=" + _host.Trim() + Port(","));
+                parts.Add("Server=" + host + Port(","));
                 if (_database.Trim() is { Length: > 0 } db)
                 {
                     parts.Add("Database=" + db);
@@ -1034,7 +1165,7 @@ public sealed class ConnectionFormViewModel : ObservableObject
                 parts.Add(_integrated ? "Integrated Security=true" : "User ID=" + _user.Trim());
                 break;
             case DataEngines.PostgreSql:
-                parts.Add("Host=" + _host.Trim());
+                parts.Add("Host=" + host);
                 if (_port.Trim() is { Length: > 0 } pgPort)
                 {
                     parts.Add("Port=" + pgPort);
@@ -1048,7 +1179,7 @@ public sealed class ConnectionFormViewModel : ObservableObject
                 parts.Add("Username=" + _user.Trim());
                 break;
             default:
-                parts.Add("Server=" + _host.Trim());
+                parts.Add("Server=" + host);
                 if (_port.Trim() is { Length: > 0 } myPort)
                 {
                     parts.Add("Port=" + myPort);
@@ -1073,14 +1204,14 @@ public sealed class ConnectionFormViewModel : ObservableObject
 
     public string DefaultName() => _name.Trim() is { Length: > 0 } name ? name
         : IsSqlite ? Path.GetFileName(_file.Trim())
-        : $"{_database.Trim() switch { { Length: > 0 } d => d + " on ", _ => string.Empty }}{_host.Trim()}";
+        : $"{_database.Trim() switch { { Length: > 0 } d => d + " on ", _ => string.Empty }}{(IsKubernetesTunnel ? _kubeResource.Trim() : _host.Trim())}";
 
     public string? Validate() =>
-        _useConnectionString ? (_connectionString.Trim().Length == 0 ? Localizer.Get("msg.data.enterAConnectionString", "Enter a connection string.") : null)
+        _useConnectionString ? (_connectionString.Trim().Length == 0 ? Localizer.Get("msg.data.enterAConnectionString", "Enter a connection string.") : ValidateTunnel())
         : IsSqlite ? (_file.Trim().Length == 0 ? Localizer.Get("msg.data.chooseTheDatabaseFile", "Choose the database file.") : null)
-        : _host.Trim().Length == 0 ? Localizer.Get("msg.data.enterTheServer", "Enter the server.")
+        : _host.Trim().Length == 0 && !IsKubernetesTunnel ? Localizer.Get("msg.data.enterTheServer", "Enter the server.")
         : UsesPassword && _user.Trim().Length == 0 ? Localizer.Get("msg.data.enterTheUserName", "Enter the user name.")
-        : null;
+        : ValidateTunnel();
 
     public async Task TestAsync()
     {

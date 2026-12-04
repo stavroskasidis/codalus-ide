@@ -96,6 +96,7 @@ internal static partial class BuiltIns
         Data("data.addConnection", "Add Connection…", () => Sync(() => shell.OpenConnectionForm()));
         Data("data.editConnection", "Edit Connection…", () => Sync(shell.EditConnection));
         Data("data.removeConnection", "Remove Connection", shell.RemoveConnectionAsync);
+        Data("data.copyConnection", "Copy to My Connections…", () => Sync(shell.CopyConnectionToMine));
         Data("data.disconnect", "Disconnect", shell.DisconnectDataAsync);
         Data("data.refresh", "Refresh", shell.RefreshDataAsync);
         Data("data.newQuery", "New Query", () => shell.OpenQueryAsync());
@@ -132,8 +133,9 @@ internal static partial class BuiltIns
             Item(DatabaseExplorerView.ContextMenuLocation, "data.reverseEngineer", "2-ef", 0, "dataNodeKind == connection || dataNodeKind == database || dataNodeKind == table || dataNodeKind == folder"),
             Item(DatabaseExplorerView.ContextMenuLocation, "data.refresh", "3-connection", 0, "dataNodeKind && dataNodeKind != group"),
             Item(DatabaseExplorerView.ContextMenuLocation, "data.disconnect", "3-connection", 1, "dataNodeKind == connection"),
-            Item(DatabaseExplorerView.ContextMenuLocation, "data.editConnection", "3-connection", 2, "dataNodeKind == connection"),
-            Item(DatabaseExplorerView.ContextMenuLocation, "data.removeConnection", "3-connection", 3, "dataNodeKind == connection"),
+            Item(DatabaseExplorerView.ContextMenuLocation, "data.editConnection", "3-connection", 2, "dataNodeKind == connection && !dataConnectionDiscovered"),
+            Item(DatabaseExplorerView.ContextMenuLocation, "data.removeConnection", "3-connection", 3, "dataNodeKind == connection && !dataConnectionDiscovered"),
+            Item(DatabaseExplorerView.ContextMenuLocation, "data.copyConnection", "3-connection", 4, "dataConnectionDiscovered"),
             Item(DatabaseExplorerView.ContextMenuLocation, "data.addConnection", "4-add", 0),
         ]);
     }

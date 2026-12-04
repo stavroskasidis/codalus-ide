@@ -46,7 +46,15 @@ public sealed partial class ShellHost
         Data.HostCrashed += (_, restarting) => Ui.Post(() => Workbench.Notifications.Warning(restarting
             ? Localizer.Get("msg.data.hostRestarting", "The data host stopped unexpectedly and is restarting; running queries were canceled.")
             : Localizer.Get("msg.data.hostKeepsCrashing", "The data host keeps crashing and was stopped. Reopen the Database Explorer to try again.")));
-        DbExplorer.SelectionChanged += (_, node) => Workbench.Context.Set("dataNodeKind", node?.Kind);
+        DbExplorer.SelectionChanged += (_, node) =>
+        {
+            Workbench.Context.Set("dataNodeKind", node?.Kind);
+            Workbench.Context.Set("dataConnectionDiscovered", node is { Kind: DbNodeKinds.Connection, ConnectionId: { } id } && Data.Find(id) is { IsDiscovered: true });
+        };
+        Data.TunnelClosed += (_, e) => Ui.Post(() =>
+        {
+            Workbench.Notifications.Warning(Localizer.Format("msg.data.tunnelClosed", "The tunnel of {0} closed: {1} It opens again the next time the connection is used.", Data.Find(e.Id)?.Label ?? e.Id, e.Message));
+        });
         _connectionDiscovery = Debouncer(() => _ = DiscoverConnectionsInBackgroundAsync(), TimeSpan.FromMilliseconds(300), TimeSpan.FromSeconds(3));
         Solutions.SolutionChanged += (_, _) => _connectionDiscovery.Request();
         Solutions.ProjectChanged += (_, _) => _connectionDiscovery.Request();
@@ -184,15 +192,15 @@ public sealed partial class ShellHost
         new(DbNodeKinds.Connection, connection.Name, "database", LoadConnectionAsync)
         {
             ConnectionId = connection.Id,
-            Description = DatabaseEngines.DisplayName(connection.Engine) + (connection.Source is { } source ? " · " + source : string.Empty),
-            Tooltip = ConnectionDiscovery.Mask(connection.ConnectionString),
+            Description = DatabaseEngines.DisplayName(connection.Engine) + (connection.Source is { } source ? " · " + source : string.Empty) + (connection.Tunnel is { } tunnel ? " · " + tunnel.Display : string.Empty),
+            Tooltip = ConnectionDiscovery.Mask(connection.ConnectionString) + (connection.Tunnel is { } via ? "\n" + via.Display : string.Empty),
         };
 
     private async Task LoadConnectionAsync(DbNodeViewModel node)
     {
         var connection = Data.Find(node.ConnectionId!) ?? throw new InvalidOperationException("The connection no longer exists.");
         var info = await EnsureConnectedAsync(connection).ConfigureAwait(true);
-        node.Description = DatabaseEngines.DisplayName(connection.Engine) + " " + info.ServerVersion + (connection.Source is { } source ? " · " + source : string.Empty);
+        node.Description = DatabaseEngines.DisplayName(connection.Engine) + " " + info.ServerVersion + (connection.Source is { } source ? " · " + source : string.Empty) + (connection.Tunnel is { } tunnel ? " · " + tunnel.Display : string.Empty);
         node.Children.Clear();
         if (connection.Engine == DataEngines.Sqlite)
         {
@@ -389,7 +397,7 @@ public sealed partial class ShellHost
 
     public ConnectionFormDocument OpenConnectionForm(DataConnection? existing = null)
     {
-        var form = new ConnectionFormViewModel(existing?.Id, TestConnectionAsync, SaveConnectionAsync);
+        var form = new ConnectionFormViewModel(existing?.Id, TestConnectionAsync, SaveConnectionAsync, BrowseKubernetesAsync);
         if (existing is not null)
         {
             form.Engine = existing.Engine;
@@ -397,6 +405,7 @@ public sealed partial class ShellHost
             form.UseConnectionString = true;
             form.ConnectionString = existing.ConnectionString;
             form.SavePassword = existing.SavePassword;
+            form.SetTunnel(existing.Tunnel);
         }
 
         var document = Layout.FindDocument<ConnectionFormDocument>("data.connection:" + form.Id) ?? new ConnectionFormDocument(form);
@@ -409,7 +418,7 @@ public sealed partial class ShellHost
         var connectionString = form.UsesPassword && form.Password.Length > 0 ? DataService.WithPassword(form.BuildConnectionString(), form.Password) : form.BuildConnectionString();
         try
         {
-            var result = await Data.TestAsync(form.Engine, connectionString, CancellationToken.None).ConfigureAwait(true);
+            var result = await Data.TestAsync(form.Engine, connectionString, CancellationToken.None, form.BuildTunnel()).ConfigureAwait(true);
             return result.Succeeded ? Localizer.Format("msg.data.connectedEngineVersion", "Connected: {0} {1}.", DatabaseEngines.DisplayName(form.Engine), result.ServerVersion) : Localizer.Format("msg.data.couldntConnect", "Couldn't connect: {0}", result.Error);
         }
         catch (Exception ex) when (ex is InvalidOperationException or Rpc.JsonRpcRemoteException or Rpc.JsonRpcConnectionLostException)
@@ -420,7 +429,7 @@ public sealed partial class ShellHost
 
     private async Task SaveConnectionAsync(ConnectionFormViewModel form)
     {
-        var connection = new DataConnection(form.Id, form.DefaultName(), form.Engine, form.BuildConnectionString(), form.SavePassword);
+        var connection = new DataConnection(form.Id, form.DefaultName(), form.Engine, form.BuildConnectionString(), form.SavePassword, Tunnel: form.BuildTunnel());
         await Data.SaveAsync(connection, form.Password.Length > 0 ? form.Password : null, CancellationToken.None).ConfigureAwait(true);
         _treeConnections.Clear();
         SyncDataTree();
@@ -435,6 +444,74 @@ public sealed partial class ShellHost
 
     private DataConnection? SelectedConnection() =>
         DbExplorer.Selected?.ConnectionId is { } id ? Data.Find(id) : null;
+
+    /// <summary>
+    /// The Kubernetes form's Browse (ADR 0119): the services and pods of its namespace, from the user's kubectl, to pick
+    /// the resource from; the port too when it is empty and the resource has one.
+    /// </summary>
+    private async Task BrowseKubernetesAsync(ConnectionFormViewModel form)
+    {
+        IReadOnlyList<KubernetesTarget> targets;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            targets = await Data.Tunnels.ListKubernetesTargetsAsync(form.KubeContext, form.KubeNamespace, timeout.Token).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or OperationCanceledException)
+        {
+            form.Result = Localizer.Format("msg.data.couldntListKubernetes", "Couldn't list the services and pods: {0}", ex is OperationCanceledException ? Localizer.Get("msg.data.kubectlDidntAnswer", "kubectl didn't answer in 2 minutes.") : ex.Message);
+            return;
+        }
+
+        if (targets.Count == 0)
+        {
+            form.Result = Localizer.Get("msg.data.noKubernetesServicesOrPods", "The namespace has no services or pods.");
+            return;
+        }
+
+        var items = targets.Select(t => new QuickPickItem(t.Resource)
+        {
+            Tag = t,
+            Detail = string.Join(", ", t.Ports.Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture))) + (t.Status is { } status ? (t.Ports.Count > 0 ? " · " : string.Empty) + status : string.Empty),
+        }).ToList();
+        if (await Palette.ShowAsync(items, Localizer.Get("msg.data.pickAServiceOrPod", "The service or pod to forward to")).ConfigureAwait(true) is not { Tag: KubernetesTarget picked })
+        {
+            return;
+        }
+
+        form.KubeResource = picked.Resource;
+        if (form.Port.Trim().Length == 0 && PortFor(form.Engine, picked.Ports) is { } port)
+        {
+            form.Port = port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        form.Result = null;
+    }
+
+    /// <summary>The engine's default port when the resource has it, else its only port.</summary>
+    private static int? PortFor(string engine, IReadOnlyList<int> ports) =>
+        ports.Contains(DatabaseEndpoints.DefaultPort(engine)) ? null : ports.Count == 1 ? ports[0] : null;
+
+    /// <summary>
+    /// Copy to My Connections: a connection of the solution's (read from its files each time) as a connection of the
+    /// user's, in the form, so it can be changed and go through a tunnel. The password goes where the form puts one.
+    /// </summary>
+    public void CopyConnectionToMine()
+    {
+        if (SelectedConnection() is not { IsDiscovered: true } connection)
+        {
+            ShowMessage(Localizer.Get("msg.data.selectASolutionConnection", "Select one of the solution's connections to copy."));
+            return;
+        }
+
+        var form = OpenConnectionForm().ViewModel;
+        var (connectionString, password) = DataService.SplitPassword(connection.ConnectionString);
+        form.Engine = connection.Engine;
+        form.Name = connection.Name;
+        form.UseConnectionString = true;
+        form.ConnectionString = connectionString;
+        form.Password = password ?? string.Empty;
+    }
 
     public async Task RemoveConnectionAsync()
     {
