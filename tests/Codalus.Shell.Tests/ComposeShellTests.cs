@@ -260,13 +260,21 @@ public sealed class ComposeShellTests
             Assert.Equal("back", run.Target);
             Assert.Null(run.CreateDump); // a dump is of a process of this machine
             await Task.Delay(2500, TestContext.Current.CancellationToken);
+            var profiled = DateTimeOffset.Now - run.StartedAt;
             var session = await run.StopAsync();
             Assert.NotNull(session);
             Assert.Equal(Codalus.Workbench.Diagnostics.ProfilerSession.ServiceTarget, session.Target);
             Assert.Equal("back", session.ProcessName);
             Assert.True(session.TracePath is { } trace && new FileInfo(trace).Length > 1000, session.TracePath);
-            var counters = Codalus.Workbench.Diagnostics.CounterExport.ReadJson(await File.ReadAllTextAsync(session.CountersPath!, TestContext.Current.CancellationToken))!;
-            Assert.Contains(counters.Counters, c => c.Name == "cpu-usage" && c.Values.Count > 0);
+            var countersJson = await File.ReadAllTextAsync(session.CountersPath!, TestContext.Current.CancellationToken);
+            var counters = Codalus.Workbench.Diagnostics.CounterExport.ReadJson(countersJson)!;
+
+            // Once on Linux the export had no counter at all while the trace had its events (CI run 47237078289,
+            // docs/ci-flakes.md): how long it ran, what the file held and what the IDE said tell a counter session that
+            // never connected from one whose first sample came after the stop.
+            Assert.True(counters.Counters.Any(c => c.Name == "cpu-usage" && c.Values.Count > 0),
+                $"No cpu-usage values after {profiled.TotalSeconds:0.0} s of profiling. Counters file ({countersJson.Length} characters): {countersJson[..Math.Min(countersJson.Length, 2000)]}. "
+                + $"Notifications: {string.Join(" | ", f.Shell.Workbench.Notifications.Items.Select(n => $"{n.Severity}: {n.Message}"))}");
 
             // An agent's profile_start and memory_snapshot (M60) take the service by its name.
             async Task<Codalus.Workbench.Ai.Ide.IdeToolResult> CallAsync(string tool, string json) =>
