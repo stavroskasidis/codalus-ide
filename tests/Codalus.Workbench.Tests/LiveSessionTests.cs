@@ -33,7 +33,25 @@ public sealed class LiveSessionTests
         var stream = agent.GetStream();
         var reader = new StreamReader(stream, new UTF8Encoding(false));
         var writer = new StreamWriter(stream, new UTF8Encoding(false)) { NewLine = "\n", AutoFlush = true };
-        await writer.WriteLineAsync(("hello\t" + token).AsMemory(), Timeout());
+
+        // The stand-in's answers and the test's own events take turns on the one writer: the session can read a line
+        // before the write that sent it has returned, so the test's next event met the answer's write still in progress
+        // ("The stream is currently in use by a previous operation", macOS CI, run 47219452898).
+        using var writing = new SemaphoreSlim(1, 1);
+        async Task SendAsync(string line)
+        {
+            await writing.WaitAsync(Timeout());
+            try
+            {
+                await writer.WriteLineAsync(line.AsMemory(), Timeout());
+            }
+            finally
+            {
+                writing.Release();
+            }
+        }
+
+        await SendAsync("hello\t" + token);
         await connected.Task.WaitAsync(Timeout());
         Assert.True(session.IsConnected);
 
@@ -52,10 +70,10 @@ public sealed class LiveSessionTests
                     "set" when parts[3] == "IsPointerOver" => "error\tIsPointerOver is read-only.",
                     _ => "ok\tok",
                 };
-                await writer.WriteLineAsync((parts[0] + "\t" + reply).AsMemory(), Timeout());
+                await SendAsync(parts[0] + "\t" + reply);
                 if (parts[1] == "pick")
                 {
-                    await writer.WriteLineAsync("event\tpicked\t7\t2".AsMemory(), Timeout());
+                    await SendAsync("event\tpicked\t7\t2");
                 }
             }
         }, TestContext.Current.CancellationToken);
@@ -83,10 +101,10 @@ public sealed class LiveSessionTests
         var changed = new TaskCompletionSource();
         session.XamlBreakpointsTold += (_, states) => told.TrySetResult(states);
         session.XamlBreakpointsChanged += (_, _) => changed.TrySetResult();
-        await writer.WriteLineAsync("event\txbreaks\tA.axaml:3\u001f1\u001f\u001eA.axaml:7\u001f0\u001fAn event isn't a property.".AsMemory(), Timeout());
+        await SendAsync("event\txbreaks\tA.axaml:3\u001f1\u001f\u001eA.axaml:7\u001f0\u001fAn event isn't a property.");
         Assert.Equal([new LiveBreakpointState("A.axaml:3", true, ""), new LiveBreakpointState("A.axaml:7", false, "An event isn't a property.")], await told.Task.WaitAsync(Timeout()));
         Assert.False(changed.Task.IsCompleted);
-        await writer.WriteLineAsync("event\txbreaks".AsMemory(), Timeout());
+        await SendAsync("event\txbreaks");
         await changed.Task.WaitAsync(Timeout());
 
         // The app's exit ends the connection; requests then say so.

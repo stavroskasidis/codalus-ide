@@ -43,6 +43,20 @@ public sealed class AsyncCallStackTests(AsyncDebuggeeFixture fixture) : IClassFi
         }
     }
 
+    private static async Task<string> OtherThreadsAsync(DebugAdapter adapter, int stopped)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var thread in await adapter.ThreadsAsync(Ct))
+        {
+            if (thread.Id != stopped)
+            {
+                text.Append(System.Globalization.CultureInfo.InvariantCulture, $"[{thread.Id} {thread.Name}]\n{Shown((await adapter.StackTraceAsync(thread.Id, 0, Ct)).StackFrames)}\n");
+            }
+        }
+
+        return text.ToString();
+    }
+
     private static string Shown(IEnumerable<StackFrame> frames) => string.Join("\n", frames.Select(f => $"{f.Name} {f.Source?.Name} {f.Line} {f.PresentationHint}"));
 
     /// <summary>The frames of the async call stack: the last ones, after the thread's own.</summary>
@@ -72,7 +86,13 @@ public sealed class AsyncCallStackTests(AsyncDebuggeeFixture fixture) : IClassFi
         {
             // Each awaiting call by its method's name, at the await it waits in, in the order they await: the user's
             // code, so not subtle; after the thread pool's frames, which end the thread's stack.
-            Assert.True(callers.Count == 3, shown);
+            if (callers.Count != 3)
+            {
+                // The chain ended early once on macOS, after MiddleAsync (CI run 47219452898, docs/ci-flakes.md): where
+                // the program's other threads were, OuterAsync's above all, says which await its caller was still in.
+                Assert.Fail($"{shown}\n\nThe other threads:\n{await OtherThreadsAsync(adapter, stop.ThreadId!.Value)}");
+            }
+
             Assert.Equal(["[Async] AsyncDebuggee.Chain.MiddleAsync", "[Async] AsyncDebuggee.Chain.OuterAsync", "[Async] AsyncDebuggee.Program.Main"], callers.Select(f => f.Name));
             Assert.Equal([Chain, Chain, Program], callers.Select(f => f.Source?.Path));
             Assert.Equal([DebuggeeFixture.Line(Chain, "chain-middle"), DebuggeeFixture.Line(Chain, "chain-outer"), DebuggeeFixture.Line(Program, "main-chain")], callers.Select(f => f.Line));
