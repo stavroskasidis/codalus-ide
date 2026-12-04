@@ -38,6 +38,13 @@ public sealed partial class ShellHost : ICodeSearchHost
     private CancellationTokenSource? _indexRefresh;
     private SolutionStateKey? _indexKey;
     private bool _indexUnsaved;
+
+    /// <summary>
+    /// The index's <see cref="CodeSearchIndex.Version"/> last saved: one that changed since is saved at the solution's
+    /// close even before it was marked unsaved (a complete index is put in place off the UI thread, and a close in
+    /// between lost it: CodeSearchTests on Linux CI, run 47257011776).
+    /// </summary>
+    private long _indexSavedVersion = -1;
     private Dictionary<string, string>? _projectOfFile;
 
     private CodeDocument? _previewModel;
@@ -849,7 +856,7 @@ public sealed partial class ShellHost : ICodeSearchHost
     /// </summary>
     private Task SaveCodeSearchIndex(bool onlyIfChanged)
     {
-        if (_indexKey is not { } key || onlyIfChanged && !_indexUnsaved || !CodeSearchIndex.IsComplete)
+        if (_indexKey is not { } key || onlyIfChanged && !_indexUnsaved && CodeSearchIndex.Version == _indexSavedVersion || !CodeSearchIndex.IsComplete)
         {
             return Task.CompletedTask;
         }
@@ -859,6 +866,8 @@ public sealed partial class ShellHost : ICodeSearchHost
         {
             CodeSearchIndex.SetFiles(files.Files);
         }
+
+        _indexSavedVersion = CodeSearchIndex.Version;
 
         Task write;
         try

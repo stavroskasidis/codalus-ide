@@ -313,6 +313,45 @@ public sealed class CodeSearchTests
         }
     }
 
+    /// <summary>
+    /// ReplaceAsync puts a complete index in place off the UI thread, and the shell marks it unsaved only when its await
+    /// comes back: a solution closed in between lost the index, neither path saving it (Linux CI, run 47257011776, the
+    /// test above closing the moment the index was complete). The close now saves an index changed since its last save.
+    /// </summary>
+    [AvaloniaFact]
+    public async Task A_solution_closed_the_moment_its_index_is_complete_saves_it()
+    {
+        var root = Path.Combine(Codalus.Platform.RealPath.Resolve(Path.GetTempPath()), "codalus-codesearch-" + Guid.NewGuid().ToString("N"));
+        CopyTree(Path.Combine(ShellFixture.RepoRoot, "samples", "LanguageFeatures"), Path.Combine(root, "LanguageFeatures"));
+        var solution = Path.Combine(root, "LanguageFeatures", "LanguageFeatures.slnx");
+        try
+        {
+            await using var f = ShellFixture.Create();
+            await f.Shell.OpenSolutionAsync(solution);
+            var source = Directory.EnumerateFiles(Path.Combine(root, "LanguageFeatures"), "*.cs", SearchOption.AllDirectories).First();
+
+            // Complete, as the C# host's index makes it, without the shell's continuation that marks it unsaved.
+            Assert.True(await f.Shell.CodeSearchIndex.ReplaceAsync([new Codalus.LanguageServices.Protocol.IndexedDocument(Codalus.LanguageServices.Protocol.DocumentUris.FromPath(source), "Lib", [new("Circle", 5, 0, 0)])]));
+            Assert.True(f.Shell.CodeSearchIndex.IsComplete);
+            await f.Shell.CloseSolutionAsync();
+            await f.Shell.SolutionState.FlushAsync();
+
+            var saved = Path.Combine(new Workbench.Projects.SolutionStateKey(solution, IsFolder: false).Directory, CodeSearchIndex.FileName);
+            Assert.True(File.Exists(saved), saved);
+            Assert.Contains("Circle", await File.ReadAllTextAsync(saved, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(root, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
     private static void CopyTree(string source, string target)
     {
         Directory.CreateDirectory(target);
