@@ -1345,7 +1345,10 @@ internal sealed partial class SolutionSession : IAsyncDisposable
         var created = new List<string>();
         foreach (var source in parameters.Sources.Select(s => System.IO.Path.GetFullPath(s).TrimEnd(System.IO.Path.DirectorySeparatorChar)))
         {
-            var destination = System.IO.Path.Combine(target, System.IO.Path.GetFileName(source));
+            // A copy into its own folder gets a name of its own (#682), as in the classic IDE and the file manager.
+            var destination = parameters.Copy && s_pathComparer.Equals(System.IO.Path.GetDirectoryName(source), System.IO.Path.TrimEndingDirectorySeparator(target))
+                ? CopyNames.Destination(source)
+                : System.IO.Path.Combine(target, System.IO.Path.GetFileName(source));
             if (ProjectFileEditor.IsSameOrUnder(target, source))
             {
                 throw new IOException($"Can't move '{System.IO.Path.GetFileName(source)}' into itself.");

@@ -1,3 +1,4 @@
+using Codalus.Projects.Host;
 using Codalus.Projects.Protocol;
 using Codalus.Rpc;
 using Codalus.Workbench.Projects;
@@ -420,6 +421,71 @@ public sealed class ItemsIntegrationTests : IAsyncLifetime
         Assert.Contains("<None Remove=\"data.txt\" />", Text(Core), StringComparison.Ordinal);
         Assert.Contains("<EmbeddedResource Include=\"data.txt\" />", Text(Core), StringComparison.Ordinal);
         await WaitUntilAsync(() => _service.Projects[Core].Items.Any(i => i.Path == Path.Combine(coreDir, "data.txt") && i.Kind == "EmbeddedResource"));
+    }
+
+    [Fact]
+    public async Task A_copy_into_its_own_folder_gets_a_name_of_its_own_and_its_items()
+    {
+        // #682: as in the classic IDE and the file manager, "data - Copy.txt", then "data - Copy (2).txt"; the copy keeps
+        // the original's Build Action, and the original stays as it was.
+        await OpenAsync();
+        var data = Path.Combine(AppDir, "data.txt");
+        File.WriteAllText(data, "data");
+        await WaitUntilAsync(() => _service.Projects[App].Items.Any(i => i.Path == data));
+        await _items.SetAsync(App, data, "EmbeddedResource", null, Timeout());
+
+        var first = await _service.MoveAsync([data], AppDir, copy: true, Timeout());
+        var copy = Path.Combine(AppDir, "data - Copy.txt");
+        Assert.Equal([copy], first.CreatedPaths);
+        Assert.Equal("data", File.ReadAllText(copy));
+        Assert.Contains("<EmbeddedResource Include=\"data.txt\" />", Text(App), StringComparison.Ordinal);
+        Assert.Contains("<EmbeddedResource Include=\"data - Copy.txt\" />", Text(App), StringComparison.Ordinal);
+        await WaitUntilAsync(() => _service.Projects[App].Items.Any(i => i.Path == copy && i.Kind == "EmbeddedResource"));
+
+        var second = await _service.MoveAsync([data + Path.DirectorySeparatorChar], AppDir + Path.DirectorySeparatorChar, copy: true, Timeout());
+        Assert.Equal([Path.Combine(AppDir, "data - Copy (2).txt")], second.CreatedPaths);
+
+        // A folder: "Models - Copy", with what's in it.
+        var models = Path.Combine(AppDir, "Models");
+        await _service.CreateFolderAsync(models, Timeout());
+        await _service.CreateFileAsync(Path.Combine(models, "Order.cs"), "namespace App.Models;\n", Timeout());
+        var folder = await _service.MoveAsync([models], AppDir, copy: true, Timeout());
+        Assert.Equal([Path.Combine(AppDir, "Models - Copy")], folder.CreatedPaths);
+        Assert.True(File.Exists(Path.Combine(AppDir, "Models - Copy", "Order.cs")));
+
+        // Into another folder, a name that's taken is still an error, not a renamed copy.
+        await Assert.ThrowsAsync<JsonRpcRemoteException>(() => _service.MoveAsync([Path.Combine(models, "Order.cs")], Path.Combine(AppDir, "Models - Copy"), copy: true, Timeout()));
+    }
+
+    [Theory]
+    [InlineData("Order.cs", false, "Order - Copy.cs")]
+    [InlineData("Form1.Designer.cs", false, "Form1.Designer - Copy.cs")]
+    [InlineData(".editorconfig", false, ".editorconfig - Copy")]
+    [InlineData("LICENSE", false, "LICENSE - Copy")]
+    [InlineData("v1.2", true, "v1.2 - Copy")]
+    public void A_copy_is_named_as_the_classic_IDE_names_it(string name, bool folder, string expected)
+    {
+        var directory = Directory.CreateTempSubdirectory("codalus-copyname-").FullName;
+        try
+        {
+            var source = Path.Combine(directory, name);
+            if (folder)
+            {
+                Directory.CreateDirectory(source);
+            }
+            else
+            {
+                File.WriteAllText(source, string.Empty);
+            }
+
+            Assert.Equal(Path.Combine(directory, expected), CopyNames.Destination(source));
+            Directory.CreateDirectory(Path.Combine(directory, expected));
+            Assert.Equal(Path.Combine(directory, expected.Replace(" - Copy", " - Copy (2)", StringComparison.Ordinal)), CopyNames.Destination(source));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     // ------------------------------------------------------------------ Show All Files
