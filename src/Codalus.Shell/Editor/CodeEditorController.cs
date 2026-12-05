@@ -112,6 +112,7 @@ public sealed partial class CodeEditorController : IDisposable
     private readonly Queue<string> _quickInfoTrace = new();
     private DocumentOptions? _documentOptions;
     private readonly bool _attached;
+    private readonly bool _inDiff;
     private bool _disposed;
     private (int Version, HashSet<int> Requested) _pinnedTokens = (0, []);
     private TokensRequest? _tokensInFlight;
@@ -120,8 +121,14 @@ public sealed partial class CodeEditorController : IDisposable
     /// <summary>The semantic tokens request the language service is answering: its client, document version and window of lines.</summary>
     private sealed record TokensRequest(LanguageHostClient Client, int Version, int Start, int End);
 
-    public CodeEditorController(TextEditor editor, CodeEditorDocument dockable, IEditorServices services, Popup hoverPopup, bool attach = true, Popup? exceptionPopup = null)
+    /// <param name="inDiff">
+    /// A side of a diff document the editor owns (ADR 0008): the diff draws the line numbers, the change signs, the
+    /// CodeLens rows and the folded runs of Summary itself, so this editor leaves out its own gutters, its CodeLens
+    /// and the language service's folding, and the two sides stay row for row aligned.
+    /// </param>
+    public CodeEditorController(TextEditor editor, CodeEditorDocument dockable, IEditorServices services, Popup hoverPopup, bool attach = true, Popup? exceptionPopup = null, bool inDiff = false)
     {
+        _inDiff = inDiff;
         _exceptionPopup = exceptionPopup;
         Editor = editor;
         _dockable = dockable;
@@ -148,15 +155,19 @@ public sealed partial class CodeEditorController : IDisposable
             RunToLine = line => services.Debugger.State == DebugState.Stopped && !_disposed ? services.RunToLineAsync(Model.Path, line) : null,
             ShowMenu = (line, anchor) => services.ShowBreakpointMenu(Model.Path, line, anchor),
         };
-        editor.TextArea.LeftMargins.Insert(0, _breakpointMargin);
         _testMargin = new TestMargin(() => Model.Path, services.Tests, services.ShowTestMenu);
-        editor.TextArea.LeftMargins.Insert(1, _testMargin);
         _httpMargin = new HttpRequestMargin(() => Model.LanguageId == "http", line => services.SendHttpRequestAsync(Model.Path, Model.Text.Text, line));
-        editor.TextArea.LeftMargins.Insert(1, _httpMargin);
         _benchmarkMargin = new BenchmarkMargin(() => Model.Path, services.Benchmarks, services.RunBenchmarkAsync);
-        editor.TextArea.LeftMargins.Insert(1, _benchmarkMargin);
         _bookmarkMargin = new BookmarkMargin(document, () => Model.Path, services.Bookmarks);
-        editor.TextArea.LeftMargins.Insert(1, _bookmarkMargin);
+        if (!inDiff)
+        {
+            editor.TextArea.LeftMargins.Insert(0, _breakpointMargin);
+            editor.TextArea.LeftMargins.Insert(1, _testMargin);
+            editor.TextArea.LeftMargins.Insert(1, _httpMargin);
+            editor.TextArea.LeftMargins.Insert(1, _benchmarkMargin);
+            editor.TextArea.LeftMargins.Insert(1, _bookmarkMargin);
+        }
+
         editor.TextArea.ContextRequested += OnContextRequested;
         _debugLines = new DebugLineRenderer(() => Model.Path, services.Debugger.Breakpoints, CurrentDebugLine);
         view.BackgroundRenderers.Insert(0, _debugLines);
@@ -168,17 +179,24 @@ public sealed partial class CodeEditorController : IDisposable
         services.Debugger.StateChanged += OnDebuggerChanged;
         services.Debugger.FrameChanged += OnDebuggerChanged;
         services.Debugger.Stopped += OnDebuggerStopped;
-        editor.TextArea.LeftMargins.Add(_gitMargin);
         _coverageMargin = new CoverageMargin(() => Model.Path, services.Tests.Coverage);
-        editor.TextArea.LeftMargins.Add(_coverageMargin);
         _hotLineMargin = new HotLineMargin(() => Model.Path, services.HotLines);
-        editor.TextArea.LeftMargins.Insert(0, _hotLineMargin);
+        if (!inDiff)
+        {
+            editor.TextArea.LeftMargins.Add(_gitMargin);
+            editor.TextArea.LeftMargins.Add(_coverageMargin);
+            editor.TextArea.LeftMargins.Insert(0, _hotLineMargin);
+        }
+
         _gitTimer.Tick += OnGitTimer;
         services.Git.IndexChanged += OnGitIndexChanged;
         document.TextChanged += OnGitTextChanged;
         _gitTimer.Start();
-        _insights = new EditorInsights(editor, () => Model, () => Client, services);
-        editor.TextArea.LeftMargins.Insert(2, _insights.Margin);
+        _insights = new EditorInsights(editor, () => Model, () => Client, services, lenses: !inDiff);
+        if (!inDiff)
+        {
+            editor.TextArea.LeftMargins.Insert(2, _insights.Margin);
+        }
         _longLines = new LongLineCutter(editor.TextArea, () => ResourceBrush("Shell.Editor.InlayHint.Foreground"));
         view.LineTransformers.Add(_longLines);
         _folding = FoldingManager.Install(editor.TextArea);
@@ -958,7 +976,7 @@ public sealed partial class CodeEditorController : IDisposable
 
     private void ScheduleFolding(TimeSpan delay)
     {
-        if (!Model.IsLarge)
+        if (!Model.IsLarge && !_inDiff)
         {
             FoldingPasses++;
             _ = FoldingAsync(delay, Restart(ref _foldingCts).Token);

@@ -61,7 +61,7 @@ public sealed class DiffViewModel : ObservableObject
     private string _summary = string.Empty;
     private double _zoom = 1;
     private int _colorsVersion;
-    private CodeDocument? _held;
+    private readonly Dictionary<string, CodeDocument> _holds = new(Workbench.Projects.SolutionService.PathComparer);
     private bool _closed;
     private int _reloadVersion;
     private bool _showStagingControls;
@@ -407,6 +407,12 @@ public sealed class DiffViewModel : ObservableObject
             await SetTextsAsync(revisionsGated ? Text(string.Empty) : Text(oldText), revisionsGated ? Text(string.Empty) : Text(newText)).ConfigureAwait(true);
             SetSides(_oldTitle ?? string.Empty, null, _newTitle ?? string.Empty, null);
             SetState(revisionsGated);
+
+            // A side that is the working tree's file (a revision compared against it) is the editor's; the revisions aren't.
+            var open = revisionsGated ? null : Services?.OpenDocument(Path);
+            SetLive(
+                open is not null && Services!.IsOpenText(OldPath, OldText) ? open : null,
+                open is not null && Services!.IsOpenText(Path, NewText) ? open : null);
             Summary = AddedLines + RemovedLines == 0 ? Localizer.Get("diff.identical", "The files are identical.") : $"+{AddedLines} −{RemovedLines}";
             Loaded();
             return;
@@ -419,9 +425,16 @@ public sealed class DiffViewModel : ObservableObject
             SetSides(Folder(LeftPath!), null, Folder(Path), null);
             (_oldBytes, _newBytes) = (oldFile, newFile);
             var filesGated = Gate(oldFile.Length, newFile.Length, Count(oldFile), Count(newFile), IsBinary(oldFile) || IsBinary(newFile));
-            await SetTextsAsync(filesGated ? Text(string.Empty) : TextFiles.Decode(oldFile), filesGated ? Text(string.Empty) : TextFiles.Decode(newFile)).ConfigureAwait(true);
+            var leftBuffer = filesGated ? null : await HoldAsync(LeftPath!).ConfigureAwait(true);
+            var rightBuffer = filesGated ? null : await HoldAsync(Path).ConfigureAwait(true);
+            var leftText = await BufferedAsync(leftBuffer).ConfigureAwait(true) ?? TextFiles.Decode(oldFile);
+            var rightText = await BufferedAsync(rightBuffer).ConfigureAwait(true) ?? TextFiles.Decode(newFile);
+            await SetTextsAsync(
+                filesGated ? Text(string.Empty) : leftText,
+                filesGated ? Text(string.Empty) : rightText).ConfigureAwait(true);
             SetSides(Folder(LeftPath!), null, Folder(Path), null);
             SetState(filesGated);
+            SetLive(leftBuffer, rightBuffer);
             Summary = AddedLines + RemovedLines == 0 ? Localizer.Get("diff.identical", "The files are identical.") : $"+{AddedLines} −{RemovedLines}";
             Loaded();
             return;
@@ -438,17 +451,17 @@ public sealed class DiffViewModel : ObservableObject
         var old = oldBytes is null ? Text(string.Empty) : TextFiles.Decode(oldBytes);
         (string Text, TextFileFormat Format) now;
         byte[] nowBytes;
-        var buffer = Staged ? null : Services?.OpenDocument(Path) ?? await HoldAsync().ConfigureAwait(true);
+        var buffer = Staged ? null : Services?.OpenDocument(Path) ?? await HoldAsync(Path).ConfigureAwait(true);
         if (Staged)
         {
             nowBytes = await _git.ShowBytesAsync(Path, ":").ConfigureAwait(true) ?? [];
             now = nowBytes.Length == 0 ? Text(string.Empty) : TextFiles.Decode(nowBytes);
         }
-        else if (buffer is not null && (buffer != _held || buffer.IsModified))
+        else if (await BufferedAsync(buffer).ConfigureAwait(true) is { } buffered)
         {
-            // The working tree's side is the open buffer, unsaved edits included (D45 question 11). A document only the
-            // diff holds, without edits, is the file: read from disk, where a change may not have reached it yet.
-            now = (buffer.Text.Text, buffer.Format);
+            // The working tree's side is the open buffer, unsaved edits included (D45 question 11): the side the editor
+            // owns shows that buffer, so the rows have to be its lines and no other's.
+            now = buffered;
             nowBytes = TextFiles.Encode(now.Text, now.Format);
         }
         else
@@ -470,7 +483,7 @@ public sealed class DiffViewModel : ObservableObject
                 ? Localizer.Format("diff.renamedFrom", "renamed from {0}", System.IO.Path.GetFileName(OldPath))
                 : status is { WorkTree: not '.' } ? Localizer.Get("diff.workingTreeHasMoreEdits", "the working tree has more edits") : null;
         }
-        else if (!File.Exists(Path) && (buffer is null || (buffer == _held && !buffer.IsModified)))
+        else if (!File.Exists(Path) && (buffer is null || (IsHeld(buffer) && !buffer.IsModified)))
         {
             newNote = Localizer.Get("diff.deleted", "deleted");
         }
@@ -479,6 +492,7 @@ public sealed class DiffViewModel : ObservableObject
         SetSides(Staged ? "HEAD" : index, null, Staged ? index : Localizer.Get("diff.workingTree", "Working tree"), newNote);
         OffersStagedChanges = !Staged && status is { IsStaged: true };
         SetState(gated);
+        SetLive(null, Staged ? null : buffer);
         var changes = Changes.Count;
         Summary = Diff is null ? Localizer.Get("diff.summaryNoChanges", "No changes.")
             : Diff.IsBinary ? Localizer.Get("diff.summaryBinaryFile", "Binary file.")
@@ -621,37 +635,94 @@ public sealed class DiffViewModel : ObservableObject
     }
 
     /// <summary>
-    /// A working-tree diff of a file no editor has open holds its document (the maintainer's report: no Quick Info and
-    /// no CodeLens in a diff), so its language service knows the file as the classic IDE's right side is the file itself.
-    /// Only files with a language (a grammar); a binary file stays out. Null when the file can't be held.
+    /// A diff of a file no editor has open holds its document (the maintainer's report: no Quick Info and no CodeLens
+    /// in a diff), so its language service knows the file as the classic IDE's right side is the file itself, and so
+    /// the side the editor owns types into the same buffer, undo stack and save an editor tab would. Null when the
+    /// file can't be held (it isn't there, or it can't be read).
     /// </summary>
-    private async Task<CodeDocument?> HoldAsync()
+    private async Task<CodeDocument?> HoldAsync(string path)
     {
-        if (_held is not null || _closed || Services is not { } services || !File.Exists(Path) || services.LanguageOf(Path) is null)
+        if (_holds.TryGetValue(path, out var held))
         {
-            return _held;
+            return held;
         }
 
-        var model = await services.AcquireDocumentAsync(Path).ConfigureAwait(true);
+        if (_closed || Services is not { } services || !File.Exists(path))
+        {
+            return null;
+        }
+
+        var model = await services.AcquireDocumentAsync(path).ConfigureAwait(true);
         if (model is null)
         {
             return null;
         }
 
-        if (_closed || _held is not null || model.LanguageId is null || model.IsLarge)
+        if (_closed || _holds.ContainsKey(path))
         {
-            services.ReleaseDocument(model); // closed meanwhile, held by another load, or nothing to ask a service about
-            return _held ?? Services.OpenDocument(Path);
+            services.ReleaseDocument(model); // closed meanwhile, or held by another load
+            return _holds.GetValueOrDefault(path) ?? services.OpenDocument(path);
         }
 
-        _held = model;
+        _holds[path] = model;
         return model;
+    }
+
+    /// <summary>Whether only this diff holds <paramref name="model"/>: no editor tab shows it.</summary>
+    private bool IsHeld(CodeDocument model) => _holds.ContainsValue(model);
+
+    /// <summary>
+    /// The document of the old side when the editor owns that side, else null: its text is the file's own buffer, so
+    /// the user types in it as in an editor tab (ADR 0008).
+    /// </summary>
+    public CodeDocument? LiveOld { get; private set; }
+
+    /// <summary>The document of the new side when the editor owns it, else null.</summary>
+    public CodeDocument? LiveNew { get; private set; }
+
+    /// <summary>The document the inline view types into: the new side's, which is the text it shows.</summary>
+    public CodeDocument? LiveInline => LiveNew;
+
+    /// <summary>The documents the diff edits, each once.</summary>
+    public IEnumerable<CodeDocument> LiveDocuments => LiveOld is { } old && old != LiveNew ? [old, .. Live(LiveNew)] : Live(LiveNew);
+
+    private static IEnumerable<CodeDocument> Live(CodeDocument? model) => model is null ? [] : [model];
+
+    /// <summary>Whether a side is the file's own buffer, which the user types in.</summary>
+    public bool HasLiveSide => LiveOld is not null || LiveNew is not null;
+
+    /// <summary>Raised when a side became the editor's, or stopped being it.</summary>
+    public event EventHandler? LiveChanged;
+
+    /// <summary>
+    /// Which sides the editor owns, once the texts are read: a side the user can type in is one whose text is a file
+    /// of the working tree (the new side of a working-tree diff, either file of a file comparison, the working-tree
+    /// side of a revision comparison). The index, HEAD, a commit, a provider's text and the editor's change peek are
+    /// read-only, as is a diff that shows a message instead of lines.
+    /// </summary>
+    private void SetLive(CodeDocument? old, CodeDocument? now)
+    {
+        var lines = State == DiffState.Lines && !UndoesInBuffer;
+        var (wasOld, wasNew) = (LiveOld, LiveNew);
+        LiveOld = lines ? Editable(old) : null;
+        LiveNew = lines ? Editable(now) : null;
+        if (wasOld != LiveOld || wasNew != LiveNew)
+        {
+            LiveChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        static CodeDocument? Editable(CodeDocument? model) => model is { IsReadOnly: false } ? model : null;
     }
 
     /// <summary>The working-tree side's insights follow the open document's text: made when it is, let go of when it isn't.</summary>
     private void UpdateInsights()
     {
         var model = !_closed && IsGitDiff && !Staged && State == DiffState.Lines && OpenSideIsOld == false ? Services?.OpenDocument(Path) : null;
+        if (model is { IsLarge: true } or { LanguageId: null })
+        {
+            model = null; // nothing to ask a language service about
+        }
+
         if (model == Insights?.Model)
         {
             return;
@@ -678,11 +749,33 @@ public sealed class DiffViewModel : ObservableObject
             InsightsChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        if (_held is { } held)
+        foreach (var held in _holds.Values)
         {
-            _held = null;
             Services?.ReleaseDocument(held);
         }
+
+        _holds.Clear();
+        (LiveOld, LiveNew) = (null, null);
+    }
+
+    /// <summary>
+    /// The text of a side the editor owns: its buffer's, unsaved edits and all; null when it owns none. A document only
+    /// this diff holds, with no edits in it, is read again first: no editor shows it, so a change on disk may not have
+    /// reached it, and the side the editor owns has to be the file.
+    /// </summary>
+    private async Task<(string Text, TextFileFormat Format)?> BufferedAsync(CodeDocument? buffer)
+    {
+        if (buffer is null)
+        {
+            return null;
+        }
+
+        if (!buffer.IsModified && IsHeld(buffer))
+        {
+            await buffer.ReloadAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+
+        return (buffer.Text.Text, buffer.Format);
     }
 
     private static (string Text, TextFileFormat Format) Text(string text) =>
@@ -1273,21 +1366,99 @@ public sealed class DiffViewModel : ObservableObject
 /// A diff document tab, titled by what it compares (D45 question 9): "Startup.cs (Working Tree)", "Startup.cs (Staged)",
 /// "Startup.cs (3f2a1c9 → 8b7e4d2)", "a.json ↔ b.json" for two files; with the compare icon.
 /// </summary>
-public sealed class DiffDocument : ShellDocument
+public sealed class DiffDocument : ShellDocument, Views.ISavableDocument
 {
+    private readonly string _title;
+    private readonly List<CodeDocument> _watched = [];
+
     public DiffDocument(DiffViewModel viewModel, EditorFont font, DiffServices? services = null)
     {
         ViewModel = viewModel;
         Font = font;
         viewModel.Services ??= services;
         Id = viewModel.Key is { } key ? "diff:revisions:" + key : viewModel.LeftPath is { } left ? IdFor(left, viewModel.Path) : IdFor(viewModel.Path, viewModel.Staged);
-        Title = viewModel.IsRevisionComparison
+        Title = _title = viewModel.IsRevisionComparison
             ? $"{System.IO.Path.GetFileName(viewModel.Path)} ({viewModel.OldTitle} → {viewModel.NewTitle})"
             : viewModel.LeftPath is { } leftPath
                 ? $"{System.IO.Path.GetFileName(leftPath)} ↔ {System.IO.Path.GetFileName(viewModel.Path)}"
                 : viewModel.Staged
                     ? Localizer.Format("diff.titleStaged", "{0} (Staged)", System.IO.Path.GetFileName(viewModel.Path))
                     : Localizer.Format("diff.titleWorkingTree", "{0} (Working Tree)", System.IO.Path.GetFileName(viewModel.Path));
+        viewModel.LiveChanged += OnLiveChanged;
+        OnLiveChanged(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// The tab follows the files the diff edits (ADR 0008): a dot while one has unsaved edits, as an editor tab's, and
+    /// the tab watches whichever documents the diff owns now.
+    /// </summary>
+    private void OnLiveChanged(object? sender, EventArgs e)
+    {
+        foreach (var model in _watched)
+        {
+            model.PropertyChanged -= OnModelChanged;
+        }
+
+        _watched.Clear();
+        foreach (var model in ViewModel.LiveDocuments)
+        {
+            _watched.Add(model);
+            model.PropertyChanged += OnModelChanged;
+        }
+
+        UpdateTitle();
+    }
+
+    private void OnModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CodeDocument.IsModified))
+        {
+            UpdateTitle();
+        }
+    }
+
+    private void UpdateTitle()
+    {
+        IsModified = _watched.Any(m => m.IsModified);
+        Title = _title + (IsModified ? " ●" : string.Empty);
+    }
+
+    /// <summary>
+    /// Closing asks to save only when no other view of the file is left (D58 question 10): an editor tab on the same
+    /// file, or another diff of it, keeps the edits and asks in its own time, as a split view does.
+    /// </summary>
+    protected override bool NeedsSaveOnClose =>
+        _watched.Any(model => model.IsModified && (ViewModel.Services?.ViewsOf(model) ?? 1) <= 1);
+
+    /// <summary>Save on the diff saves the files it edits, as the editor saves them (format on save and all).</summary>
+    public async Task SaveAsync()
+    {
+        if (ViewModel.Services is not { } services)
+        {
+            return;
+        }
+
+        foreach (var model in _watched.Where(m => m.IsModified).ToList())
+        {
+            await services.SaveAsync(model).ConfigureAwait(true);
+        }
+    }
+
+    public override bool OnClose()
+    {
+        var close = base.OnClose();
+        if (close)
+        {
+            ViewModel.LiveChanged -= OnLiveChanged;
+            foreach (var model in _watched)
+            {
+                model.PropertyChanged -= OnModelChanged;
+            }
+
+            _watched.Clear();
+        }
+
+        return close;
     }
 
     public static string IdFor(string path, bool staged) => $"diff:{(staged ? "staged" : "worktree")}:{path}";

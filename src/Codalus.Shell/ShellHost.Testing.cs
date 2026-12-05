@@ -358,9 +358,11 @@ public sealed partial class ShellHost
 
     void IEditorServices.RunCommand(string commandId) => Run(commandId);
 
-    void IEditorServices.ShowEditorContextMenu(CodeEditorController editor, Control anchor)
+    void IEditorServices.ShowEditorContextMenu(CodeEditorController editor, Control anchor) => EditorContextMenu(editor)?.Open(anchor);
+
+    /// <summary>The editor's context menu for a document and its caret (ADR 0010: <c>editor/context</c>), or null when nothing is registered there.</summary>
+    internal ContextMenu? EditorContextMenu(CodeEditorController editor)
     {
-        // Commands get the document and the caret (ADR 0010: editor/context).
         var caret = editor.Editor.TextArea.Caret;
         JsonElement[] args =
         [
@@ -368,10 +370,7 @@ public sealed partial class ShellHost
             JsonSerializer.SerializeToElement(caret.Line - 1, Docking.ShellJsonContext.Default.Int32),
             JsonSerializer.SerializeToElement(caret.Column - 1, Docking.ShellJsonContext.Default.Int32),
         ];
-        if (Views.MenuBuilder.Context(this, MenuLocations.EditorContext, command => CommandFor(command, args)) is { } menu)
-        {
-            menu.Open(anchor);
-        }
+        return Views.MenuBuilder.Context(this, MenuLocations.EditorContext, command => CommandFor(command, args));
     }
 
     // ------------------------------------------------------------------ playlists
