@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Codalus.Debugging;
+using Codalus.Workbench.Components;
 using Codalus.Workbench.Localization;
 
 namespace Codalus.Workbench.Debugging.Remote;
@@ -33,6 +34,12 @@ public sealed record RemoteDebugger(string Path, bool IsCodalus);
 /// </summary>
 public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
 {
+    /// <summary>
+    /// The parts this install downloads on first use (ADR 0119): the Codalus debugger's bundle for a target's platform
+    /// when the install doesn't carry it.
+    /// </summary>
+    public ComponentDownloads? Downloads { get; init; }
+
     public const string Version = "3.2.0-1092";
 
     /// <summary>The release assets by platform, with their SHA-256 (as in <c>eng/get-netcoredbg.sh</c>).</summary>
@@ -74,7 +81,7 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
     /// </summary>
     public async Task<RemoteDebugger> EnsureAsync(RemoteTarget target, bool codalus, Func<string, Task<bool>> consent, IProgress<string>? progress, CancellationToken cancellationToken)
     {
-        if (codalus && await EnsureCodalusAsync(target, consent, progress, cancellationToken).ConfigureAwait(false) is { } path)
+        if (codalus && await EnsureCodalusAsync(target, consent, progress, cancellationToken, downloads: Downloads).ConfigureAwait(false) is { } path)
         {
             return new RemoteDebugger(path, IsCodalus: true);
         }
@@ -93,14 +100,28 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
     /// nor packed again), or a source checkout's folder in <c>.work</c>. A folder has <c>codalus-debughost</c> and a
     /// <c>bundle.id</c>.
     /// </summary>
-    public static CodalusDebuggerBundle? CodalusBundle(string platform)
-    {
-        static CodalusDebuggerBundle? Folder(string folder) =>
-            File.Exists(Path.Combine(folder, CodalusExecutable))
-                ? new CodalusDebuggerBundle(folder, IsArchive: false, File.Exists(Path.Combine(folder, CodalusBundleId)) ? File.ReadAllText(Path.Combine(folder, CodalusBundleId)).Trim() : "0")
-                : null;
+    public static CodalusDebuggerBundle? CodalusBundle(string platform) => CodalusBundle(platform, null);
 
-        if (Environment.GetEnvironmentVariable("CODALUS_DEBUGGER_" + platform.Replace('-', '_').ToUpperInvariant()) is { Length: > 0 } fromEnv && Folder(fromEnv) is { } given)
+    /// <summary>As <see cref="CodalusBundle(string)"/>, then the bundle downloaded into <paramref name="downloads"/>' cache (ADR 0119).</summary>
+    public static CodalusDebuggerBundle? CodalusBundle(string platform, ComponentDownloads? downloads)
+    {
+        if (CodalusBundleHere(platform) is { } here)
+        {
+            return here;
+        }
+
+        return downloads?.Installed(ComponentIds.Debugger(platform)) is { } folder ? BundleFolder(folder) : null;
+    }
+
+    /// <summary>A bundle's folder: <c>codalus-debughost</c> and the <c>bundle.id</c> that names its build.</summary>
+    internal static CodalusDebuggerBundle? BundleFolder(string folder) =>
+        File.Exists(Path.Combine(folder, CodalusExecutable))
+            ? new CodalusDebuggerBundle(folder, IsArchive: false, File.Exists(Path.Combine(folder, CodalusBundleId)) ? File.ReadAllText(Path.Combine(folder, CodalusBundleId)).Trim() : "0")
+            : null;
+
+    private static CodalusDebuggerBundle? CodalusBundleHere(string platform)
+    {
+        if (Environment.GetEnvironmentVariable("CODALUS_DEBUGGER_" + platform.Replace('-', '_').ToUpperInvariant()) is { Length: > 0 } fromEnv && BundleFolder(fromEnv) is { } given)
         {
             return given;
         }
@@ -115,7 +136,7 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
         {
             if (File.Exists(Path.Combine(directory.FullName, "Codalus.slnx")))
             {
-                return Folder(Path.Combine(directory.FullName, ".work", "codalus-debugger-" + platform));
+                return BundleFolder(Path.Combine(directory.FullName, ".work", "codalus-debugger-" + platform));
             }
         }
 
@@ -128,7 +149,8 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
     /// debugs there then). The folder on the target is named after the bundle's build, so another build is another copy.
     /// </summary>
     /// <param name="given">The bundle to copy, when it isn't this machine's for the target's platform (tests).</param>
-    public static async Task<string?> EnsureCodalusAsync(RemoteTarget target, Func<string, Task<bool>> consent, IProgress<string>? progress, CancellationToken cancellationToken, CodalusDebuggerBundle? given = null)
+    /// <param name="downloads">Where the bundle for the target's platform is downloaded from when this install doesn't carry it (ADR 0119).</param>
+    public static async Task<string?> EnsureCodalusAsync(RemoteTarget target, Func<string, Task<bool>> consent, IProgress<string>? progress, CancellationToken cancellationToken, CodalusDebuggerBundle? given = null, ComponentDownloads? downloads = null)
     {
         var system = await RemoteShell.RunAsync(target, "echo \"system $(uname -s) $(uname -m)\"", cancellationToken).ConfigureAwait(false);
         var answer = system.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault(l => l.StartsWith("system ", StringComparison.Ordinal));
@@ -139,7 +161,15 @@ public sealed class RemoteDebuggers(string cacheFolder, HttpClient? http = null)
 
         var parts = answer.Split(' ');
         var platform = parts.Length == 3 ? Platform(parts[1], parts[2]) : null;
-        if (platform is null || (given ?? CodalusBundle(platform)) is not { } bundle)
+        var bundle = platform is null ? null : given ?? CodalusBundle(platform, downloads);
+        if (bundle is null && platform is not null && downloads?.Offers(ComponentIds.Debugger(platform)) == true)
+        {
+            var component = ComponentIds.Debugger(platform);
+            var got = await downloads.EnsureAsync([component], Localizer.Format("msg.remoteDebuggers.purpose", "Debugging on {0}", target.Display), progress, cancellationToken).ConfigureAwait(false);
+            bundle = got.TryGetValue(component, out var downloaded) ? BundleFolder(downloaded) : null;
+        }
+
+        if (bundle is null)
         {
             progress?.Report(Localizer.Format("msg.remoteDebuggers.noBundleForTarget", "The Codalus debugger has no bundle here for {0} ({1}): netcoredbg debugs there.", target.Display, answer["system ".Length..]));
             return null;

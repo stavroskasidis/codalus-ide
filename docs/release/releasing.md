@@ -89,14 +89,15 @@ A release that fails only a benchmark gate the maintainer accepts gets its `benc
 way, through the release branch. The evidence is a same-runner A/B on CI (both versions on one runner, alternating
 rounds; `benchmarks/README.md`), never numbers from a developer's machine.
 
-**The debugger's downloaded builds.** The macOS and Windows packages name two more release assets,
-`codalus-debugger-<version>-osx-x64.tar.gz` and `codalus-debugger-<version>-win-x86.tar.gz`, with their SHA-256 in
-`debughost/debugger-components.json` (`eng/package-debugger-component.sh`, M58b, ADR 0094): Codalus IDE downloads them
-from the release the first time an x64 program on Apple silicon, or a 32-bit .NET Framework program, is debugged. They
-are published with the other assets; a release without them leaves that version unable to debug those programs with
-the Codalus debugger. The first release with them (0.13.0) also carries the debugger's two Linux bundles for remote
-targets (`remote/<rid>/debugger.tar.gz`, about 15 MB each), which the binary-size gate sees as growth of the shell's
-folder: that is the accepted value's case above.
+**The components.** Every package names release assets that it doesn't carry (ADR 0119): the portable hosts
+(`codalus-hosts-<version>-portable.tar.gz`), the self-contained remote servers (`codalus-server-<version>-<rid>.tar.gz`)
+and the Codalus debugger's bundles (`codalus-debugger-<version>-<rid>.tar.gz`: Linux, Android, and the macOS package's
+osx-x64 and ios-arm64, the Windows package's win-x86), with their SHA-256 in `components.json` next to the shell.
+`eng/package-components.sh` builds them: the pipeline's `components` job the shared ones, each `packages` job its own.
+Codalus IDE downloads them from the release of its own version the first time a feature needs them, so a release
+without them leaves that version without those features. They are published with the other assets, and the release's
+`SHA256SUMS-components.txt` lists the shared ones. Their sizes are `component_<id>_mb` and `components_mb` in the
+binary-size gate.
 
 ## 5. Merge the release
 

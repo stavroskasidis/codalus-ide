@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Builds the Codalus debugger's bundle for a platform into .work/codalus-debugger-<rid> (M58b, ADR 0094): the debug
 # companion host (codalus-debughost, whose --clr-dap mode is the debugger) published self-contained and trimmed, so a
-# remote target needs only the program's own runtime. A published install has the Linux bundles next to the shell
-# (remote/<rid>/debugger/, built by Codalus.Shell's publish); this is for a source checkout: remote debugging there, and
-# the tests of it (RemoteTests), which skip without the bundle locally and fail without it in CI.
+# remote target needs only the program's own runtime. A package downloads them on first use (ADR 0119,
+# eng/package-components.sh), and a publish with -p:CodalusRemoteParts=true has them next to the shell; this is for a
+# source checkout: remote debugging there, and the tests of it (RemoteTests), which skip without the bundle locally and fail without it in CI.
 #
 # Usage: eng/get-codalus-debugger.sh [rid…]     default: this machine's; any of linux-x64, linux-arm64, osx-arm64, the
 #        two a package offers as components: osx-x64 (x64 programs on Apple silicon) and win-x86 (32-bit .NET

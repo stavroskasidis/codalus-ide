@@ -559,9 +559,19 @@ public sealed partial class ShellHost
     private async Task DebugCoreClrOnIosDeviceAsync(ProjectInfo project, string framework, MobileDevice device)
     {
         var cache = Path.Combine(Path.GetTempPath(), "codalus-in-app-debugger");
-        if (IosDeviceDebugging.Framework(cache) is not { } debugger)
+        var debugger = IosDeviceDebugging.Framework(cache);
+        var component = Codalus.Workbench.Components.ComponentIds.Debugger(IosDeviceDebugging.Platform);
+        if (debugger is null && Downloads.Offers(component))
         {
-            Workbench.Notifications.Error(Localizer.Get("msg.mobile.noInAppDebugger", "The debugger for iPhones and iPads (CodalusDebugger.framework) wasn't found with Codalus IDE."));
+            var got = await Downloads.EnsureAsync([component], Localizer.Format("msg.mobile.debuggingOn", "Debugging on {0}", device.Name), new Progress<string>(line => StatusBar.ShowMessage(line)), CancellationToken.None).ConfigureAwait(true);
+            debugger = got.TryGetValue(component, out var folder) ? IosDeviceDebugging.In(folder) : null;
+        }
+
+        if (debugger is null)
+        {
+            Workbench.Notifications.Error(Downloads.Offers(component)
+                ? Localizer.Get("msg.mobile.inAppDebuggerNotDownloaded", "The debugger for iPhones and iPads isn't downloaded, so the app can't be debugged: Tools → Components downloads or imports it.")
+                : Localizer.Get("msg.mobile.noInAppDebugger", "The debugger for iPhones and iPads (CodalusDebugger.framework) wasn't found with Codalus IDE."));
             return;
         }
 
@@ -644,9 +654,19 @@ public sealed partial class ShellHost
             return;
         }
 
-        if (Codalus.Workbench.Debugging.Remote.RemoteDebuggers.CodalusBundle(bundlePlatform) is not { } bundle)
+        var bundle = Codalus.Workbench.Debugging.Remote.RemoteDebuggers.CodalusBundle(bundlePlatform, Downloads);
+        var bundleComponent = Codalus.Workbench.Components.ComponentIds.Debugger(bundlePlatform);
+        if (bundle is null && Downloads.Offers(bundleComponent))
         {
-            Workbench.Notifications.Error(Localizer.Format("msg.mobile.noAndroidDebugger", "The Codalus debugger for {0} isn't installed with Codalus IDE (in a source checkout: eng/get-codalus-debugger.sh {0}).", bundlePlatform));
+            await Downloads.EnsureAsync([bundleComponent], Localizer.Format("msg.mobile.debuggingOn", "Debugging on {0}", device.Name), new Progress<string>(line => StatusBar.ShowMessage(line)), CancellationToken.None).ConfigureAwait(true);
+            bundle = Codalus.Workbench.Debugging.Remote.RemoteDebuggers.CodalusBundle(bundlePlatform, Downloads);
+        }
+
+        if (bundle is null)
+        {
+            Workbench.Notifications.Error(Downloads.Offers(bundleComponent)
+                ? Localizer.Format("msg.mobile.androidDebuggerNotDownloaded", "The Codalus debugger for {0} isn't downloaded, so the app can't be debugged on CoreCLR: Tools → Components downloads or imports it.", bundlePlatform)
+                : Localizer.Format("msg.mobile.noAndroidDebugger", "The Codalus debugger for {0} isn't installed with Codalus IDE (in a source checkout: eng/get-codalus-debugger.sh {0}).", bundlePlatform));
             return;
         }
 

@@ -10,8 +10,8 @@ namespace Codalus.Shell;
 public sealed partial class ShellHost
 {
     /// <summary>
-    /// The Codalus debugger's bundles this install offers as components (M58b, ADR 0094): for x64 programs on Apple
-    /// silicon, and for 32-bit .NET Framework programs on Windows.
+    /// The Codalus debugger's bundles this install offers as parts to download (M58b, ADR 0094, ADR 0119): for x64
+    /// programs on Apple silicon, and for 32-bit .NET Framework programs on Windows.
     /// </summary>
     public Codalus.Workbench.Debugging.DebuggerComponents DebuggerBundles { get; private set; } = null!;
 
@@ -19,9 +19,9 @@ public sealed partial class ShellHost
     /// Offers the debug service the bundles that fit this machine: each is downloaded the first time such a program is
     /// debugged, after the user agrees, and used from the cache after that.
     /// </summary>
-    private void InitializeDebuggerBundles(string cache)
+    private void InitializeDebuggerBundles()
     {
-        DebuggerBundles = new Codalus.Workbench.Debugging.DebuggerComponents(cache);
+        DebuggerBundles = new Codalus.Workbench.Debugging.DebuggerComponents(Downloads);
         if (OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64
             && DebuggerBundles.Offers(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon))
         {
@@ -54,21 +54,16 @@ public sealed partial class ShellHost
         {
             if (DebuggerBundles.Installed(platform) is not { } path)
             {
-                var component = DebuggerBundles.Available.First(c => c.Platform == platform);
-                var agreed = false;
-                await Ui.RunAsync(async () =>
+                var progress = new Progress<string>(line => DebugLog.AppendLine(line));
+                var id = Codalus.Workbench.Components.ComponentIds.Debugger(platform);
+                var purpose = Localizer.Format("msg.debugBundles.purpose", "Debugging {0}", programs);
+                if (!(await Downloads.EnsureAsync([id], purpose, progress, cancellationToken).ConfigureAwait(false)).ContainsKey(id))
                 {
-                    agreed = await Dialogs.ConfirmAsync(
-                        Localizer.Get("msg.debugBundles.downloadTheDebugger", "Download the Debugger"),
-                        Localizer.Format("msg.debugBundles.question", "Debugging {0} needs another build of the Codalus debugger ({1} MB, MIT), which this installation downloads from its release once. Download it now?", programs, Math.Max(1, component.Size / (1024 * 1024))),
-                        Localizer.Get("msg.debugBundles.download", "Download")).ConfigureAwait(true);
-                }).ConfigureAwait(false);
-                if (!agreed)
-                {
+                    Workbench.Notifications.Info(Localizer.Format("msg.debugBundles.notDownloaded", "{0} needs the Codalus debugger for {1}, which isn't downloaded: Tools → Components downloads or imports it.", purpose, platform));
                     return null;
                 }
 
-                path = await DebuggerBundles.EnsureAsync(platform, new Progress<string>(line => DebugLog.AppendLine(line)), cancellationToken).ConfigureAwait(false);
+                path = await DebuggerBundles.EnsureAsync(platform, progress, cancellationToken).ConfigureAwait(false);
             }
 
             return new Codalus.Debugging.DebugAdapterStartInfo(path, [argument], Path.GetDirectoryName(path)) { IsCodalus = codalus };

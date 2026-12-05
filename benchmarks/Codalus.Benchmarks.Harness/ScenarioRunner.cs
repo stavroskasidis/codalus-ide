@@ -852,12 +852,40 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
             }
 
             result.Notes.Add($"Debug symbols (*.pdb, Native AOT's *.dbg and *.dSYM) excluded, as in the packages. Helper processes (language service host, plugin host) need the .NET {Environment.Version.Major} runtime or later.");
+            ComponentSizes(target, result);
         }
         else
         {
             result.Add("install_mb", DirectorySize(dir, exclude: []) / 1048576.0);
             result.Notes.Add("Informative: whole install directory, including bundled runtimes and plugins.");
         }
+    }
+
+    /// <summary>
+    /// The parts packages name instead of carrying them (ADR 0119), as they are downloaded: <c>component_&lt;id&gt;_mb</c>
+    /// for each asset in the components folder's <c>components.jsonl</c> (<c>eng/package-components.sh</c>), dashes as
+    /// underscores, and <c>components_mb</c>, their sum. None when the folder has no index (a local run that built none).
+    /// </summary>
+    private static void ComponentSizes(Target target, ScenarioResult result)
+    {
+        if (target.ComponentsDirectory is not { } folder || Path.Combine(folder, "components.jsonl") is var index && !File.Exists(index))
+        {
+            return;
+        }
+
+        long total = 0;
+        foreach (var line in File.ReadLines(index).Where(l => l.Trim().Length > 0))
+        {
+            using var entry = System.Text.Json.JsonDocument.Parse(line);
+            var id = entry.RootElement.GetProperty("id").GetString()!;
+            var asset = Path.Combine(folder, entry.RootElement.GetProperty("asset").GetString()!);
+            var size = File.Exists(asset) ? new FileInfo(asset).Length : entry.RootElement.GetProperty("size").GetInt64();
+            result.Add($"component_{id.Replace('-', '_')}_mb", size / 1048576.0);
+            total += size;
+        }
+
+        result.Add("components_mb", total / 1048576.0);
+        result.Notes.Add("Components: the release assets packages download on first use (ADR 0119), compressed, as downloaded.");
     }
 
     private static long DirectorySize(string dir, IReadOnlyList<string> exclude) =>

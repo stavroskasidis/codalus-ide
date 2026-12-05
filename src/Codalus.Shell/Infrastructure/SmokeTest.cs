@@ -203,6 +203,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         Environment.SetEnvironmentVariable("HISTFILE", "/dev/null");
         await shell.Workbench.Settings.SetAsync(ShellHost.DebugConsoleSetting, "internalConsole", SettingScope.User, CancellationToken.None).ConfigureAwait(true);
 
+        // The parts packages download on first use (ADR 0119): a published app has them (CodalusRemoteParts), and the
+        // installed packages (eng/smoke-test.sh --packages) take them from CODALUS_COMPONENTS_SOURCE without a question.
+        await shell.Workbench.Settings.SetAsync(ShellHost.ComponentsDownloadSetting, "always", SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+
         // M1: shell and plugin foundation.
         await StepAsync("shell.window", "M1", "Main window, status bar and default commands", () =>
         {

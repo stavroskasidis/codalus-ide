@@ -3,6 +3,7 @@
 - **Status:** accepted (M21a, 2026-10-12; the maintainer's standing go-ahead for the milestones), amended 2026-11-28 (the self-contained server's `dotnet` has the hosts' runtime; the framework-dependent server's start script picks a `dotnet` with the server's runtime)
 - **Date:** 2026-10-12
 - **Deciders:** maintainer
+- **Amended by:** [ADR 0119](0119-components-downloaded-on-first-use.md) (2026-12-05: the self-contained servers and the portable hosts are downloaded on first use, not shipped)
 
 ## Context
 

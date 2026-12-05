@@ -15,7 +15,8 @@ assets="$work/assets"
 mkdir -p "$assets"
 
 # Every platform's files in one folder: the names carry the platform (or the channel) and don't collide.
-find "$downloaded" -type f ! -path '*/winget-*' ! -name 'SHA256SUMS-*' -exec cp {} "$assets/" \;
+# components.jsonl is the components job's index for the packages (ADR 0119), already inside each package.
+find "$downloaded" -type f ! -path '*/winget-*' ! -name 'SHA256SUMS-*' ! -name '*.jsonl' -exec cp {} "$assets/" \;
 cat "$downloaded"/*/SHA256SUMS-*.txt | sort -k2 > "$assets/SHA256SUMS.txt"
 if [ "$kind" = stable ] && winget="$(ls -d "$downloaded"/*/winget-* 2> /dev/null | head -n 1)" && [ -n "$winget" ]; then
   (cd "$winget" && zip -q "$assets/winget-manifests-$version.zip" ./*.yaml)

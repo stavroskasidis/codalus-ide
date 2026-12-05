@@ -3,6 +3,7 @@
 - **Status:** accepted (M22d)
 - **Date:** 2026-10-13
 - **Deciders:** maintainer (M22's scope)
+- **Amended by:** [ADR 0119](0119-components-downloaded-on-first-use.md) (2026-12-05: the remote server for Linux, the portable hosts and the Codalus debugger's bundles are no longer in the package; they are components downloaded on first use, in offline layouts, and importable from a release's asset)
 
 ## Context
 

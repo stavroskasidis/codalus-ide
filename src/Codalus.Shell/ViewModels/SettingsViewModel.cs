@@ -62,7 +62,7 @@ public sealed record SettingCategoryViewModel(string Name, int Count, bool IsAll
         "projects and solutions" => "cube",
         "projects" or "solution explorer" => "solution",
         "build and run" => "build",
-        "nuget" => "package",
+        "nuget" or "components" => "package",
         "debugging" or "debug" => "debug",
         "source control" or "git" => "branch",
         "testing" or "test" => "beaker",
@@ -339,7 +339,7 @@ public sealed class SettingsViewModel : ObservableObject
         string Prefix() => name.Split('.')[0];
         return name switch
         {
-            "appearance" or "keyboard" or "view" or "notifications" or "privacy" or "output" or "files" or "welcome" or "general" or "updates" or "system integration" => "Environment",
+            "appearance" or "keyboard" or "view" or "notifications" or "privacy" or "output" or "files" or "welcome" or "general" or "updates" or "components" or "system integration" => "Environment",
             "text editor" or "navigation" or "code cleanup" or "task list" or "language services" or "json" => "Text Editor",
             "projects" or "build and run" or "nuget" => "Projects and Solutions",
             "debugging" or "debug" => "Debugging",

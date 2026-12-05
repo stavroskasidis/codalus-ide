@@ -31,7 +31,7 @@ public sealed partial class ShellHost
     private void InitializeUpdates()
     {
         var (install, backend) = Infrastructure.Updates.Create(_updateHttp, line => Workbench.Log.AppendLine(line));
-        SelfUpdate = new UpdateService(install, backend, UpdateModeSetting, () => UpdateChannel(install)) { RuntimeCheck = UpdateRuntimeStatus };
+        SelfUpdate = new UpdateService(install, backend, UpdateModeSetting, () => UpdateChannel(install)) { RuntimeCheck = UpdateRuntimeStatus, BeforeReady = PrefetchComponentsAsync };
         SelfUpdate.StateChanged += (_, state) => Ui.Post(() => ShowUpdateState(state));
         SelfUpdate.Failed += (_, ex) => Workbench.Log.AppendLine($"[update] {ex.Message}");
         Workbench.Context.Changed += (_, key) =>
@@ -55,7 +55,7 @@ public sealed partial class ShellHost
     internal void UseUpdates(InstallInfo install, IUpdateBackend backend)
     {
         _ = SelfUpdate.DisposeAsync().AsTask();
-        SelfUpdate = new UpdateService(install, backend, UpdateModeSetting, () => UpdateChannel(install)) { RuntimeCheck = UpdateRuntimeStatus };
+        SelfUpdate = new UpdateService(install, backend, UpdateModeSetting, () => UpdateChannel(install)) { RuntimeCheck = UpdateRuntimeStatus, BeforeReady = PrefetchComponentsAsync };
         SelfUpdate.StateChanged += (_, state) => Ui.Post(() => ShowUpdateState(state));
     }
 
