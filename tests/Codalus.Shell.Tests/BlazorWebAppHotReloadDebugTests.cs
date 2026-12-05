@@ -92,6 +92,18 @@ public sealed class BlazorWebAppHotReloadDebugTests
         + "\nBuild Host log (the end):\n" + Tail(f.Shell.Workbench.Output.Channels.FirstOrDefault(c => c.Id == "codalus.buildhost")?.GetText() ?? "(no Build Host channel)", 3000)
         + "\nThe IDE's child processes:\n" + Infrastructure.SmokeTest.ChildProcesses();
 
+    /// <summary>
+    /// The page turned its Hot Reload off: SDK 11's initializer (Microsoft.NET.Sdk.WebAssembly.HotReload.lib.module.js)
+    /// gives its request for /_framework/dotnet-browser-tools/hot-reload-settings.json 5 seconds, then aborts it and
+    /// never applies an edit. On Windows CI (run 47496175622) it was aborted 5.0 s after the script loaded, 0.15 s before
+    /// the WebAssembly runtime was ready, with the browser and the server running: the request apparently waited behind
+    /// the page's boot downloads. Said first, so the failure names it instead of looking like a lost update.
+    /// </summary>
+    private static string PageHotReloadOff(ShellFixture f) =>
+        f.Shell.DebugLog.GetText().Contains("Unable to read Hot Reload browser tools settings", StringComparison.Ordinal)
+            ? "The page turned Hot Reload off: its request for the Hot Reload settings didn't finish within the SDK's 5 seconds (docs/ci-flakes.md). "
+            : string.Empty;
+
     private static string Tail(string text, int length) => text.Length <= length ? text : text[^length..];
 
     /// <summary>
@@ -202,7 +214,7 @@ public sealed class BlazorWebAppHotReloadDebugTests
                     await Task.Delay(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
                 }
 
-                Assert.True(ticks >= 1000, $"ticks is {ticks}: the edit didn't run. " + Diagnostics(f));
+                Assert.True(ticks >= 1000, $"ticks is {ticks}: the edit didn't run. " + PageHotReloadOff(f) + Diagnostics(f));
 
                 // 4. The edited file's breakpoints left the server (it runs older code there); the page binds them.
                 var state = f.Shell.Debugger.Breakpoints.StateOf(f.Shell.Debugger.Breakpoints.At(counter, tickLine)!);
