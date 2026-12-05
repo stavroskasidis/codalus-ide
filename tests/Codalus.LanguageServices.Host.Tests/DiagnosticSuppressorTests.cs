@@ -147,6 +147,18 @@ public sealed class DiagnosticSuppressorTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("CS8618", LanguageNames.CSharp, true)]
+    [InlineData("cs0169", LanguageNames.CSharp, true)]
+    [InlineData("BC42024", LanguageNames.VisualBasic, true)]
+    [InlineData("BC42024", LanguageNames.CSharp, false)]
+    [InlineData("CA1822", LanguageNames.CSharp, false)] // the runtime's interop generator's, in every .NET project
+    [InlineData("IL2026", LanguageNames.CSharp, false)] // ASP.NET Core's
+    [InlineData("CSX123", LanguageNames.CSharp, false)]
+    [InlineData("CS", LanguageNames.CSharp, false)]
+    public void Only_suppressors_of_compiler_diagnostics_run_for_them(string id, string language, bool runs) =>
+        Assert.Equal(runs, Suppressors.IsCompilerId(id, language));
+
     private static void AssertSuppressed(PublishDiagnosticsParams published)
     {
         // Product.Name keeps its warning: the suppressor hides only the DbSet's.

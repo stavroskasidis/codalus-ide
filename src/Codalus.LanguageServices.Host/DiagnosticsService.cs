@@ -1037,7 +1037,7 @@ internal sealed class DiagnosticsService : IDisposable
     // ------------------------------------------------------------------ helpers
 
     /// <param name="compilerDiagnostics">
-    /// For one document: where the project has suppressors, the compiler's analyzer joins them, for
+    /// For one document: where the project has suppressors of compiler diagnostics (<see cref="Suppressors.Of"/>), the compiler's analyzer joins them, for
     /// <see cref="Suppressors.WithoutSuppressedAsync"/>; callers run the others without it. Never for
     /// <see cref="CompilationWithAnalyzers.GetAllDiagnosticsAsync(CancellationToken)"/>, which has the compiler's
     /// diagnostics already.
@@ -1045,7 +1045,7 @@ internal sealed class DiagnosticsService : IDisposable
     private CompilationWithAnalyzers? Analyzers(Project project, Compilation compilation, bool includeProject, bool includeIde, bool compilerDiagnostics = false)
     {
         var own = includeProject ? [.. project.AnalyzerReferences.SelectMany(r => r.GetAnalyzers(project.Language))] : ImmutableArray<DiagnosticAnalyzer>.Empty;
-        var compiler = compilerDiagnostics && own.Any(a => a is DiagnosticSuppressor) ? Suppressors.CompilerAnalyzer(project.Language) : null;
+        var compiler = compilerDiagnostics && own.Any(a => a is DiagnosticSuppressor s && Suppressors.HidesCompilerDiagnostics(s, project.Language)) ? Suppressors.CompilerAnalyzer(project.Language) : null;
         var analyzers = own
             .Concat(includeIde ? Features.ProviderCatalog.IdeAnalyzers(project.Language) : [])
             .Concat(compiler is not null ? [compiler] : [])

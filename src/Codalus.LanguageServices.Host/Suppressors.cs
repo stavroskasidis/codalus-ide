@@ -18,9 +18,38 @@ internal static class Suppressors
 {
     private static readonly ConcurrentDictionary<string, DiagnosticAnalyzer?> s_compiler = new(StringComparer.Ordinal);
 
-    /// <summary>The project's suppressors.</summary>
+    /// <summary>
+    /// The project's suppressors that may hide a compiler diagnostic. Every .NET project has one that hides only an
+    /// analyzer's (the runtime's interop generator, <c>CA1822</c>), as ASP.NET Core's hide the trimming analyzer's: where
+    /// no analyzer runs they hide nothing, and the passes that run them for the compiler's diagnostics cost a bind.
+    /// </summary>
     public static ImmutableArray<DiagnosticSuppressor> Of(Project project) =>
-        [.. project.AnalyzerReferences.SelectMany(r => r.GetAnalyzers(project.Language)).OfType<DiagnosticSuppressor>()];
+        [.. project.AnalyzerReferences.SelectMany(r => r.GetAnalyzers(project.Language)).OfType<DiagnosticSuppressor>().Where(s => HidesCompilerDiagnostics(s, project.Language))];
+
+    /// <summary>Whether <paramref name="suppressor"/> names a compiler diagnostic of <paramref name="language"/>.</summary>
+    public static bool HidesCompilerDiagnostics(DiagnosticSuppressor suppressor, string language)
+    {
+        try
+        {
+            return suppressor.SupportedSuppressions.Any(s => IsCompilerId(s.SuppressedDiagnosticId, language));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return false; // a broken suppressor hides nothing here (HiddenIds)
+        }
+    }
+
+    /// <summary>Whether <paramref name="id"/> is a compiler diagnostic's of <paramref name="language"/>: <c>CS8618</c>, <c>BC42024</c>.</summary>
+    public static bool IsCompilerId(string? id, string language) =>
+        language switch
+        {
+            LanguageNames.CSharp => "CS",
+            LanguageNames.VisualBasic => "BC",
+            _ => null,
+        } is { } prefix
+        && id is { Length: > 2 }
+        && id.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+        && !id.AsSpan(2).ContainsAnyExceptInRange('0', '9');
 
     /// <summary>The ids of the diagnostics <paramref name="suppressors"/> may hide (each names them).</summary>
     public static HashSet<string> HiddenIds(ImmutableArray<DiagnosticSuppressor> suppressors)
