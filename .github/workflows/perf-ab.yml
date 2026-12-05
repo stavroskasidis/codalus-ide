@@ -1,0 +1,128 @@
+# One-off same-runner A/B for #659 (benchmarks/README.md: "Comparing versions"). On the scratch branch perf-ab/659
+# only, never merged. A = develop's head before the fix (534e57e9), B = the fix's branch head. Both are published on
+# the same runner and measured in alternating rounds (ABBA ABBA) with the harness of B (A's has no open-solution-ef);
+# the log ends with each metric's medians and their change.
+name: perf-ab
+
+on:
+  push:
+    branches: [perf-ab/659]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The tools' telemetry opt-outs, as in pipeline.yml (M59; the setup action checks them).
+env:
+  DOTNET_NOLOGO: "1"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  AVALONIA_TELEMETRY_OPTOUT: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+  DOTNET_SVCUTIL_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  ab:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          display: true
+      - name: Linux dependencies (Native AOT toolchain)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev libfontconfig1
+      - name: Generate fixtures
+        run: dotnet run --project benchmarks/Codalus.Benchmarks.FixtureGen -c Release -- all samples
+      - name: Publish A (develop before the fix) and B (the fix)
+        shell: bash
+        run: |
+          set -euo pipefail
+          rid=$(dotnet --info | awk '/RID:/ {print $2; exit}')
+          # macOS's bash is 3.2: no associative arrays.
+          ref() { case "$1" in A) echo 534e57e9 ;; B) echo c1f16629 ;; esac; }
+          for v in A B; do
+            git worktree add "../tree-$v" "$(ref "$v")"
+            (cd "../tree-$v" && dotnet publish src/Codalus.Shell -c Release -r "$rid" -o "$GITHUB_WORKSPACE/ab/$v")
+          done
+          dotnet build benchmarks/Codalus.Benchmarks.Harness -c Release
+      # A lost runner keeps neither log nor artifacts: the rounds' console and process samples go off the runner about
+      # once a minute (.github/actions/live-output).
+      - uses: ./.github/actions/live-output
+        with:
+          name: live-ab-${{ runner.os }}-${{ github.run_attempt }}
+          path: ab-live
+      - name: Alternating rounds (ABBA ABBA)
+        timeout-minutes: 280
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p ab-live/rounds
+          exec > >(while IFS= read -r line; do printf '%s %s\n' "$(date -u +%H:%M:%S)" "$line"; done | tee -a ab-live/rounds/console.txt) 2>&1
+          (while :; do
+             { date -u +%H:%M:%S; if [ "$RUNNER_OS" = Windows ]; then tasklist //FO CSV | sort -t, -k5 -r | head -25; else ps -eo pid,etime,pcpu,rss,args | sort -k4 -nr | head -25 | cut -c1-200; fi; } > ab-live/rounds/processes.txt 2>&1
+             sleep 30
+           done) &
+          # macOS has no coreutils timeout: the job's own limit stands in.
+          limit() { if command -v timeout > /dev/null; then timeout "$@"; elif command -v gtimeout > /dev/null; then gtimeout "$@"; else shift; "$@"; fi; }
+          round=0
+          for variant in A B B A A B B A; do
+            round=$((round + 1))
+            export CODALUS_BENCH_SHELL_DIR="$GITHUB_WORKSPACE/ab/$variant"
+            out="ab-results/$variant/round$round"
+            echo "[ab] round $round ($variant)"
+            # The EF solutions, small and large projects (the projects' suppressors), and Solution50 (no suppressors: what
+            # every other solution sees).
+            for scenario in open-solution-ef open-solution-ef-large open-solution-50; do
+              limit 1800 dotnet run --project benchmarks/Codalus.Benchmarks.Harness -c Release --no-build -- run --results "$out" --targets shell --scenarios "$scenario" --runs 1 \
+                || echo "::warning::round $round ($variant): $scenario failed"
+            done
+          done
+      - name: Compare
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY' | tee ab-summary.md
+          import glob, json, os, statistics
+          def load(variant):
+              samples = {}
+              for f in glob.glob(f"ab-results/{variant}/**/*.json", recursive=True):
+                  try:
+                      d = json.load(open(f))
+                  except Exception:
+                      continue
+                  for metric, values in (d.get("samples") or {}).items():
+                      samples.setdefault((d.get("scenario"), metric), []).extend(v for v in values if isinstance(v, (int, float)))
+              return samples
+          a, b = load("A"), load("B")
+          def mad(xs):
+              m = statistics.median(xs)
+              return statistics.median([abs(x - m) for x in xs])
+          print(f"## #659 on {os.environ.get('RUNNER_OS')} ({os.environ.get('RUNNER_ARCH')})\n")
+          print("A = develop before the fix (534e57e9), B = the fix. Medians over 4 rounds each (ABBA ABBA), ± the median absolute deviation, change from A.\n")
+          print("| Scenario | Metric | A | B | Change |")
+          print("|---|---|---|---|---|")
+          for key in sorted(set(a) | set(b), key=lambda k: (str(k[0]), str(k[1]))):
+              xa, xb = a.get(key, []), b.get(key, [])
+              if not xa or not xb:
+                  continue
+              ma, mb = statistics.median(xa), statistics.median(xb)
+              change = f"{(mb - ma) / ma * 100:+.1f}%" if ma else "–"
+              print(f"| {key[0]} | {key[1]} | {ma:.0f} ±{mad(xa):.0f} | {mb:.0f} ±{mad(xb):.0f} | {change} |")
+          PY
+          cat ab-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ab-results-${{ runner.os }}
+          path: |
+            ab-results/
+            ab-summary.md
