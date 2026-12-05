@@ -828,7 +828,7 @@ jobs:
   # (docs/adr/0002-performance-budgets.md). On master the regression gate (`compare`) fails when a scenario regresses
   # against the median of earlier runs on the same runner OS: sizes against one run or a value accepted in
   # benchmarks/accepted.json, latency and memory only against 3 runs on the same runner CPU (fewer: a warning). The
-  # everyday flows (M56) only warn until they have budgets.
+  # everyday flows (M56) and the EF solution's open (#659) only warn until they have budgets.
   benchmarks:
     needs: plan
     if: needs.plan.outputs.kind == 'stable' || inputs.benchmarks
@@ -893,6 +893,10 @@ jobs:
           # TODO(issue): count its status with the others once it has budgets.
           bench --scenarios everyday --runs 3 \
             || echo "::warning title=Benchmarks (${RUNNER_OS})::the everyday scenario failed; it's informative until it has budgets"
+          # The 50-project EF Core solution's open (#659): what its projects' suppressors cost the background pass, also
+          # informative until CI's first measurements set its budgets. TODO(issue): count its status with the others then.
+          bench --scenarios open-solution-ef --runs 3 \
+            || echo "::warning title=Benchmarks (${RUNNER_OS})::the open-solution-ef scenario failed; it's informative until it has budgets"
           exit "$status"
       - name: Report
         if: always()
