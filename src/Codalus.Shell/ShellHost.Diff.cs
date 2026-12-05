@@ -23,7 +23,7 @@ public sealed partial class ShellHost
         OpenEditor = path => OpenDocumentOf(path) is { } model ? Layout.Documents.OfType<CodeEditorDocument>().FirstOrDefault(d => d.Model == model)?.Controller : null,
         SemanticTokensAsync = SemanticTokensForAsync,
         SemanticTokensInAsync = (path, text, start, end, ct) => SemanticTokensForAsync(path, text, (start, end), ct),
-        SaveAsync = SaveAsync,
+        SaveAsync = model => SaveAsync(model),
         ShowDialogAsync = request => Dialogs.ShowAsync(request),
         ShowMessage = message => Workbench.Notifications.Warning(message),
         DiscardAllAsync = (path, unsavedEditsLost) => DiscardAsync(path, unsavedEditsLost),

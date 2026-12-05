@@ -16,7 +16,8 @@ internal sealed record Target(
     string? Notes = null,
     Func<string, string, bool>? IsMainWindow = null,
     IReadOnlyList<string>? HelperDirectories = null,
-    IReadOnlySet<string>? SupportedScenarios = null)
+    IReadOnlySet<string>? SupportedScenarios = null,
+    string? ComponentsDirectory = null)
 {
     /// <summary>Prototypes emit bench events, so they are measured both instrumented and black-box.</summary>
     public bool Instrumented => IsPrototype;
@@ -29,7 +30,9 @@ internal static class TargetCatalog
     public static IReadOnlyList<Target> All(string repoRoot) =>
     [
         // CODALUS_BENCH_SHELL_DIR measures another published shell (an older build, for before/after numbers).
-        Shell(Environment.GetEnvironmentVariable("CODALUS_BENCH_SHELL_DIR") is { Length: > 0 } shellDir ? shellDir : Path.Combine(repoRoot, "artifacts", "shell")),
+        // CODALUS_BENCH_COMPONENTS_DIR: the parts packages download on first use (eng/package-components.sh, ADR 0119).
+        Shell(Environment.GetEnvironmentVariable("CODALUS_BENCH_SHELL_DIR") is { Length: > 0 } shellDir ? shellDir : Path.Combine(repoRoot, "artifacts", "shell"))
+            with { ComponentsDirectory = Environment.GetEnvironmentVariable("CODALUS_BENCH_COMPONENTS_DIR") is { Length: > 0 } components ? components : Path.Combine(repoRoot, "artifacts", "components") },
         VsCode(),
         Rider(),
         VisualStudio(),

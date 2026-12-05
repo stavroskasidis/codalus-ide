@@ -14,7 +14,7 @@ M8b asks for code coverage:
 
 The roadmap lists `Microsoft.CodeCoverage` and `Microsoft.Testing.Extensions.CodeCoverage` as proprietary traps: their licences are Microsoft's own, not OSI-approved, so they are **excluded**. Daedalus never ships or drives them. A user's project may still reference them (`Microsoft.NET.Test.Sdk` brings `Microsoft.CodeCoverage` in). Using them is the user's own business, but Daedalus doesn't depend on them.
 
-**Coverlet** (MIT, `coverlet-coverage/coverlet`, 10.1.0) instruments assemblies with Mono.Cecil and records hits. It ships as:
+**Coverlet** (MIT, `coverlet-coverage/coverlet`, 10.1.1) instruments assemblies with Mono.Cecil and records hits. It ships as:
 - `coverlet.collector`: a VSTest data collector
 - `coverlet.console`: a .NET tool that instruments, runs any command, then writes the report
 - `coverlet.mtp`: an MTP extension, which a project has to reference

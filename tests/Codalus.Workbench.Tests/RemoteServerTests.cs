@@ -524,6 +524,91 @@ public sealed class RemoteServerTests
         Assert.Equal(OperatingSystem.IsWindows(), RemoteServerBundle.LocalPlatform is null);
     }
 
+    /// <summary>
+    /// ADR 0119: packages don't carry the self-contained servers or the portable hosts. A remote window of another
+    /// platform downloads both after one question; declined, the target gets the framework-dependent server and no
+    /// hosts (projects don't load there, and the window says so), and the connection log says why.
+    /// </summary>
+    [Fact]
+    public async Task A_remote_machine_of_another_platform_downloads_its_server_and_the_portable_hosts_after_one_question()
+    {
+        var root = Directory.CreateTempSubdirectory("codalus-remote-parts-").FullName;
+        try
+        {
+            const string platform = "test-rid"; // never this machine's
+            static byte[] Archive(string top, string file)
+            {
+                using var buffer = new MemoryStream();
+                using (var gzip = new System.IO.Compression.GZipStream(buffer, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
+                using (var tar = new System.Formats.Tar.TarWriter(gzip, System.Formats.Tar.TarEntryFormat.Pax))
+                {
+                    tar.WriteEntry(new System.Formats.Tar.PaxTarEntry(System.Formats.Tar.TarEntryType.RegularFile, $"{top}/{file}") { DataStream = new MemoryStream("x"u8.ToArray()) });
+                }
+
+                return buffer.ToArray();
+            }
+
+            var server = Archive("codalus-server", "codalus-server");
+            var hosts = Archive("hosts", "lshost/codalus-lshost.dll");
+            await using var release = new Codalus.Tests.MockHttpServer(request =>
+                request.Path.EndsWith("server.tar.gz", StringComparison.Ordinal) ? new Codalus.Tests.MockHttpResponse(200, server, "application/gzip")
+                : request.Path.EndsWith("hosts.tar.gz", StringComparison.Ordinal) ? new Codalus.Tests.MockHttpResponse(200, hosts, "application/gzip")
+                : Codalus.Tests.MockHttpResponse.NotFound());
+            var index = Path.Combine(root, "components.json");
+            File.WriteAllText(index, $$"""
+                [
+                {"id":"server-{{platform}}","asset":"server.tar.gz","sha256":"{{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(server))}}","size":{{server.Length}},"url":"{{release.BaseUrl}}/server.tar.gz"},
+                {"id":"remote-hosts","asset":"hosts.tar.gz","sha256":"{{Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(hosts))}}","size":{{hosts.Length}},"url":"{{release.BaseUrl}}/hosts.tar.gz"}
+                ]
+                """);
+            var frameworkDependent = Directory.CreateDirectory(Path.Combine(root, "remote", "server")).FullName;
+            BundlePart[] parts = [new("lshost", "/app/lshost"), new("plugins/acme", "/plugins/acme")];
+            using var http = new HttpClient();
+            var answer = false;
+            var questions = 0;
+            using var downloads = new Codalus.Workbench.Components.ComponentDownloads(Path.Combine(root, "cache"), "1.2.3", http, index)
+            {
+                Consent = (asked, _, _) => { questions++; Assert.Equal(2, asked.Count); return Task.FromResult(answer); },
+            };
+            var bundle = new RemoteServerBundle(Path.Combine(root, "bundles"), "1.2.3", parts, _ => frameworkDependent, downloads: downloads);
+
+            // Declined: the framework-dependent server, no hosts, and why.
+            var lines = new List<string>();
+            var declined = await bundle.PartsAsync(platform, "box", new Reporter(lines.Add), Timeout());
+            Assert.Equal(frameworkDependent, declined.Server);
+            Assert.Equal([new BundlePart("plugins/acme", "/plugins/acme")], declined.Hosts);
+            Assert.True(declined.HostsMissing);
+            Assert.Contains(lines, l => l.Contains("remote server for test-rid isn't downloaded", StringComparison.Ordinal));
+            Assert.Contains(lines, l => l.Contains("projects won't load on box", StringComparison.Ordinal));
+
+            // Agreed: both, from one question.
+            answer = true;
+            var agreed = await bundle.PartsAsync(platform, "box", null, Timeout());
+            Assert.Equal(2, questions);
+            Assert.Equal(downloads.Installed("server-" + platform), agreed.Server);
+            Assert.Equal([new BundlePart("lshost", Path.Combine(downloads.Installed("remote-hosts")!, "lshost")), new BundlePart("plugins/acme", "/plugins/acme")], agreed.Hosts);
+            Assert.False(agreed.HostsMissing);
+
+            // This machine's own platform needs neither (and a package without them asks nothing).
+            if (RemoteServerBundle.LocalPlatform is { } local)
+            {
+                var same = await new RemoteServerBundle(Path.Combine(root, "bundles"), "1.2.3", parts, _ => frameworkDependent, downloads: downloads).PartsAsync(local, "box", null, Timeout());
+                Assert.Equal(frameworkDependent, same.Server);
+                Assert.Equal(parts, same.Hosts);
+                Assert.Equal(2, questions);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class Reporter(Action<string> report) : IProgress<string>
+    {
+        public void Report(string value) => report(value);
+    }
+
     // ------------------------------------------------------------------ budgets
 
     /// <summary>

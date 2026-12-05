@@ -454,6 +454,19 @@ internal static partial class BuiltIns
         },
     ];
 
+    /// <summary>The parts downloaded on first use (ADR 0119): Options → Environment → Components.</summary>
+    public static IReadOnlyList<SettingDescriptor> ComponentSettings() =>
+    [
+        SettingDescriptor.Create(ShellHost.ComponentsDownloadSetting, "\"ask\"", SettingType.String, ContributionSource.Shell) with
+        {
+            Title = "Download Components",
+            Category = "Components",
+            Description = "Parts that only some features use (the remote server and hosts for other platforms, the Codalus debugger for remote machines, Android and iOS, its x64 and 32-bit builds) aren't in the package: a feature downloads them from this version's release the first time it needs them. Ask first, download without asking, or never download (Tools → Components still imports them).",
+            Enum = ["ask", "always", "never"],
+            EnumDescriptions = ["Ask before downloading", "Download without asking", "Never download"],
+        },
+    ];
+
     /// <summary>The default key bindings, with the keyboard scheme's own (ReSharper, Emacs) last, so they win.</summary>
     public static IReadOnlyList<KeybindingRule> ParseDefaultKeybindings(PlatformKind platform, string scheme = "default") =>
         [

@@ -94,6 +94,13 @@ public sealed partial class MainWindow : Window, IShellWindow
                 });
             }
         };
+        shell.PluginDialogs.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ViewModels.PluginDialogsViewModel.IsOpen) && shell.PluginDialogs.IsOpen && PluginDialogLayer.Children.Count == 0)
+            {
+                PluginDialogLayer.Children.Add(new PluginDialogStackView { Plugins = shell.Plugins, DataContext = shell.PluginDialogs });
+            }
+        };
         // The terminal card over a dialog here: made the first time it opens, the focus back where it was when it closes.
         shell.TerminalCard.PropertyChanged += (_, e) =>
         {
@@ -128,6 +135,7 @@ public sealed partial class MainWindow : Window, IShellWindow
         // The in-window dialogs move the focus into themselves when they open; when the last one closes, it goes back to
         // where it was (#597: F2's Rename, cancelled, left the focus nowhere, and the editor's keys with it).
         shell.Dialogs.PropertyChanged += OnModalChanged;
+        shell.PluginDialogs.PropertyChanged += OnModalChanged;
         shell.ConnectAgent.PropertyChanged += OnModalChanged;
         shell.Feedback.PropertyChanged += OnModalChanged;
 
@@ -312,7 +320,7 @@ public sealed partial class MainWindow : Window, IShellWindow
             return;
         }
 
-        var modal = _shell.Dialogs.IsOpen || _shell.ConnectAgent.IsOpen || _shell.Feedback.IsOpen;
+        var modal = _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || _shell.ConnectAgent.IsOpen || _shell.Feedback.IsOpen;
         if (modal && !_modalWasOpen)
         {
             _focusBeforeModal = FocusManager?.GetFocusedElement() is Visual focused && !ModalLayers.IsVisualAncestorOf(focused) ? focused as IInputElement : null;
@@ -761,9 +769,12 @@ public sealed partial class MainWindow : Window, IShellWindow
         return [.. files.Select(f => f.TryGetLocalPath()).OfType<string>()];
     }
 
-    public async Task<string?> PickFolderAsync(string title)
+    public Task<string?> PickFolderAsync(string title) => PickFolderAsync(title, null);
+
+    public async Task<string?> PickFolderAsync(string title, string? folder)
     {
-        var folders = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = title, AllowMultiple = false }).ConfigureAwait(true);
+        using var start = folder is not null && Directory.Exists(folder) ? await StorageProvider.TryGetFolderFromPathAsync(folder).ConfigureAwait(true) : null;
+        var folders = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = title, AllowMultiple = false, SuggestedStartLocation = start }).ConfigureAwait(true);
         return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
     }
 
@@ -896,7 +907,7 @@ public sealed partial class MainWindow : Window, IShellWindow
         }
 
         // A modal dialog owns the keyboard.
-        if (e.Handled || _shell.Dialogs.IsOpen || KeyMapper.ToChord(e.Key, e.KeyModifiers) is not { } chord)
+        if (e.Handled || _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || KeyMapper.ToChord(e.Key, e.KeyModifiers) is not { } chord)
         {
             return;
         }

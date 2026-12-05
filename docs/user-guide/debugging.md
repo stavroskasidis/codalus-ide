@@ -73,7 +73,7 @@ Debug → **Attach to Process on a Remote Machine** debugs a .NET program runnin
 - **WSL distribution** (Windows): pick a distribution.
 
 Then pick the process (.NET processes come first). The first time, Codalus IDE offers to copy the debugger to the machine: into `~/.codalus/netcoredbg`, or `/tmp/.codalus/netcoredbg` in a container (the folder keeps its first name). The machine needs `tar` and `gzip`, but no internet access.
-- On **Linux, x64 and Arm64**, it is the Codalus debugger, as a bundle with its own .NET runtime (about 15 MB to copy, 40 MB there), so the machine needs only the program's runtime. Everything the Codalus debugger does locally works there too, `[DebuggerDisplay]` and the members' icons included; the symbol settings and Hot Reload are for local programs.
+- On **Linux, x64 and Arm64**, it is the Codalus debugger, as a bundle with its own .NET runtime (about 15 MB to copy, 40 MB there), so the machine needs only the program's runtime. The bundle isn't in the package: the first time, it is downloaded from your version's release after a question ([Components](settings.md#components)); without it, netcoredbg debugs there. Everything the Codalus debugger does locally works there too, `[DebuggerDisplay]` and the members' icons included; the symbol settings and Hot Reload are for local programs.
 - On **macOS on Apple silicon**, and with `debug.adapter` set to `netcoredbg`, it is netcoredbg (about 15 MB), and the Debug Console says so.
 
 A **remote window** ([Remote development](remote.md)) debugs the same way: the first `F5` there asks to copy the debugger to the machine, and the server starts it.
@@ -267,10 +267,11 @@ What the Codalus debugger does that netcoredbg doesn't:
 - exception module conditions on .NET 11 programs
 
 Where netcoredbg still debugs, and the Debug Console says why:
-- remote machines running macOS (the Codalus debugger's bundle ships for Linux x64 and Arm64)
+- remote machines running macOS (the Codalus debugger's bundle is built for Linux x64 and Arm64)
+- remote Linux machines, when you decline the download of the Codalus debugger's bundle for them
 - x64 programs on Apple silicon, when you decline the download of the debugger's x64 build
 
-**The debugger's other builds** are downloaded when they are first needed, after you agree, from the release of your version (about 15 MB each); the [Components page](settings.md) lists them, and can install or remove them:
+**The debugger's other builds** are downloaded when they are first needed, after you agree, from the release of your version (about 15 MB each), as are the builds for remote Linux machines, Android and iOS; the [Components page](settings.md#components) lists them, and can install, import or remove them:
 - on Apple silicon, the **x64 build**, for programs that run as x64 under Rosetta 2 (.NET 5 and earlier);
 - on Windows, the **32-bit build**, for .NET Framework programs built for x86 or with `Prefer32Bit` ([.NET Framework](net-framework.md#debugging-on-windows)).
 

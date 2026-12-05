@@ -3,6 +3,7 @@
 - **Status:** accepted (2026-11-28; the maintainer's ask of 2026-11-28 for real devices too, and their answers: research first, a spike on their iPhone, then a pull request of its own; F5's build kept apart from the user's)
 - **Date:** 2026-11-28
 - **Deciders:** maintainer
+- **Amended by:** [ADR 0119](0119-components-downloaded-on-first-use.md) (2026-12-05: the in-app debugger is downloaded on first use, not shipped)
 - **Amends:** [ADR 0115](0115-debugging-coreclr-apps-in-ios-simulators.md) (iPhones and iPads, which it left saying they can't be debugged yet), [ADR 0065](0065-mono-debugger-adapter.md) (mobile debugging)
 - **Builds on:** [ADR 0086](0086-a-managed-coreclr-debugger.md) and [ADR 0094](0094-the-codalus-debugger-by-default.md) (the Codalus debugger), [ADR 0116](0116-debugging-coreclr-apps-on-android.md) (the debugger beside a mobile app's runtime, and its two missing steps)
 

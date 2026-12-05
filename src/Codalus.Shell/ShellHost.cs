@@ -52,6 +52,9 @@ public interface IShellWindow
     /// <summary>Asks for a folder (null: cancelled).</summary>
     Task<string?> PickFolderAsync(string title);
 
+    /// <summary>Asks for a folder, starting in <paramref name="folder"/> where it exists (null: cancelled).</summary>
+    Task<string?> PickFolderAsync(string title, string? folder) => PickFolderAsync(title);
+
     /// <summary>The window's native handle (an <c>HWND</c> on Windows), which owns another process's dialogs (#461); zero for none.</summary>
     IntPtr NativeHandle => IntPtr.Zero;
 }
@@ -116,7 +119,7 @@ public sealed partial class ShellHost : IAsyncDisposable
         Workbench.Context.Set("isDevelopment", options.Development || IsDebugBuild);
         LoadLocalization();
         UseEnvironment();
-        Workbench.Settings.Register([LocaleDescriptor(), .. BuiltIns.Settings(), BuiltIns.RestoreOnOpenSetting(), .. BuiltIns.EditorSettings(), .. BuiltIns.CodeSearchSettings(), .. BuiltIns.BuildSettings(), .. BuiltIns.DebugSettings(), .. BuiltIns.TestingSettings(), .. BuiltIns.PackageSettings(), .. BuiltIns.WebSettings(), .. BuiltIns.UpdateSettings(), .. BuiltIns.DataSettings(), .. BuiltIns.GitSettings(), .. BuiltIns.ContainerSettings(), .. BuiltIns.ProfilingSettings(), .. BuiltIns.RemoteSettings(), .. BuiltIns.FSharpSettings(), .. BuiltIns.WinFormsSettings(), .. BuiltIns.TemplatesSettings(), .. StartPageSettings()]);
+        Workbench.Settings.Register([LocaleDescriptor(), .. BuiltIns.Settings(), BuiltIns.RestoreOnOpenSetting(), .. BuiltIns.EditorSettings(), .. BuiltIns.CodeSearchSettings(), .. BuiltIns.BuildSettings(), .. BuiltIns.DebugSettings(), .. BuiltIns.TestingSettings(), .. BuiltIns.PackageSettings(), .. BuiltIns.WebSettings(), .. BuiltIns.UpdateSettings(), .. BuiltIns.ComponentSettings(), .. BuiltIns.DataSettings(), .. BuiltIns.GitSettings(), .. BuiltIns.ContainerSettings(), .. BuiltIns.ProfilingSettings(), .. BuiltIns.RemoteSettings(), .. BuiltIns.FSharpSettings(), .. BuiltIns.WinFormsSettings(), .. BuiltIns.TemplatesSettings(), .. StartPageSettings()]);
         InitializeTerminalProfiles();
         Theme = new ThemeService(app, Workbench, () => Plugins?.Themes ?? []);
         UiFont = new UiFont(app, Workbench.Settings);
@@ -396,6 +399,9 @@ public sealed partial class ShellHost : IAsyncDisposable
     public DocumentSwitcherViewModel Switcher { get; } = new();
 
     public DialogViewModel Dialogs { get; }
+
+    /// <summary>Plugins' modal dialogs and questions (plugin API 1.6.0), stacked under <see cref="Dialogs"/>.</summary>
+    public PluginDialogsViewModel PluginDialogs { get; } = new();
 
     public StatusBarViewModel StatusBar { get; }
 

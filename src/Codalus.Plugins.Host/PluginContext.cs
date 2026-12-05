@@ -213,6 +213,52 @@ internal sealed class PluginContext : IPluginContext, ICommands, IWindow, IPlugi
         return result.Value;
     }
 
+    public async Task<DialogResult> ShowDialogAsync(DialogOptions options, CancellationToken cancellationToken = default)
+    {
+        var json = PluginJsonContext.Default;
+        using var asking = options.OnButton is { } onButton ? _server.RegisterDialogButton(options.Id, onButton) : null;
+        using var closing = cancellationToken.Register(() => _server.Post(PluginMethods.CloseDialog, new DialogIdParams(Id, options.Id), json.DialogIdParams));
+        var result = await _server.RequestAsync(
+            PluginMethods.ShowDialog,
+            new ShowDialogParams(
+                Id,
+                options.Id,
+                options.Title,
+                ToDto(options.Content),
+                [.. options.Buttons.Select(b => new DialogButtonDto(b.Id, b.Text, b.IsDefault, b.IsCancel, b.IsEnabled))],
+                options.Width,
+                options.OnButton is not null),
+            json.ShowDialogParams,
+            json.ShowDialogResult,
+            cancellationToken).ConfigureAwait(false);
+        return new DialogResult(result.Button, result.Values ?? []);
+    }
+
+    public async Task<string?> ShowMessageAsync(MessageOptions options, CancellationToken cancellationToken = default)
+    {
+        var json = PluginJsonContext.Default;
+        var id = "message:" + _server.NewProgressId();
+        using var closing = cancellationToken.Register(() => _server.Post(PluginMethods.CloseDialog, new DialogIdParams(Id, id), json.DialogIdParams));
+        var result = await _server.RequestAsync(
+            PluginMethods.ShowMessage,
+            new ShowMessageParams(Id, id, options.Title, options.Message, options.Detail, options.Severity.ToString().ToLowerInvariant(), [.. options.Buttons], options.DefaultButton),
+            json.ShowMessageParams,
+            json.ShowMessageResult,
+            cancellationToken).ConfigureAwait(false);
+        return result.Button;
+    }
+
+    public async Task<string?> PickFolderAsync(string? title = null, string? folder = null, CancellationToken cancellationToken = default)
+    {
+        var result = await _server.RequestAsync(
+            PluginMethods.PickFolder,
+            new PickFolderParams(Id, title, folder),
+            PluginJsonContext.Default.PickFolderParams,
+            PluginJsonContext.Default.PickFolderResult,
+            cancellationToken).ConfigureAwait(false);
+        return result.Path;
+    }
+
     public async Task<T> WithProgressAsync<T>(string title, Func<IProgress<ProgressReport>, CancellationToken, Task<T>> work, bool cancellable = false, CancellationToken cancellationToken = default)
     {
         var json = PluginJsonContext.Default;

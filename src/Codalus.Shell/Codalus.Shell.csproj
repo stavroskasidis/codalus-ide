@@ -129,6 +129,9 @@
       plugins/<plugin id>/        built-in plugins
       terminal/                   shell integration scripts for the integrated terminal
       remote/server/              codalus-server, the remote development server, framework-dependent for any OS (M21)
+      The rest of remote/ is published only with -p:CodalusRemoteParts=true (CI's smoke test, a local build that wants
+      them): packages name these parts as downloads instead (issue #663, ADR 0119; eng/package-components.sh), and an
+      install that has them here uses them first.
       remote/<rid>/               codalus-server self-contained for a remote platform ($(CodalusServerRids), publish only)
       remote/hosts/<folder>/      the build, C#, markup and plugin hosts portable (IL, no ReadyToRun), copied to a remote
                                   machine of another platform than this one (publish only)
@@ -143,12 +146,20 @@
                                   only, $(CodalusIosDebugger)); debugger.id names its build
   -->
   <PropertyGroup>
-    <!-- The remote platforms that get a self-contained server in a published install (empty: none; remote machines then need .NET). -->
-    <CodalusServerRids Condition="'$(CodalusServerRids)' == ''">linux-x64;linux-arm64</CodalusServerRids>
-    <!-- The Android platforms that get the Codalus debugger's bundle (ADR 0116; empty: none, and CoreCLR apps there aren't debugged). -->
-    <CodalusAndroidDebuggerRids Condition="'$(CodalusAndroidDebuggerRids)' == ''">android-arm64;android-x64</CodalusAndroidDebuggerRids>
-    <!-- The in-app debugger for iPhones and iPads (ADR 0117): in macOS packages, the only ones that build for iOS (false: none, and CoreCLR apps there aren't debugged). -->
-    <CodalusIosDebugger Condition="'$(CodalusIosDebugger)' == '' And $(RuntimeIdentifier.StartsWith('osx-'))">true</CodalusIosDebugger>
+    <!--
+      Whether a publish carries the parts that packages download on first use instead (ADR 0119): the self-contained
+      servers, the portable hosts and the Codalus debugger's bundles below. Off by default; CI's smoke test turns it on.
+      Each list below can also be given on its own (CI's Linux-only pull requests publish this runner's platform alone).
+    -->
+    <CodalusRemoteParts Condition="'$(CodalusRemoteParts)' == ''">false</CodalusRemoteParts>
+    <!-- The remote platforms that get a self-contained server in a published install (empty: none; remote machines then need .NET, or download it). -->
+    <CodalusServerRids Condition="'$(CodalusServerRids)' == '' And '$(CodalusRemoteParts)' == 'true'">linux-x64;linux-arm64</CodalusServerRids>
+    <!-- The Android platforms that get the Codalus debugger's bundle (ADR 0116; empty: none, and it is downloaded on first use). -->
+    <CodalusAndroidDebuggerRids Condition="'$(CodalusAndroidDebuggerRids)' == '' And '$(CodalusRemoteParts)' == 'true'">android-arm64;android-x64</CodalusAndroidDebuggerRids>
+    <!-- The in-app debugger for iPhones and iPads (ADR 0117): macOS only, the one OS that builds for iOS (false: none, and it is downloaded on first use). -->
+    <CodalusIosDebugger Condition="'$(CodalusIosDebugger)' == '' And '$(CodalusRemoteParts)' == 'true' And $(RuntimeIdentifier.StartsWith('osx-'))">true</CodalusIosDebugger>
+    <!-- The portable hosts for remote machines of another platform (issue #596; false: none, and they are downloaded on first use). -->
+    <CodalusPortableHosts Condition="'$(CodalusPortableHosts)' == ''">$(CodalusRemoteParts)</CodalusPortableHosts>
   </PropertyGroup>
 
   <Target Name="CodalusRemoteServerForBuild" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
@@ -191,13 +202,13 @@
     <ItemGroup>
       <_CodalusRemoteHost Include="@(HelperProcess)" Condition="'%(Folder)' == 'buildhost' Or '%(Folder)' == 'lshost' Or '%(Folder)' == 'markuphost' Or '%(Folder)' == 'pluginhost'" />
     </ItemGroup>
-    <Exec Command="&quot;$(_CodalusDotnet)&quot; publish &quot;%(_CodalusRemoteHost.FullPath)&quot; -c $(Configuration) --no-self-contained -p:UseAppHost=false -p:PublishReadyToRun=false -p:Version=$(Version) -p:DebugType=none -o &quot;$(_CodalusRemoteDir)hosts/%(_CodalusRemoteHost.Folder)&quot; -nologo" />
+    <Exec Condition="'$(CodalusPortableHosts)' == 'true'" Command="&quot;$(_CodalusDotnet)&quot; publish &quot;%(_CodalusRemoteHost.FullPath)&quot; -c $(Configuration) --no-self-contained -p:UseAppHost=false -p:PublishReadyToRun=false -p:Version=$(Version) -p:DebugType=none -o &quot;$(_CodalusRemoteDir)hosts/%(_CodalusRemoteHost.Folder)&quot; -nologo" />
     <!--
       Without a RID the publish keeps every platform's runtime assets, and the build and C# hosts bring Windows' event
       log (runtimes/win/lib/net8.0, net10.0). No remote machine is Windows, and macOS packaging refuses a folder with a
       dot in its name, which codesign takes for a bundle (eng/package.sh).
     -->
-    <RemoveDir Directories="$(_CodalusRemoteDir)hosts/%(_CodalusRemoteHost.Folder)/runtimes/win" />
+    <RemoveDir Condition="'$(CodalusPortableHosts)' == 'true'" Directories="$(_CodalusRemoteDir)hosts/%(_CodalusRemoteHost.Folder)/runtimes/win" />
     <!--
       The Codalus debugger's bundle for the same platforms (M58b, ADR 0094): the debug companion host with its own
       runtime, so a target needs only the program's (the host's project has the bundle's settings). Its id names the

@@ -7,7 +7,7 @@ public static class PluginMethods
     public const string ProtocolVersion = "0.2";
 
     /// <summary>The plugin API version that <c>engines.codalus</c> ranges are checked against.</summary>
-    public const string ApiVersion = "1.5.0";
+    public const string ApiVersion = "1.6.0";
 
     // shell → host
     public const string Initialize = "initialize";
@@ -31,6 +31,21 @@ public static class PluginMethods
 
     /// <summary>Since API 0.1.1.</summary>
     public const string ShowInputBox = "window/showInputBox";
+
+    /// <summary>Host → shell (request, API 1.6.0): a modal dialog; the response comes when it closes (<see cref="ShowDialogResult"/>).</summary>
+    public const string ShowDialog = "window/showDialog";
+
+    /// <summary>Host → shell (request, API 1.6.0): a question in a modal dialog; the response is the button chosen.</summary>
+    public const string ShowMessage = "window/showMessage";
+
+    /// <summary>Host → shell: close a dialog or a question (its token was cancelled) as cancelled (API 1.6.0).</summary>
+    public const string CloseDialog = "window/closeDialog";
+
+    /// <summary>Shell → host (request, API 1.6.0): a dialog's button was pressed; the plugin says whether it closes.</summary>
+    public const string DialogButton = "dialog/button";
+
+    /// <summary>Host → shell (request, API 1.6.0): the OS's folder picker.</summary>
+    public const string PickFolder = "window/pickFolder";
 
     /// <summary>Host → shell: a plugin's task starts (API 1.0); <c>window/progressReport</c> and <c>window/progressEnd</c> follow.</summary>
     public const string ProgressStart = "window/progressStart";
@@ -70,6 +85,10 @@ public static class PluginMethods
     /// <summary>Shell → host (requests): commit with the message; a file's original.</summary>
     public const string ScmAccept = "scm/accept";
     public const string ScmOriginal = "scm/original";
+
+    /// <summary>Shell → host (requests, API 1.6.0): read-only files are being edited, or saved (<see cref="ScmAnswerResult"/>).</summary>
+    public const string ScmPrepareEdit = "scm/prepareEdit";
+    public const string ScmPrepareSave = "scm/prepareSave";
 
     /// <summary>Host → shell: an authentication provider is offered (API 1.0), withdrawn, or its sessions changed.</summary>
     public const string AuthRegister = "auth/register";

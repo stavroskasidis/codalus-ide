@@ -55,6 +55,7 @@ The pages say more, and list the smaller ones:
 - **Containers** ([limits](containers.md#limits)): Linux containers only, no HTTPS inside them, and profiling a compose service on Linux engines only.
 - **Testing** ([known limitations](testing.md#known-limitations)): tests that start child processes can't be debugged, and tests run in WSL, containers or over SSH aren't debugged or covered there.
 - **AI** ([the safety model, and its limits](ai.md#the-safety-model-and-its-limits)): an external agent can read and write files by itself; only the changes it makes through the IDE show in the preview first.
+- **Offline machines** ([Components](settings.md#components)): the remote server and helper processes for other platforms, and the Codalus debugger for remote Linux machines, containers, Android and iOS, are downloaded on first use from the release of your version (from 1.3). A machine without internet access needs an offline layout or the release's files of its exact version; a nightly's release is removed after 14 newer ones, so an older nightly must update first.
 - **Platforms**: Windows 11 x64, macOS 15 or newer on Apple silicon, and Linux x64 and arm64. There are no builds for Windows on Arm or Intel Macs.
 
 ## Windows signing

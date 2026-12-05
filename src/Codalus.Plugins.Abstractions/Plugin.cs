@@ -10,7 +10,7 @@ public static class PluginApi
     /// only add to the API and a member goes away only after a major version, deprecated first with the
     /// <see cref="DeprecationDiagnostic"/> warning (ADR 0003, docs/plugins.md#changelog).
     /// </summary>
-    public const string Version = "1.5.0";
+    public const string Version = "1.6.0";
 
     /// <summary>The diagnostic id of deprecated API members (<c>[Obsolete(..., DiagnosticId = "CODALUS0001")]</c>).</summary>
     public const string DeprecationDiagnostic = "CODALUS0001";
@@ -198,6 +198,29 @@ public interface IWindow
     /// declares, by its id. The state's nulls keep what the control has.
     /// </summary>
     void SetToolbarItem(string id, ToolbarItemState state) => throw new NotSupportedException("This window has no toolbar items.");
+
+    /// <summary>
+    /// Shows a modal dialog (since API 1.6.0) and completes when it closes, with the button and the values of its elements.
+    /// While it's open, <see cref="OnViewEvent"/> and <see cref="SetView"/> with the dialog's id hear and change it, and the
+    /// plugin can show another dialog over it. Cancelling the token closes it as cancelled.
+    /// </summary>
+    Task<DialogResult> ShowDialogAsync(DialogOptions options, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This window has no dialogs.");
+
+    /// <summary>
+    /// Asks a question in a modal dialog (since API 1.6.0): a confirmation before something that can't be undone, a choice
+    /// between ways to go on. Completes with the button chosen, or null when cancelled (Escape). Use
+    /// <see cref="ShowNotificationAsync"/> for what needs no answer now.
+    /// </summary>
+    Task<string?> ShowMessageAsync(MessageOptions options, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This window has no dialogs.");
+
+    /// <summary>
+    /// The OS's folder picker (since API 1.6.0), opened at <paramref name="folder"/> when it exists. Completes with the
+    /// folder chosen, or null when cancelled.
+    /// </summary>
+    Task<string?> PickFolderAsync(string? title = null, string? folder = null, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("This window has no folder picker.");
 }
 
 /// <summary>A text channel in the Output window.</summary>

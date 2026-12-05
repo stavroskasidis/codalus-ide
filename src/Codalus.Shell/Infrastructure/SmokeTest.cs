@@ -203,6 +203,10 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         Environment.SetEnvironmentVariable("HISTFILE", "/dev/null");
         await shell.Workbench.Settings.SetAsync(ShellHost.DebugConsoleSetting, "internalConsole", SettingScope.User, CancellationToken.None).ConfigureAwait(true);
 
+        // The parts packages download on first use (ADR 0119): a published app has them (CodalusRemoteParts), and the
+        // installed packages (eng/smoke-test.sh --packages) take them from CODALUS_COMPONENTS_SOURCE without a question.
+        await shell.Workbench.Settings.SetAsync(ShellHost.ComponentsDownloadSetting, "always", SettingScope.User, CancellationToken.None).ConfigureAwait(true);
+
         // M1: shell and plugin foundation.
         await StepAsync("shell.window", "M1", "Main window, status bar and default commands", () =>
         {
@@ -1708,6 +1712,19 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
     }
 
     /// <summary>M14: Parallel Stacks, the grid visualizer, a pinned data tip, a dump.</summary>
+    /// <summary>The room left on the volume that holds <paramref name="path"/>, for the console ("4.2 GB", or why it's unknown).</summary>
+    private static string FreeSpace(string path)
+    {
+        try
+        {
+            return $"{new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))!).AvailableFreeSpace / (1024.0 * 1024 * 1024):0.0} GB";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return "room unknown: " + ex.Message;
+        }
+    }
+
     private async Task DebugCompanionStepAsync()
     {
         var lines = File.ReadAllLines(Program);
@@ -1740,9 +1757,16 @@ internal sealed partial class SmokeTest(Window window, ShellHost shell, string s
         var pid = shell.Debugger.ProcessId ?? throw new SmokeFailure("The session has no process id.");
         var dump = Path.Combine(Path.GetTempPath(), $"codalus-smoke-{pid.ToString(CultureInfo.InvariantCulture)}.dmp");
         Codalus.Debugging.Companion.CreateDumpResult created;
+
+        // On the console as it goes, which the live output sends off the runner: macOS smoke's runner went silent in this
+        // step under netcoredbg with its memory 77% free (PR #684's run 47454774614, docs/ci-flakes.md), and a full dump's
+        // size and the disk's room left are what can tell a full disk from a starved runner next time.
+        var writing = Stopwatch.GetTimestamp();
+        Console.Out.WriteLine($"  dump: writing a full dump of process {pid.ToString(CultureInfo.InvariantCulture)} ({FreeSpace(dump)} free)");
         try
         {
             created = await shell.Companion.CreateDumpAsync(pid, dump, "full", CancellationToken.None).ConfigureAwait(true);
+            Console.Out.WriteLine($"  dump: {created.Size / (1024 * 1024)} MB in {Stopwatch.GetElapsedTime(writing).TotalSeconds:0.0} s ({FreeSpace(dump)} free)");
         }
         finally
         {

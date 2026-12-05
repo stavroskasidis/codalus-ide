@@ -90,6 +90,9 @@ public sealed record RemoteSessionOptions(RemoteTargetSpec Spec, string ClientVe
     /// <summary>The hosts to copy with the server (folder name and local folder).</summary>
     public IReadOnlyList<BundlePart> Hosts { get; init; } = [];
 
+    /// <summary>The parts this install downloads on first use (ADR 0119): the server and the hosts for other platforms.</summary>
+    public Components.ComponentDownloads? Downloads { get; init; }
+
     /// <summary>
     /// Whether the server outlives a dropped link (M21b, ADR 0054: <c>--relay</c>, reconnected for
     /// <see cref="ReconnectFor"/>). Null: for remote targets, not the local stand-in.
@@ -158,6 +161,9 @@ public sealed class RemoteSession : IAsyncDisposable
     /// <summary>The bundle's folder on the target (null for the local stand-in).</summary>
     public string? ServerFolder => _installed?.Folder;
 
+    /// <summary>The hosts for other platforms weren't downloaded, so projects don't load on the target (ADR 0119).</summary>
+    public bool HostsMissing => _installed?.HostsMissing == true;
+
     /// <summary>The transport's last measured round trip.</summary>
     public TimeSpan? Latency { get; private set; }
 
@@ -181,7 +187,7 @@ public sealed class RemoteSession : IAsyncDisposable
             : ["--stdio"];
         if (spec.Target is { } target)
         {
-            var bundle = new RemoteServerBundle(options.CacheFolder, options.ClientVersion, options.Hosts, RemoteServerBundle.LocateServer, options.ServerHome);
+            var bundle = new RemoteServerBundle(options.CacheFolder, options.ClientVersion, options.Hosts, RemoteServerBundle.LocateServer, options.ServerHome, options.Downloads);
             progress?.Report(Localizer.Format("msg.remoteSession.checkingTheServer", "Checking the Codalus server on {0}…", spec.Display));
             installed = await bundle.EnsureAsync(target, progress, cancellationToken).ConfigureAwait(false);
             var (program, arguments) = target.Shell(RemoteServerBundle.StartScript(installed.Folder, mode, installed.Runtime));

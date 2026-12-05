@@ -46,6 +46,12 @@ public sealed partial class ShellHost
                 });
             }
         };
+        PluginDialogs.Opened += (_, dialog) => Ui.Post(() =>
+        {
+            _cancelledHeadlessDialogs.Insert(0, dialog.Title);
+            Workbench.Log.AppendLine($"[headless] Cancelled a plugin's dialog nobody can answer: {dialog.Title}");
+            dialog.Cancel();
+        });
         Palette.Opened += (_, _) => Ui.Post(() =>
         {
             if (Palette.IsOpen)

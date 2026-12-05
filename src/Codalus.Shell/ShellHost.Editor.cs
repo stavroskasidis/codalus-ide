@@ -704,6 +704,7 @@ public sealed partial class ShellHost : IEditorServices
     private void Track(CodeDocument model)
     {
         _models[model.Path] = model;
+        model.EditedWhileFileReadOnly += (_, _) => OnEditedWhileFileReadOnly(model);
         model.LanguageId = Languages.LanguageIdOf(model.Path);
         lock (_snapshots)
         {
@@ -1196,9 +1197,10 @@ public sealed partial class ShellHost : IEditorServices
 
     public async Task SaveAllAsync()
     {
-        foreach (var model in _models.Values.Where(m => m.IsModified).ToList())
+        // Read-only files first, so their source control is asked about them all at once (one check-out).
+        foreach (var model in await PrepareReadOnlySavesAsync([.. _models.Values.Where(m => m.IsModified)]).ConfigureAwait(true))
         {
-            await SaveAsync(model).ConfigureAwait(true);
+            await SaveAsync(model, readOnlyChecked: true).ConfigureAwait(true);
         }
 
         foreach (var document in Layout.Documents.Where(d => d.IsModified && d is Views.ISavableDocument).ToList())
@@ -1207,10 +1209,16 @@ public sealed partial class ShellHost : IEditorServices
         }
     }
 
-    private async Task<bool> SaveAsync(CodeDocument model)
+    private async Task<bool> SaveAsync(CodeDocument model, bool readOnlyChecked = false)
     {
         try
         {
+            if (!readOnlyChecked && !model.IsReadOnly && await PrepareReadOnlySavesAsync([model]).ConfigureAwait(true) is [])
+            {
+                // Cancelled, or saved as another file (its editors closed then): true when the changes went somewhere.
+                return !Layout.Documents.OfType<CodeEditorDocument>().Any(d => d.Model == model);
+            }
+
             await BeforeSaveAsync(model).ConfigureAwait(true);
             await model.SaveAsync(CancellationToken.None).ConfigureAwait(true);
             AfterSave(model);

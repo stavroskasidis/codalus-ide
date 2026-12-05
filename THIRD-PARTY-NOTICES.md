@@ -72,7 +72,7 @@ The plugin ships Coverlet's VSTest data collector (`coverage/collector`, from `c
 
 | Component | Version | License |
 |---|---|---|
-| coverlet.collector, coverlet.console (with coverlet.core) | 10.1.0 | MIT |
+| coverlet.collector, coverlet.console (with coverlet.core) | 10.1.1 | MIT |
 | Mono.Cecil (and .Mdb, .Pdb, .Rocks) | 0.11.6 | MIT |
 | Microsoft.Extensions.DependencyInjection(.Abstractions), .DependencyModel, .FileSystemGlobbing | 10.0.12 (DependencyModel 8.0.2 in the collector) | MIT |
 | Microsoft.Bcl.AsyncInterfaces, Microsoft.Bcl.Cryptography, System.Formats.Asn1, System.Security.Cryptography.Pkcs | 10.0.12 | MIT |

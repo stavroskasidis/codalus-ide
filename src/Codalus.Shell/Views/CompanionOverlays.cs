@@ -26,6 +26,7 @@ internal sealed class CompanionOverlays : Panel
     private Panel? _connectLayer;
     private Panel? _feedbackLayer;
     private Panel? _dialogLayer;
+    private Panel? _pluginDialogLayer;
     private Panel? _paletteLayer;
     private Panel? _terminalLayer;
     private QuickPickView? _palette;
@@ -56,7 +57,7 @@ internal sealed class CompanionOverlays : Panel
     /// <summary>Whether a dialog or the palette is open in this window: its own keys (Escape, Alt+Right…) wait.</summary>
     public bool IsModalOpen => IsHost && IsAnyModalOpen;
 
-    private bool IsAnyModalOpen => _shell.Dialogs.IsOpen || _shell.ConnectAgent.IsOpen || _shell.Feedback.IsOpen || _shell.Palette.IsOpen || _shell.TerminalCard.IsOpen;
+    private bool IsAnyModalOpen => _shell.Dialogs.IsOpen || _shell.PluginDialogs.IsOpen || _shell.ConnectAgent.IsOpen || _shell.Feedback.IsOpen || _shell.Palette.IsOpen || _shell.TerminalCard.IsOpen;
 
     /// <summary>
     /// Puts the overlays over <paramref name="window"/>'s content (before it's shown). <paramref name="toastMargin"/>
@@ -85,6 +86,7 @@ internal sealed class CompanionOverlays : Panel
         };
         EventHandler moved = (_, _) => overlays.Update();
         shell.Dialogs.PropertyChanged += changed;
+        shell.PluginDialogs.PropertyChanged += changed;
         shell.ConnectAgent.PropertyChanged += changed;
         shell.Feedback.PropertyChanged += changed;
         shell.Palette.PropertyChanged += changed;
@@ -93,6 +95,7 @@ internal sealed class CompanionOverlays : Panel
         window.Closed += (_, _) =>
         {
             shell.Dialogs.PropertyChanged -= changed;
+            shell.PluginDialogs.PropertyChanged -= changed;
             shell.ConnectAgent.PropertyChanged -= changed;
             shell.Feedback.PropertyChanged -= changed;
             shell.Palette.PropertyChanged -= changed;
@@ -111,7 +114,7 @@ internal sealed class CompanionOverlays : Panel
     private void Detach()
     {
         _toasts.ItemsSource = null;
-        foreach (var layer in new[] { _connectLayer, _feedbackLayer, _dialogLayer, _paletteLayer, _terminalLayer })
+        foreach (var layer in new[] { _connectLayer, _feedbackLayer, _pluginDialogLayer, _dialogLayer, _paletteLayer, _terminalLayer })
         {
             if (layer is { Children: [Control view] })
             {
@@ -127,9 +130,11 @@ internal sealed class CompanionOverlays : Panel
         _toasts.IsVisible = host;
         Show(ref _connectLayer, host && _shell.ConnectAgent.IsOpen, () => new ConnectAgentView { DataContext = _shell.ConnectAgent }, scrim: true, zIndex: 2);
         Show(ref _feedbackLayer, host && _shell.Feedback.IsOpen, () => new FeedbackView { DataContext = _shell.Feedback }, scrim: true, zIndex: 3);
-        Show(ref _dialogLayer, host && _shell.Dialogs.IsOpen, () => new DialogView { DataContext = _shell.Dialogs }, scrim: true, zIndex: 4);
+        // Plugins' dialogs under the IDE's: each dims what's under it itself (PluginDialogStackView), so the layer has no scrim.
+        Show(ref _pluginDialogLayer, host && _shell.PluginDialogs.IsOpen, () => new PluginDialogStackView { Plugins = _shell.Plugins, DataContext = _shell.PluginDialogs }, scrim: null, zIndex: 4);
+        Show(ref _dialogLayer, host && _shell.Dialogs.IsOpen, () => new DialogView { DataContext = _shell.Dialogs }, scrim: true, zIndex: 5);
         // The terminal card over all of them: the command it shows may be waiting for a password (an install from the setup).
-        Show(ref _terminalLayer, host && _shell.TerminalCard.IsOpen, () => new TerminalCardView { DataContext = _shell.TerminalCard }, scrim: true, zIndex: 5);
+        Show(ref _terminalLayer, host && _shell.TerminalCard.IsOpen, () => new TerminalCardView { DataContext = _shell.TerminalCard }, scrim: true, zIndex: 6);
         var paletteOpened = Show(ref _paletteLayer, host && _shell.Palette.IsOpen, () => _palette = new QuickPickView
         {
             DataContext = _shell.Palette,
@@ -183,7 +188,9 @@ internal sealed class CompanionOverlays : Panel
     /// Shows or hides a layer, making it the first time it shows. True when it just showed. <paramref name="zIndex"/>: the
     /// main window's order, the notifications under the palette, Connect under the dialog frame (its confirmations go over it).
     /// </summary>
-    private bool Show(ref Panel? layer, bool visible, Func<Control> view, bool scrim, int zIndex)
+    /// <param name="scrim">Dims the window under the view; false: a click outside it closes the palette; null: the view
+    /// fills the layer and draws its own (plugins' stacked dialogs).</param>
+    private bool Show(ref Panel? layer, bool visible, Func<Control> view, bool? scrim, int zIndex)
     {
         if (layer is null)
         {
@@ -193,22 +200,22 @@ internal sealed class CompanionOverlays : Panel
             }
 
             var made = view();
-            if (made.HorizontalAlignment == HorizontalAlignment.Stretch)
+            if (scrim is not null && made.HorizontalAlignment == HorizontalAlignment.Stretch)
             {
                 made.HorizontalAlignment = HorizontalAlignment.Center;
             }
 
-            if (made.VerticalAlignment == VerticalAlignment.Stretch)
+            if (scrim is not null && made.VerticalAlignment == VerticalAlignment.Stretch)
             {
                 made.VerticalAlignment = VerticalAlignment.Center;
             }
 
             layer = new Panel { IsVisible = false };
-            if (scrim)
+            if (scrim == true)
             {
                 layer.Bind(BackgroundProperty, layer.GetResourceObservable("Shell.Dialog.Scrim"));
             }
-            else
+            else if (scrim == false)
             {
                 // A click outside the palette closes it, as in the main window.
                 layer.Background = Avalonia.Media.Brushes.Transparent;

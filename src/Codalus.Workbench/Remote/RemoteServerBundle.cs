@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using Codalus.Workbench.Components;
 using Codalus.Workbench.Debugging.Remote;
 using Codalus.Workbench.Localization;
 
@@ -23,6 +24,12 @@ public sealed record InstalledServer(string Folder, string? Platform, bool SelfC
     /// self-contained one.
     /// </summary>
     public string? Runtime { get; init; }
+
+    /// <summary>
+    /// The hosts for other platforms weren't downloaded (ADR 0119): the bundle has no build, C#, markup or plugin host,
+    /// so projects don't load there. Files and the terminal work.
+    /// </summary>
+    public bool HostsMissing { get; init; }
 }
 
 /// <summary>
@@ -34,7 +41,7 @@ public sealed record InstalledServer(string Folder, string? Platform, bool SelfC
 /// <c>~/.codalus-server/&lt;version&gt;/</c> with that checksum, so it is copied again only when the client changes:
 /// updates follow the client. Archives are cached here by the files' sizes and times.
 /// </summary>
-public sealed class RemoteServerBundle(string cacheFolder, string version, IReadOnlyList<BundlePart> hosts, Func<string?, string?> serverFolder, string serverHome = RemoteServerBundle.DefaultHome)
+public sealed class RemoteServerBundle(string cacheFolder, string version, IReadOnlyList<BundlePart> hosts, Func<string?, string?> serverFolder, string serverHome = RemoteServerBundle.DefaultHome, ComponentDownloads? downloads = null)
 {
     /// <summary>Where bundles live on the remote machine (a shell expression), one folder per version.</summary>
     public const string DefaultHome = "$HOME/.codalus-server";
@@ -130,14 +137,13 @@ public sealed class RemoteServerBundle(string cacheFolder, string version, IRead
         var uname = system.Split(' ');
         var platform = uname.Length == 2 ? Platform(uname[0], uname[1]) : null;
         var wsl = fields.GetValueOrDefault("wsl") is { Length: > 0 } distribution ? distribution : null;
-        var server = serverFolder(platform) ?? throw new InvalidOperationException(
-            "The remote server (codalus-server) isn't part of this installation: remote/ next to the shell is missing.");
+        var (server, parts, hostsMissing) = await PartsAsync(platform, target.Display, progress, cancellationToken).ConfigureAwait(false);
         var selfContained = File.Exists(Path.Combine(server, "codalus-server")) && !File.Exists(Path.Combine(server, "codalus-server.dll"));
         var runtime = selfContained ? null : ServerRuntime(server);
-        var archive = await ArchiveAsync([new BundlePart("server", server), .. HostsFor(hosts, platform, LocalPlatform, LocatePortableHost)], progress, cancellationToken).ConfigureAwait(false);
+        var archive = await ArchiveAsync([new BundlePart("server", server), .. parts], progress, cancellationToken).ConfigureAwait(false);
         if (fields.GetValueOrDefault("bundle") == archive.Sha256)
         {
-            return new InstalledServer(folder, platform, selfContained, wsl, Copied: false) { Runtime = runtime };
+            return new InstalledServer(folder, platform, selfContained, wsl, Copied: false) { Runtime = runtime, HostsMissing = hostsMissing };
         }
 
         progress?.Report(Localizer.Format("msg.remoteServerBundle.copyingTheServer", "Copying the Codalus server ({0} MB) to {1}…", archive.Size / (1024 * 1024), target.Display));
@@ -150,8 +156,60 @@ public sealed class RemoteServerBundle(string cacheFolder, string version, IRead
         }
 
         return answer.StartsWith("ok ", StringComparison.Ordinal)
-            ? new InstalledServer(answer[3..], platform, selfContained, wsl, Copied: true) { Runtime = runtime }
+            ? new InstalledServer(answer[3..], platform, selfContained, wsl, Copied: true) { Runtime = runtime, HostsMissing = hostsMissing }
             : throw new InvalidOperationException($"Couldn't install the server on {target.Display} (it needs tar, gzip and sha256sum or shasum): {RemoteShell.Trim(install.Error + install.Output)}");
+    }
+
+    /// <summary>
+    /// The server and the hosts to copy to a <paramref name="platform"/> machine. The server is this install's
+    /// self-contained one for the platform, else the downloaded one (ADR 0119), else the framework-dependent one (the
+    /// machine then needs .NET; <paramref name="progress"/> says so). A machine of another platform gets the portable
+    /// hosts, this install's or the downloaded ones; when the install names them and they weren't downloaded
+    /// (declined, offline), the bundle has no hosts and <c>hostsMissing</c> is true. Both downloads are one question.
+    /// </summary>
+    internal async Task<(string Server, IReadOnlyList<BundlePart> Hosts, bool HostsMissing)> PartsAsync(string? platform, string display, IProgress<string>? progress, CancellationToken cancellationToken)
+    {
+        var located = serverFolder(platform);
+        var selfContainedHere = located is not null && File.Exists(Path.Combine(located, "codalus-server")) && !File.Exists(Path.Combine(located, "codalus-server.dll"));
+        var serverId = platform is null ? null : ComponentIds.Server(platform);
+        var crossPlatform = !(platform is not null && platform == LocalPlatform) && hosts.Any(h => RemoteSession.RemoteHosts.Contains(h.Name));
+        var portableHere = RemoteSession.RemoteHosts.Any(h => LocatePortableHost(h) is not null);
+        var wanted = new List<string>();
+        if (!selfContainedHere && serverId is not null && downloads?.Offers(serverId) == true)
+        {
+            wanted.Add(serverId);
+        }
+
+        var hostsOffered = crossPlatform && !portableHere && downloads?.Offers(ComponentIds.RemoteHosts) == true;
+        if (hostsOffered)
+        {
+            wanted.Add(ComponentIds.RemoteHosts);
+        }
+
+        var got = wanted.Count == 0 || downloads is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : await downloads.EnsureAsync(wanted, Localizer.Format("msg.remoteServerBundle.purpose", "Opening {0}", display), progress, cancellationToken).ConfigureAwait(false);
+        var server = serverId is not null && got.TryGetValue(serverId, out var downloaded) ? downloaded : located;
+        if (server is null)
+        {
+            throw new InvalidOperationException("The remote server (codalus-server) isn't part of this installation: remote/ next to the shell is missing.");
+        }
+
+        if (serverId is not null && wanted.Contains(serverId) && !got.ContainsKey(serverId))
+        {
+            progress?.Report(Localizer.Format("msg.remoteServerBundle.serverNotDownloaded", "The remote server for {0} isn't downloaded, so {1} gets the one built for .NET, which runs only where .NET is installed (Tools → Components downloads or imports it).", platform!, display));
+        }
+
+        if (hostsOffered && !got.ContainsKey(ComponentIds.RemoteHosts))
+        {
+            progress?.Report(Localizer.Format("msg.remoteServerBundle.hostsNotDownloaded", "The hosts for other platforms aren't downloaded, so projects won't load on {0} (Tools → Components downloads or imports them).", display));
+            return (server, [.. hosts.Where(h => !RemoteSession.RemoteHosts.Contains(h.Name))], true);
+        }
+
+        var portable = got.TryGetValue(ComponentIds.RemoteHosts, out var hostsFolder)
+            ? (Func<string, string?>)(name => LocatePortableHost(name) ?? (Directory.Exists(Path.Combine(hostsFolder, name)) ? Path.Combine(hostsFolder, name) : null))
+            : LocatePortableHost;
+        return (server, HostsFor(hosts, platform, LocalPlatform, portable), false);
     }
 
     /// <summary>

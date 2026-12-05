@@ -119,6 +119,76 @@ public sealed class PluginHostIntegrationTests : IAsyncLifetime
         Assert.Equal(JsonValueKind.Null, cancelled.Value.GetProperty("folder").ValueKind);
     }
 
+    [Fact]
+    public async Task A_dialog_keeps_open_until_its_plugin_takes_the_values_then_asks_a_question()
+    {
+        // HelloWorld's hello.greetDialog (API 1.6.0): OK with no name is refused (the plugin sets the dialog's view again
+        // with why); OK with one closes it with the values, then a question asks how loudly.
+        var prompts = new DialogPrompts(_manager);
+        _manager.Prompts = prompts;
+
+        var result = await _workbench.Commands.ExecuteAsync("hello.greetDialog", Timeout());
+
+        Assert.Equal("Greet Someone", prompts.Dialog!.Title);
+        Assert.Equal(["ok", "cancel"], prompts.Dialog.Buttons.Select(b => b.Id));
+        Assert.True(prompts.Dialog.AsksOnButton);
+        Assert.Equal([false, true], prompts.Closes);
+        Assert.Contains("A name is needed.", prompts.ViewAfterRefusal, StringComparison.Ordinal);
+        Assert.Null(_manager.GetView("hello.greetDialog")); // a view only while it's open
+        Assert.Equal(("Greet Ada loudly?", "Loudly wakes the neighbors.", "warning", "Quietly"), (prompts.Message!.Message, prompts.Message.Detail, prompts.Message.Severity, prompts.Message.DefaultButton));
+        Assert.Equal("Ada", result!.Value.GetProperty("name").GetString());
+        Assert.False(result.Value.GetProperty("polite").GetBoolean());
+        Assert.Equal(["mars"], result.Value.GetProperty("planets").EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal("Loudly", result.Value.GetProperty("loudness").GetString());
+
+        // Cancelled, the plugin isn't asked about the button.
+        _manager.Prompts = new CancellingPrompts();
+        var cancelled = await _workbench.Commands.ExecuteAsync("hello.greetDialog", Timeout());
+        Assert.Equal(JsonValueKind.Null, cancelled!.Value.GetProperty("name").ValueKind);
+    }
+
+    /// <summary>Answers hello.greetDialog: OK with no name, then OK with Ada, impolitely, Mars only; then Loudly.</summary>
+    private sealed class DialogPrompts(PluginManager manager) : IPluginPrompts
+    {
+        public ShowDialogParams? Dialog { get; private set; }
+
+        public ShowMessageParams? Message { get; private set; }
+
+        public List<bool> Closes { get; } = [];
+
+        public string ViewAfterRefusal { get; private set; } = string.Empty;
+
+        public Task<int?> PickAsync(IReadOnlyList<QuickPickItemDto> items, string? placeholder, string source, CancellationToken cancellationToken) => Task.FromResult<int?>(null);
+
+        public Task<string?> InputAsync(string title, string? prompt, string? value, string? browse, string source, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+        public async Task<ShowDialogResult> ShowDialogAsync(ShowDialogParams dialog, string source, Func<string, Dictionary<string, string>, CancellationToken, Task<bool>> askButton, CancellationToken cancellationToken)
+        {
+            Dialog = dialog;
+            Closes.Add(await askButton("ok", new() { ["polite"] = "true", ["earth"] = "true", ["mars"] = "false" }, cancellationToken));
+
+            // The plugin set the view (a notification) before it answered (a response), but the connection hands responses
+            // over as they're read and notifications in its dispatch loop, so the answer can come first (a local full run,
+            // 2026-12-04): the dialog shows why when the view arrives.
+            var deadline = DateTime.UtcNow + s_timeout;
+            while (!(ViewAfterRefusal = JsonSerializer.Serialize(manager.GetView(dialog.DialogId), PluginJsonContext.Default.ViewNodeDto!)).Contains("A name is needed.", StringComparison.Ordinal)
+                && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(20, cancellationToken);
+            }
+
+            var values = new Dictionary<string, string> { ["name"] = "Ada", ["polite"] = "false", ["earth"] = "false", ["mars"] = "true" };
+            Closes.Add(await askButton("ok", values, cancellationToken));
+            return new ShowDialogResult("ok", values);
+        }
+
+        public Task<string?> ShowMessageAsync(ShowMessageParams message, string source, CancellationToken cancellationToken)
+        {
+            Message = message;
+            return Task.FromResult<string?>("Loudly");
+        }
+    }
+
     private sealed class CancellingPrompts : IPluginPrompts
     {
         public Task<int?> PickAsync(IReadOnlyList<QuickPickItemDto> items, string? placeholder, string source, CancellationToken cancellationToken) => Task.FromResult<int?>(null);
@@ -154,6 +224,35 @@ public sealed class PluginHostIntegrationTests : IAsyncLifetime
         await _manager.AcceptSourceControlAsync("hello-scm", "first", Timeout());
         await WaitUntilAsync(() => _manager.SourceControls.Single().Status == "1 commit(s), last: first");
         Assert.Equal("the original of a.txt\n", await _manager.GetSourceControlOriginalAsync("hello-scm", Path.Combine(folder, "a.txt"), Timeout()));
+    }
+
+    [Fact]
+    public async Task A_source_control_provider_is_asked_about_read_only_files_edited_and_saved()
+    {
+        // PrepareEditAsync and PrepareSaveAsync (API 1.6.0): the provider whose root holds the files answers; a.txt is made
+        // writable (a check-out), a.locked.txt stays read-only in memory and is saved as another file.
+        var folder = Path.Combine(_userData, "scm-readonly");
+        Directory.CreateDirectory(folder);
+        var file = Path.Combine(folder, "a.txt");
+        var locked = Path.Combine(folder, "a.locked.txt");
+        File.WriteAllText(file, "a");
+        File.WriteAllText(locked, "locked");
+        new FileInfo(file).IsReadOnly = true;
+        new FileInfo(locked).IsReadOnly = true;
+        await _workbench.Commands.ExecuteAsync("hello.startScm", [Json(JsonSerializer.Serialize(folder))], Timeout());
+        await WaitUntilAsync(() => _manager.SourceControls.Any(s => s.Id == "hello-scm"));
+
+        Assert.Equal("hello-scm", _manager.SourceControlFor(file)?.Id);
+        Assert.Null(_manager.SourceControlFor(Path.Combine(_userData, "elsewhere.txt")));
+        Assert.Equal("inMemory", await _manager.PrepareSourceControlEditAsync("hello-scm", [file, locked], Timeout()));
+        Assert.False(new FileInfo(file).IsReadOnly);
+        Assert.True(new FileInfo(locked).IsReadOnly);
+        Assert.Equal("saveAs", await _manager.PrepareSourceControlSaveAsync("hello-scm", [locked], Timeout()));
+        Assert.Equal("writable", await _manager.PrepareSourceControlSaveAsync("hello-scm", [file], Timeout()));
+
+        // A provider that isn't there leaves the file to the IDE.
+        Assert.Equal("default", await _manager.PrepareSourceControlEditAsync("nobody", [file], Timeout()));
+        new FileInfo(locked).IsReadOnly = false; // so the folder can be deleted on Windows
     }
 
     [Fact]

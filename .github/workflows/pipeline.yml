@@ -479,9 +479,11 @@ jobs:
           # Android's: each bundle is a trimmed self-contained publish of about a minute, one after another, about 3 of
           # the step's 13 minutes (2026-12-01). Every bundle's code is under eng/ci-platform-paths.txt, so a pull request
           # that changes one tests every OS and publishes them all, as do develop's and master's runs and the packages.
+          # The parts packages download on first use (ADR 0119) are published into the app here, so the smoke test runs
+          # the remote server, hosts and debuggers this commit builds (CodalusRemoteParts).
           extra=()
           [[ "$SCOPE" == linux ]] && extra=(-p:CodalusServerRids="$rid" -p:CodalusAndroidDebuggerRids=)
-          dotnet publish src/Codalus.Shell -c Release -r "$rid" -o artifacts/shell ${extra[@]+"${extra[@]}"}
+          dotnet publish src/Codalus.Shell -c Release -r "$rid" -o artifacts/shell -p:CodalusRemoteParts=true ${extra[@]+"${extra[@]}"}
       - name: Stack traces for a smoke test failure (dotnet-stack)
         # The smoke test prints the C# host's stacks when a step fails: a host that stopped answering says where it is;
         # and its own when its UI thread stops answering (SmokeTest.Hangs.cs). Windows' too: its runner went silent in
@@ -512,13 +514,16 @@ jobs:
           # The free memory and the largest processes every 30 s, for the live output: what a runner that went silent was
           # short of, and, as the file grows, when it went silent (the uploader sends only what changed). Windows' too: its
           # smoke runner went silent in profiler.memory with nothing but the console, which had stopped growing (run
-          # 45434861768, docs/ci-flakes.md).
+          # 45434861768, docs/ci-flakes.md). Also the room left in the temporary folder, where the debugger steps write full
+          # dumps, and the load: macOS's runner went silent writing one under netcoredbg with its memory 77% free (PR #684's
+          # run 47454774614), and nothing said whether its disk was full or its CPU starved.
           (
             while sleep 30; do
+              room="room=$(df -Pk "${TMPDIR:-/tmp}" 2> /dev/null | awk 'NR == 2 { printf "%.1fG", $4 / 1048576 }')"
               case "$RUNNER_OS" in
-                macOS) sample="free=$(sysctl -n kern.memorystatus_level)% largest: $(ps -A -o rss=,comm= | sort -rn | head -3 | awk '{ printf "%dM %s  ", $1 / 1024, $2 }')" ;;
-                Windows) sample="$(powershell -NoProfile -NonInteractive -Command '$f = [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024); $p = (Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 3 | ForEach-Object { "{0}M {1}" -f [int]($_.WorkingSet64 / 1MB), $_.ProcessName }) -join "  "; "available=${f}M largest: $p"' 2>&1 | tr -d '\r')" ;;
-                *) sample="$(awk '/^MemAvailable:/ { print "available=" int($2 / 1024) "M" }' /proc/meminfo) largest: $(ps -A -o rss=,comm= | sort -rn | head -3 | awk '{ printf "%dM %s  ", $1 / 1024, $2 }')" ;;
+                macOS) sample="free=$(sysctl -n kern.memorystatus_level)% $room load=$(sysctl -n vm.loadavg | tr -d '{}' | awk '{ print $1 }') largest: $(ps -A -o rss=,comm= | sort -rn | head -3 | awk '{ printf "%dM %s  ", $1 / 1024, $2 }')" ;;
+                Windows) sample="$(powershell -NoProfile -NonInteractive -Command '$f = [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024); $p = (Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 3 | ForEach-Object { "{0}M {1}" -f [int]($_.WorkingSet64 / 1MB), $_.ProcessName }) -join "  "; "available=${f}M largest: $p"' 2>&1 | tr -d '\r') $room" ;;
+                *) sample="$(awk '/^MemAvailable:/ { print "available=" int($2 / 1024) "M" }' /proc/meminfo) $room load=$(cut -d ' ' -f 1 /proc/loadavg) largest: $(ps -A -o rss=,comm= | sort -rn | head -3 | awk '{ printf "%dM %s  ", $1 / 1024, $2 }')" ;;
               esac
               echo "$(date +%H:%M:%S) $sample" >> "$live/memory.txt"
             done
@@ -582,10 +587,48 @@ jobs:
             fi
           done
 
+  # The parts every package names instead of carrying them (issue #663, ADR 0119): the portable hosts, the Linux servers,
+  # and the Codalus debugger's Linux and Android bundles, built once as release assets with the SHA-256s each package's
+  # components.json lists. The macOS and Windows packages build their own (eng/package.sh). Uploaded as packages-*, so
+  # publish releases them with the packages.
+  components:
+    needs: plan
+    if: needs.plan.outputs.kind != ''
+    permissions:
+      contents: read
+      actions: write # stopping the run at its first failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          nuget-cache: true
+      - name: Build the components
+        shell: bash
+        run: |
+          bash eng/package-components.sh "${{ needs.plan.outputs.version }}" artifacts/components remote-hosts \
+            server-linux-x64 server-linux-arm64 debugger-linux-x64 debugger-linux-arm64 debugger-android-x64 debugger-android-arm64
+          (cd artifacts/components && sha256sum codalus-*.tar.gz) > artifacts/components/SHA256SUMS-components.txt
+          cat artifacts/components/components.jsonl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages-components
+          path: artifacts/components/
+          if-no-files-found: error
+      - name: Stop the run at its first failure
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "::error::components failed: the run's other jobs are cancelled."
+          gh run cancel "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" || true
+
   # The installers on every platform (eng/package.sh), installed the way users would and the installed app
   # smoke-tested (eng/smoke-test.sh --packages), then uploaded for publish.
   packages:
-    needs: plan
+    needs: [plan, components]
     if: needs.plan.outputs.kind != ''
     permissions:
       contents: read
@@ -630,6 +673,11 @@ jobs:
           channel="${{ matrix.rid }}-${{ needs.plan.outputs.kind }}"
           gh release download "${{ needs.plan.outputs.previous }}" -D previous-release -p "releases.$channel.json" -p "*-$channel-full.nupkg" \
             || echo "No $channel files in ${{ needs.plan.outputs.previous }}: no delta package this time."
+      - name: The components every package names (ADR 0119)
+        uses: actions/download-artifact@v8
+        with:
+          name: packages-components
+          path: components-shared
       - name: Release notes
         shell: bash
         run: dotnet run --project eng/Codalus.Release -- notes "${{ needs.plan.outputs.kind }}" "${{ needs.plan.outputs.version }}" --repo "$GITHUB_REPOSITORY" > release-notes.md
@@ -659,6 +707,7 @@ jobs:
           CODALUS_INSTALLER_IDENTITY: ${{ secrets.CODALUS_INSTALLER_IDENTITY }}
           # The .rpm's signature: the dnf repository serves the release's own file with gpgcheck on (eng/linux-repos.sh).
           CODALUS_PACKAGES_KEY: ${{ secrets.PACKAGES_GPG_PRIVATE_KEY }}
+          CODALUS_COMPONENTS: ${{ github.workspace }}/components-shared
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then export PATH="$PATH:/c/Program Files (x86)/Microsoft Visual Studio/Installer"; fi
           bash eng/package.sh "${{ needs.plan.outputs.version }}" "${{ needs.plan.outputs.kind }}"
@@ -672,7 +721,14 @@ jobs:
       - name: Install, smoke-test and uninstall the packages
         shell: bash
         timeout-minutes: 40
-        run: bash eng/smoke-test.sh --packages artifacts/packages artifacts/smoke-test
+        # The installed packages download the parts they name on first use (ADR 0119), from a release that isn't out yet:
+        # the components job's assets and this package's own stand in for it, checked against the same SHA-256s.
+        run: |
+          export CODALUS_COMPONENTS_SOURCE="$RUNNER_TEMP/codalus-components"
+          mkdir -p "$CODALUS_COMPONENTS_SOURCE"
+          cp components-shared/*.tar.gz "$CODALUS_COMPONENTS_SOURCE/"
+          cp artifacts/packages/codalus-debugger-*.tar.gz "$CODALUS_COMPONENTS_SOURCE/" 2> /dev/null || true
+          bash eng/smoke-test.sh --packages artifacts/packages artifacts/smoke-test
       - name: Anything downloaded (Node.js, vscode-js-debug)
         id: downloaded
         if: always() && steps.setup.outputs.downloads-hit != 'true'
@@ -813,6 +869,13 @@ jobs:
         run: |
           rid=$(dotnet --info | awk '/RID:/ {print $2; exit}')
           dotnet publish src/Codalus.Shell -c Release -r "$rid" -o artifacts/shell
+      - name: Build the components packages download on first use (binary-size's component_*_mb, ADR 0119)
+        shell: bash
+        run: |
+          own=()
+          case "$RUNNER_OS" in macOS) own=(debugger-osx-x64 debugger-ios-arm64) ;; Windows) own=(debugger-win-x86) ;; esac
+          bash eng/package-components.sh "$(tr -d '[:space:]' < VERSION)-bench" artifacts/components remote-hosts server-linux-x64 \
+            server-linux-arm64 debugger-linux-x64 debugger-linux-arm64 debugger-android-x64 debugger-android-arm64 ${own[@]+"${own[@]}"}
       - name: Run benchmarks
         # Bounded below the job's limit: a slow run still reports what it measured, and its log is kept. Cold start takes
         # 6 launches (its p50 of 5 warm ones; with 3 it was the lower of 2), a few seconds each; the heavier scenarios 3
@@ -910,12 +973,12 @@ jobs:
     secrets: inherit
 
   publish:
-    needs: [plan, test, smoke, packages, update, benchmarks, site]
+    needs: [plan, test, smoke, components, packages, update, benchmarks, site]
     # Every gate passed: CI, the packages and the self-update for both kinds, the benchmarks and the site too for a
     # stable release.
     if: >-
       !cancelled() && needs.plan.outputs.publish == 'true'
-      && needs.test.result == 'success' && needs.smoke.result == 'success' && needs.packages.result == 'success'
+      && needs.test.result == 'success' && needs.smoke.result == 'success' && needs.components.result == 'success' && needs.packages.result == 'success'
       && needs.update.result == 'success'
       && (needs.plan.outputs.kind == 'nightly' || (needs.benchmarks.result == 'success' && needs.site.result == 'success'))
     runs-on: ubuntu-latest
