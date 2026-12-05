@@ -14,7 +14,7 @@ internal sealed record RunOptions(int? Runs, bool AllowInput, TextWriter Log, bo
 /// </summary>
 internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
 {
-    public static readonly string[] Scenarios = ["cold-start", "editor-100k", "open-solution-50", "open-solution-ef", "completion-50", "self-driven", "test-explorer", "everyday", "packages", "terminal", "markup-100k", "binary-size"];
+    public static readonly string[] Scenarios = ["cold-start", "editor-100k", "open-solution-50", "open-solution-ef", "open-solution-ef-large", "completion-50", "self-driven", "test-explorer", "everyday", "packages", "terminal", "markup-100k", "binary-size"];
 
     /// <summary>The tests in samples/Tests5k (FixtureGen <c>tests</c>) as found in source: 20 projects × 250 (a theory is one test until a runner lists its cases).</summary>
     private const int Tests5kLeaves = 20 * 10 * 25;
@@ -34,7 +34,7 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
     {
         "self-driven" => target.IsPrototype,
         "test-explorer" or "everyday" or "packages" or "terminal" or "markup-100k" or "completion-50" => target.Name == "shell", // in-app events only; reference IDEs are measured by hand (benchmarks/README.md)
-        "open-solution-50" or "open-solution-ef" => target.Name != "vscode", // VS Code has no solution explorer without proprietary C# Dev Kit.
+        "open-solution-50" or "open-solution-ef" or "open-solution-ef-large" => target.Name != "vscode", // VS Code has no solution explorer without proprietary C# Dev Kit.
         "cold-start" or "editor-100k" => target.IsPrototype || OperatingSystem.IsWindows() || target.Name == "vscode",
         _ => true,
     };
@@ -69,6 +69,11 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
                 result.Notes.Add("SolutionEf50 (#659): Solution50 where every project references EF Core, whose suppressor hides CS8618 on 20 DbSet properties a "
                                  + "project, and has 20 CS8618 warnings it doesn't hide. language_ready_ms includes the background pass that runs the suppressors.");
                 await OpenSolutionAsync(target, result, options.Runs ?? 3, "SolutionEf50", cancellationToken).ConfigureAwait(false);
+                break;
+            case "open-solution-ef-large":
+                result.Notes.Add("SolutionEfLarge (#659): 10 projects of 200 files (about 17,500 lines each) with SolutionEf50's EF Core context, where "
+                                 + "compiling a project weighs more in the open than in SolutionEf50's small ones.");
+                await OpenSolutionAsync(target, result, options.Runs ?? 3, "SolutionEfLarge", cancellationToken).ConfigureAwait(false);
                 break;
             case "completion-50":
                 await CompletionAsync(target, result, options.Runs ?? 3, cancellationToken).ConfigureAwait(false);
@@ -330,7 +335,7 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
     }
     // ------------------------------------------------------------------ 50-project solution
 
-    /// <summary>Opens a copy of <paramref name="fixture"/> (samples/Solution50 or samples/SolutionEf50) cold, then warm.</summary>
+    /// <summary>Opens a copy of <paramref name="fixture"/> (samples/Solution50, SolutionEf50 or SolutionEfLarge) cold, then warm.</summary>
     private async Task OpenSolutionAsync(Target target, ScenarioResult result, int runs, string fixture, CancellationToken cancellationToken)
     {
         var source = Path.Combine(repoRoot, "samples", fixture);

@@ -25,6 +25,7 @@ samples/Large100k/
 samples/LargeMarkup100k/
 samples/Solution50/
 samples/SolutionEf50/
+samples/SolutionEfLarge/
 samples/Tests5k/
 
 # packages.config packages restored into fixtures (M43a)
