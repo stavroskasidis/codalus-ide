@@ -41,12 +41,6 @@ public static class IosDeviceDebugging
     {
         environment ??= System.Environment.GetEnvironmentVariable;
         baseDirectory ??= AppContext.BaseDirectory;
-        static string? In(string folder)
-        {
-            var framework = Path.Combine(folder, InAppDebugger.FrameworkName + ".framework");
-            return File.Exists(Path.Combine(framework, InAppDebugger.FrameworkName)) ? framework : null;
-        }
-
         if (environment(FrameworkVariable) is { Length: > 0 } given)
         {
             return In(given);
@@ -75,6 +69,16 @@ public static class IosDeviceDebugging
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The framework in <paramref name="folder"/> (a downloaded part's folder, ADR 0119, or a build's), or null when it
+    /// has none.
+    /// </summary>
+    public static string? In(string folder)
+    {
+        var framework = Path.Combine(folder, InAppDebugger.FrameworkName + ".framework");
+        return File.Exists(Path.Combine(framework, InAppDebugger.FrameworkName)) ? framework : null;
     }
 
     /// <summary>Unpacks the archive into <paramref name="folder"/>, whole or not at all (another window may be doing the same).</summary>

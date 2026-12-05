@@ -101,6 +101,12 @@ public interface IUpdateBackend
 
     /// <summary>Applies the downloaded offer once the IDE has exited, and starts it again with <paramref name="arguments"/> when asked.</summary>
     void ApplyAfterExit(UpdateOffer offer, bool restart, IReadOnlyList<string> arguments);
+
+    /// <summary>
+    /// The downloaded offer's full package (a zip of the new version's files, checked against the signed feed), or null
+    /// when there is none to read (an install that doesn't update itself).
+    /// </summary>
+    string? DownloadedPackage(UpdateOffer offer) => null;
 }
 
 public enum UpdateStatus
@@ -172,6 +178,12 @@ public sealed class UpdateService : IAsyncDisposable
 
     private ToolStatus? MissingRuntime(UpdateOffer offer) =>
         offer.Requires.Count > 0 && RuntimeCheck?.Invoke(offer) is { NeedsAttention: true } runtime ? runtime : null;
+
+    /// <summary>
+    /// Runs once an offer is downloaded, before it is offered for a restart (ADR 0119: the new version's builds of the
+    /// parts downloaded for this one). It handles its own failures: the update is offered either way.
+    /// </summary>
+    public Func<UpdateOffer, IUpdateBackend, CancellationToken, Task>? BeforeReady { get; init; }
 
     /// <summary>Raised on any thread: marshal to the UI (<c>Ui.Post</c>).</summary>
     public event EventHandler<UpdateState>? StateChanged;
@@ -340,6 +352,11 @@ public sealed class UpdateService : IAsyncDisposable
         Set(new UpdateState(UpdateStatus.Downloading, offer));
         var progress = new Progress(this, offer);
         await _backend.DownloadAsync(offer, progress, cancellationToken).ConfigureAwait(false);
+        if (BeforeReady is { } beforeReady)
+        {
+            await beforeReady(offer, _backend, cancellationToken).ConfigureAwait(false);
+        }
+
         return Set(new UpdateState(UpdateStatus.Ready, offer, 100));
     }
 

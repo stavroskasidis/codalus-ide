@@ -24,6 +24,35 @@ public sealed class UpdateServiceTests
         Assert.Equal(("0.3.0", true, "App.sln"), (backend.Applied?.Version, backend.Restarted, string.Join(' ', backend.Arguments)));
     }
 
+    /// <summary>
+    /// ADR 0119: the new version's builds of the downloaded components are fetched before the update is offered for a
+    /// restart, from the update's own package, so "Restart to update" comes only once they are there.
+    /// </summary>
+    [Fact]
+    public async Task The_downloaded_update_is_ready_only_once_its_components_are()
+    {
+        var backend = new FakeBackend { Offer = s_next };
+        var statusDuringHook = new List<UpdateStatus>();
+        UpdateService? service = null;
+        await using var created = new UpdateService(new InstallInfo("0.2.0", InstallKind.SelfUpdating), backend, () => UpdateMode.Auto, () => "stable")
+        {
+            BeforeReady = (offer, from, _) =>
+            {
+                statusDuringHook.Add(service!.State.Status);
+                Assert.Equal("0.3.0", offer.Version);
+                Assert.Same(backend, from);
+                Assert.Null(from.DownloadedPackage(offer)); // a backend with no package to read names none
+                return Task.CompletedTask;
+            },
+        };
+        service = created;
+
+        var state = await service.CheckAsync(userInitiated: false, TestContext.Current.CancellationToken);
+
+        Assert.Equal([UpdateStatus.Downloading], statusDuringHook);
+        Assert.Equal(UpdateStatus.Ready, state.Status);
+    }
+
     [Theory]
     [InlineData(InstallKind.SystemPackage, UpdateMode.Auto)]
     [InlineData(InstallKind.Portable, UpdateMode.Auto)]

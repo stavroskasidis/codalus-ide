@@ -180,6 +180,13 @@ internal static class Updates
         public Task DownloadAsync(UpdateOffer offer, IProgress<int> progress, CancellationToken cancellationToken) =>
             Offer(offer).Manager.DownloadUpdatesAsync(Offer(offer).Info, progress.Report, cancellationToken);
 
+        public string? DownloadedPackage(UpdateOffer offer)
+        {
+            var (_, info) = Offer(offer);
+            return Velopack.Locators.VelopackLocator.IsCurrentSet && Velopack.Locators.VelopackLocator.Current.PackagesDir is { } folder
+                && Path.Combine(folder, info.TargetFullRelease.FileName) is var path && File.Exists(path) ? path : null;
+        }
+
         public void ApplyAfterExit(UpdateOffer offer, bool restart, IReadOnlyList<string> arguments)
         {
             var (manager, info) = Offer(offer);

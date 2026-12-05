@@ -486,6 +486,7 @@ public sealed class WebsiteTests : IDisposable
             ("remote.md", "# Remote development\n"),
             ("ai.md", "# AI assistance\n\n## AI Chat\n\n## The IDE's tools\n\n## Codalus as an MCP server\n\n### Connecting one\n\n## AI Console\n"),
             ("compatibility.md", "# Compatibility: what 1.x keeps stable\n"),
+            ("settings.md", "# The window, settings, themes and keyboard shortcuts\n\n## Components\n"),
             ("whats-new.md", "# What's new in 1.0\n"),
         })
         {

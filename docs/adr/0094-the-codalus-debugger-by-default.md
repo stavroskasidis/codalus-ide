@@ -4,7 +4,7 @@
 - **Date:** 2026-11-11
 - **Deciders:** maintainer (the grilling of 2026-11-11: every answer below is theirs)
 - **Amends:** [ADR 0086](0086-a-managed-coreclr-debugger.md) (its phase 3: the default changes now, not after weeks of nightlies), [ADR 0007](0007-debugging.md) (netcoredbg as the .NET debugger), [ADR 0021](0021-debugger-depth.md) and [ADR 0032](0032-debug-companion-host.md) (their gaps lists), [ADR 0039](0039-debugger-sessions.md) (remote targets' debugger), [ADR 0040](0040-hot-reload-while-debugging.md) (active frames), [ADR 0076](0076-debugging-the-desktop-clr.md) (x86 and Windows PDBs)
-- **Amended by:** [ADR 0105](0105-what-1x-keeps-stable.md) (2026-11-16, D57: `netcoredbg` stays a supported fallback in 1.0, not one release; [below](#amendment-2026-11-16-netcoredbg-stays-a-fallback-in-10))
+- **Amended by:** [ADR 0105](0105-what-1x-keeps-stable.md) (2026-11-16, D57: `netcoredbg` stays a supported fallback in 1.0, not one release; [below](#amendment-2026-11-16-netcoredbg-stays-a-fallback-in-10)); [ADR 0119](0119-components-downloaded-on-first-use.md) (2026-12-05: the debugger's osx-x64 and win-x86 builds, and its Linux bundles, are components of one index (`components.json`))
 
 ## Context
 

@@ -3,6 +3,7 @@
 - **Status:** accepted (2026-11-28; the maintainer's report of 2026-11-24, and their ask for the debugger itself rather than a message)
 - **Date:** 2026-11-28
 - **Deciders:** maintainer
+- **Amended by:** [ADR 0119](0119-components-downloaded-on-first-use.md) (2026-12-05: the Android debugger's bundles are downloaded on first use, not shipped)
 - **Amends:** [ADR 0115](0115-debugging-coreclr-apps-in-ios-simulators.md) (its Android finding, and the platforms F5 debugs on CoreCLR), [ADR 0065](0065-mono-debugger-adapter.md) (mobile debugging through the Mono adapter)
 - **Builds on:** [ADR 0086](0086-a-managed-coreclr-debugger.md) and [ADR 0094](0094-the-codalus-debugger-by-default.md) (the Codalus debugger, its startup hook, its bundles for other machines)
 

@@ -188,9 +188,18 @@ Codalus IDE comes in English, Deutsch (German), Ελληνικά (Greek), Franç
 
 ## Components
 
-Some tools are downloaded the first time a feature needs them: Node.js, the web language servers, the F# language service (FsAutoComplete and Fantomas), the browser debugger, the Codalus debugger's other builds (for x64 programs on Apple silicon, and for 32-bit .NET Framework programs on Windows), netcoredbg for remote machines, and converted icon themes. **Tools → Components…** lists them with their version, size and licence. **Download Now** gets one ahead of time, and **Remove** frees its space; it comes back when a feature needs it.
+Some tools are downloaded the first time a feature needs them: Node.js, the web language servers, the F# language service (FsAutoComplete and Fantomas), the browser debugger, netcoredbg for remote machines, and converted icon themes. **Tools → Components…** lists them with their version, size and licence. **Download Now** gets one ahead of time, and **Remove** frees its space; it comes back when a feature needs it.
+
+The parts of Codalus IDE that only some features use aren't in the package either. They come from the release of your version, checked against the checksum your package lists:
+- the **remote server** for Linux x64 and Arm64, and the build, C#, markup and plugin **hosts for other platforms**, for a [remote window](remote.md#the-server);
+- the **Codalus debugger** for remote Linux machines, Android devices and emulators, and iPhones and iPads;
+- the Codalus debugger's other builds for this machine: for x64 programs on Apple silicon, and for 32-bit .NET Framework programs on Windows.
+
+The first feature that needs some of them asks once for all of them, with their size: **Download**, **Always Download** (sets `components.download` to `always`) or **Cancel**. The setting **Download Components** (`components.download`, Environment → Components) is `ask`, `always` or `never`. An update downloads the new version's builds of the ones you have before it offers to restart, so the updated IDE has them too.
 
 **Offline layout**: on a machine with internet access, **Export Offline Layout…** copies the downloaded components to a folder. On a machine without it, **Import Offline Layout…** copies them in, so no feature tries to download anything. The .NET SDK has its own offline installer, and the layout doesn't include it.
+
+**Import Downloaded Component…** installs one of the parts above from a file downloaded by hand from your version's release page (`codalus-server-…`, `codalus-hosts-…`, `codalus-debugger-…`): it's recognized by its checksum, whatever the file is called, and another version's is refused. An administrator can also point `CODALUS_COMPONENTS_SOURCE` at a shared folder of them.
 
 ## Keyboard shortcuts
 
