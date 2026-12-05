@@ -46,9 +46,10 @@ public class GatesTests
         Assert.False(budgets.Regression.FailNormalized);
         Assert.Equal("startup_selfreported_ms", budgets.Regression.ReferenceMetric);
 
-        // The everyday flows (M56) have no budgets until CI has measured them, and their numbers gate nothing until then.
-        Assert.Equal(["everyday"], budgets.Regression.InformativeScenarios);
-        Assert.DoesNotContain(budgets.Budgets, b => b.Scenario == "everyday");
+        // The everyday flows (M56) and the EF solution's open (#659) have no budgets until CI has measured them, and their
+        // numbers gate nothing until then.
+        Assert.Equal(["everyday", "open-solution-ef"], budgets.Regression.InformativeScenarios);
+        Assert.DoesNotContain(budgets.Budgets, b => b.Scenario is "everyday" or "open-solution-ef");
     }
 
     [Fact]

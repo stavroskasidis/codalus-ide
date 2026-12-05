@@ -14,7 +14,7 @@ internal sealed record RunOptions(int? Runs, bool AllowInput, TextWriter Log, bo
 /// </summary>
 internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
 {
-    public static readonly string[] Scenarios = ["cold-start", "editor-100k", "open-solution-50", "completion-50", "self-driven", "test-explorer", "everyday", "packages", "terminal", "markup-100k", "binary-size"];
+    public static readonly string[] Scenarios = ["cold-start", "editor-100k", "open-solution-50", "open-solution-ef", "completion-50", "self-driven", "test-explorer", "everyday", "packages", "terminal", "markup-100k", "binary-size"];
 
     /// <summary>The tests in samples/Tests5k (FixtureGen <c>tests</c>) as found in source: 20 projects × 250 (a theory is one test until a runner lists its cases).</summary>
     private const int Tests5kLeaves = 20 * 10 * 25;
@@ -34,7 +34,7 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
     {
         "self-driven" => target.IsPrototype,
         "test-explorer" or "everyday" or "packages" or "terminal" or "markup-100k" or "completion-50" => target.Name == "shell", // in-app events only; reference IDEs are measured by hand (benchmarks/README.md)
-        "open-solution-50" => target.Name != "vscode", // VS Code has no solution explorer without proprietary C# Dev Kit.
+        "open-solution-50" or "open-solution-ef" => target.Name != "vscode", // VS Code has no solution explorer without proprietary C# Dev Kit.
         "cold-start" or "editor-100k" => target.IsPrototype || OperatingSystem.IsWindows() || target.Name == "vscode",
         _ => true,
     };
@@ -63,7 +63,12 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
                 await Editor100kAsync(target, result, options.Runs ?? 3, cancellationToken).ConfigureAwait(false);
                 break;
             case "open-solution-50":
-                await OpenSolutionAsync(target, result, options.Runs ?? 3, cancellationToken).ConfigureAwait(false);
+                await OpenSolutionAsync(target, result, options.Runs ?? 3, "Solution50", cancellationToken).ConfigureAwait(false);
+                break;
+            case "open-solution-ef":
+                result.Notes.Add("SolutionEf50 (#659): Solution50 where every project references EF Core, whose suppressor hides CS8618 on 20 DbSet properties a "
+                                 + "project, and has 20 CS8618 warnings it doesn't hide. language_ready_ms includes the background pass that runs the suppressors.");
+                await OpenSolutionAsync(target, result, options.Runs ?? 3, "SolutionEf50", cancellationToken).ConfigureAwait(false);
                 break;
             case "completion-50":
                 await CompletionAsync(target, result, options.Runs ?? 3, cancellationToken).ConfigureAwait(false);
@@ -325,16 +330,17 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
     }
     // ------------------------------------------------------------------ 50-project solution
 
-    private async Task OpenSolutionAsync(Target target, ScenarioResult result, int runs, CancellationToken cancellationToken)
+    /// <summary>Opens a copy of <paramref name="fixture"/> (samples/Solution50 or samples/SolutionEf50) cold, then warm.</summary>
+    private async Task OpenSolutionAsync(Target target, ScenarioResult result, int runs, string fixture, CancellationToken cancellationToken)
     {
-        var source = Path.Combine(repoRoot, "samples", "Solution50");
+        var source = Path.Combine(repoRoot, "samples", fixture);
         RequireFixture(source);
         result.Notes.Add("The fixture copy is restored (dotnet restore) before each launch; restore time is not measured.");
         for (var run = 0; run < runs; run++)
         {
             var work = NewWorkDir();
-            var copy = CopyDirectory(source, Path.Combine(work, "Solution50"));
-            var solution = Path.Combine(copy, "Solution50.sln");
+            var copy = CopyDirectory(source, Path.Combine(work, fixture));
+            var solution = Path.Combine(copy, fixture + ".sln");
             Machine.Run("dotnet", $"restore \"{solution}\" -v q");
             await using (var cold = await LaunchAsync(target, new LaunchRequest(work, Solution: solution), cancellationToken, keepWork: target.Name == "shell").ConfigureAwait(false))
             {
@@ -356,6 +362,7 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
     {
         double Since(BenchEvent e) => (e.WallMicros - session.LaunchWallMicros) / 1000.0;
         await using var cpu = new CpuSampler(session.Process.Id);
+        await using var peak = new MemorySampler(session.Process.Id);
         if (target.Name == "shell" && await BenchEventLog.WaitForAsync(session.EventsFile, BenchEventNames.SolutionStructure, s_readyTimeout, session.Process, cancellationToken).ConfigureAwait(false) is { } structure)
         {
             result.Add(prefix + "solution_structure_ms", Since(structure));
@@ -391,6 +398,9 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
             result.Add(prefix + "language_ready_ms", Since(language));
         }
 
+        // The most memory the tree had at a sample until the solution was ready (#659: the background pass at its worst).
+        result.Add(prefix + "memory_open_peak_mb", peak.PeakPrivateBytes / 1048576.0);
+
         // CPU (M50): the tree's CPU seconds until the solution is ready, and its CPU use, as a share of one core, over the
         // 10 s after, when an open solution should be idle.
         var opened = cpu.Total;
@@ -402,7 +412,7 @@ internal sealed class ScenarioRunner(string repoRoot, RunOptions options)
         result.Notes.Add($"Run {run}{(prefix.Length > 0 ? ", warm" : string.Empty)}: CPU until ready by process: {cpu.Since(new Dictionary<string, TimeSpan>(), 6)}; in the 10 s after: {cpu.Since(openedBy)}");
         var memory = ProcessTree.Memory(session.Process.Id);
         result.Add(prefix + "memory_solution_private_mb", memory.PrivateBytes / 1048576.0);
-        Log($"  {target.Name} open-solution-50 run {run}{(prefix.Length > 0 ? " (warm)" : string.Empty)}: loaded {Last(result, prefix + "solution_loaded_ms")} / design-time {Last(result, prefix + "designtime_done_ms")} / language {Last(result, prefix + "language_ready_ms")} ms, CPU {Last(result, prefix + "cpu_open_s")} s, idle {Last(result, prefix + "cpu_idle_percent")} %");
+        Log($"  {target.Name} {result.Scenario} run {run}{(prefix.Length > 0 ? " (warm)" : string.Empty)}: loaded {Last(result, prefix + "solution_loaded_ms")} / design-time {Last(result, prefix + "designtime_done_ms")} / language {Last(result, prefix + "language_ready_ms")} ms, CPU {Last(result, prefix + "cpu_open_s")} s, idle {Last(result, prefix + "cpu_idle_percent")} %, peak {Last(result, prefix + "memory_open_peak_mb")} MB");
     }
 
     // ------------------------------------------------------------------ completion and typing while a solution loads (M34c)
