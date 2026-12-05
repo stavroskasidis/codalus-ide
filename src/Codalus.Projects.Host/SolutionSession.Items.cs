@@ -175,9 +175,11 @@ internal sealed partial class SolutionSession
         foreach (var project in ProjectPaths.Where(File.Exists).ToList())
         {
             var directory = System.IO.Path.GetDirectoryName(project)!;
-            if (s_pathComparer.Equals(project, target) || !ProjectFileEditor.IsSameOrUnder(source, directory) || ProjectFileEditor.IsSameOrUnder(destination, directory))
+            // Not its file, or moved inside it (the rename keeps its items). A copy in its own project takes its items
+            // along too (#682: a copy of an embedded resource is one).
+            if (!ProjectFileEditor.IsSameOrUnder(source, directory) || (s_pathComparer.Equals(project, target) ? !copy : ProjectFileEditor.IsSameOrUnder(destination, directory)))
             {
-                continue; // not its file, or it stays inside: the rename keeps its items
+                continue;
             }
 
             if (_editor.TakeItems(project, source, copy, carried))
