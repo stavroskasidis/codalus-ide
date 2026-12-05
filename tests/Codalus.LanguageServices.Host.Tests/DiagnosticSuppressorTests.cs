@@ -77,10 +77,17 @@ public sealed class DiagnosticSuppressorTests : IDisposable
         }
     }
 
+    /// <summary>The language service runs suppressors itself, in the compilation it has: Roslyn's way binds the project again.</summary>
     [Fact]
-    public async Task The_background_pass_applies_suppressors_with_the_open_documents_scope()
+    public void This_Roslyn_runs_suppressors_in_the_compilation_the_service_has() => Assert.True(Suppressors.CanRunDirectly);
+
+    // Each test runs suppressors directly (Suppressors.Without) and Roslyn's way, the fallback.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_background_pass_applies_suppressors_with_the_open_documents_scope(bool direct)
     {
-        var (workspace, diagnostics, path) = Load();
+        var (workspace, diagnostics, path) = Load(direct);
         using (workspace)
         using (diagnostics)
         {
@@ -94,10 +101,12 @@ public sealed class DiagnosticSuppressorTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task An_open_document_and_its_code_fixes_apply_suppressors()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_open_document_and_its_code_fixes_apply_suppressors(bool direct)
     {
-        var (workspace, diagnostics, path) = Load();
+        var (workspace, diagnostics, path) = Load(direct);
         using (workspace)
         using (diagnostics)
         {
@@ -120,10 +129,12 @@ public sealed class DiagnosticSuppressorTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task An_edit_inside_a_method_body_keeps_the_suppression()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_edit_inside_a_method_body_keeps_the_suppression(bool direct)
     {
-        var (workspace, diagnostics, path) = Load();
+        var (workspace, diagnostics, path) = Load(direct);
         using (workspace)
         using (diagnostics)
         {
@@ -196,7 +207,7 @@ public sealed class DiagnosticSuppressorTests : IDisposable
         return _published[uri];
     }
 
-    private (WorkspaceManager Workspace, DiagnosticsService Diagnostics, string Path) Load()
+    private (WorkspaceManager Workspace, DiagnosticsService Diagnostics, string Path) Load(bool direct)
     {
         var project = Path.Combine(_root, "Data");
         Directory.CreateDirectory(project);
@@ -227,7 +238,10 @@ public sealed class DiagnosticSuppressorTests : IDisposable
         {
             _published[p.Uri] = p;
             return Task.CompletedTask;
-        }, Log);
+        }, Log)
+        {
+            RunSuppressorsDirectly = direct,
+        };
         return (workspace, diagnostics, path);
     }
 

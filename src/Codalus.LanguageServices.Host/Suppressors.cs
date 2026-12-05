@@ -10,13 +10,27 @@ namespace Codalus.LanguageServices.Host;
 /// <summary>
 /// A project's <see cref="DiagnosticSuppressor"/>s over the compiler's warnings, as the build applies them (#659):
 /// EF Core's hides <c>CS8618</c> on a context's <c>DbSet</c> properties, xUnit's and NUnit's hide others. Roslyn runs
-/// suppressors over what analyzers report, and over the compiler's diagnostics only where it gets them all at once
-/// (<see cref="CompilationWithAnalyzers.GetAllDiagnosticsAsync(CancellationToken)"/>); for one document, the compiler's
-/// own analyzer (the one Roslyn's IDE runs for them) reports them among the analyzers, where the suppressors see them.
+/// suppressors only in a <see cref="CompilationWithAnalyzers"/>, whose copy of the compilation binds the project again:
+/// <see cref="Without"/> runs them itself over diagnostics the language service has (Roslyn's context for them has an
+/// internal constructor), in the compilation that found them. Where this Roslyn's constructor differs, the callers fall
+/// back to Roslyn's way: <see cref="CompilationWithAnalyzers.GetAllDiagnosticsAsync(CancellationToken)"/> for a
+/// project, and for one document the compiler's own analyzer (the one Roslyn's IDE runs), which reports the compiler's
+/// diagnostics among the analyzers', where the suppressors see them.
 /// </summary>
 internal static class Suppressors
 {
     private static readonly ConcurrentDictionary<string, DiagnosticAnalyzer?> s_compiler = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// <see cref="SuppressionAnalysisContext"/>'s internal constructor: the compilation, its options, the diagnostics the
+    /// suppressor may hide, where its suppressions go, which descriptors are its, and its semantic models.
+    /// </summary>
+    private static readonly ConstructorInfo? s_context = typeof(SuppressionAnalysisContext).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null,
+        [typeof(Compilation), typeof(AnalyzerOptions), typeof(ImmutableArray<Diagnostic>), typeof(Action<Suppression>), typeof(Func<SuppressionDescriptor, bool>),
+         typeof(Func<SyntaxTree, SemanticModel>), typeof(CancellationToken)], null);
+
+    /// <summary>Whether <see cref="Without"/> can run suppressors in this Roslyn (a test checks it does).</summary>
+    public static bool CanRunDirectly => s_context is not null;
 
     /// <summary>
     /// The project's suppressors that may hide a compiler diagnostic. Every .NET project has one that hides only an
@@ -71,18 +85,107 @@ internal static class Suppressors
     }
 
     /// <summary>
+    /// <paramref name="diagnostics"/>, the compiler's in <paramref name="compilation"/>, without those
+    /// <paramref name="suppressors"/> hide, as the build would: each suppressor sees the warnings it names, with
+    /// semantic models from <paramref name="models"/>. Null where this Roslyn can't run them so
+    /// (<see cref="CanRunDirectly"/>). A suppressor that fails hides nothing, and <paramref name="log"/> says why.
+    /// </summary>
+    public static List<Diagnostic>? Without(IReadOnlyList<Diagnostic> diagnostics, ImmutableArray<DiagnosticSuppressor> suppressors, Compilation compilation,
+        AnalyzerOptions options, Func<SyntaxTree, SemanticModel> models, Action<string>? log, CancellationToken cancellationToken)
+    {
+        if (s_context is null)
+        {
+            return null;
+        }
+
+        var hidden = new HashSet<Diagnostic>();
+        foreach (var suppressor in suppressors)
+        {
+            ImmutableArray<SuppressionDescriptor> descriptors;
+            try
+            {
+                descriptors = suppressor.SupportedSuppressions;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                continue; // as HiddenIds
+            }
+
+            var ids = descriptors.Select(d => d.SuppressedDiagnosticId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            // What Roslyn's driver lets a suppressor hide: a warning or less, configurable, not hidden already.
+            ImmutableArray<Diagnostic> reported = [.. diagnostics.Where(d => ids.Contains(d.Id) && d.Severity != DiagnosticSeverity.Error && !d.IsSuppressed
+                && !d.Descriptor.CustomTags.Contains(WellKnownDiagnosticTags.NotConfigurable) && !hidden.Contains(d))];
+            if (reported.IsEmpty)
+            {
+                continue;
+            }
+
+            var found = new List<Diagnostic>();
+            void Hide(Suppression suppression)
+            {
+                lock (found)
+                {
+                    found.Add(suppression.SuppressedDiagnostic);
+                }
+            }
+
+            SuppressionAnalysisContext context;
+            try
+            {
+                context = (SuppressionAnalysisContext)s_context.Invoke([compilation, options, reported, (Action<Suppression>)Hide,
+                    (Func<SuppressionDescriptor, bool>)descriptors.Contains, models, cancellationToken]);
+            }
+            catch (Exception ex) when (ex is TargetInvocationException or ArgumentException or MemberAccessException)
+            {
+                return null; // the constructor isn't what it was: Roslyn's way
+            }
+
+            try
+            {
+                suppressor.ReportSuppressions(context);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                log?.Invoke($"Suppressor {suppressor.GetType().Name} failed: {ex.Message}");
+                continue;
+            }
+
+            hidden.UnionWith(found);
+        }
+
+        return [.. diagnostics.Where(d => !hidden.Contains(d))];
+    }
+
+    /// <summary>
     /// A document's compiler diagnostics (<paramref name="diagnostics"/>, from its semantic model, in
-    /// <paramref name="span"/>) without those the project's suppressors hide. Only where one of them has an id a
-    /// suppressor names does the compiler's analyzer run in <paramref name="analyzers"/> (a compilation with analyzers
-    /// that has it, created on first use); a diagnostic with such an id stays where that analyzer reports it too, after
-    /// the suppressors. The rest stay as they are: the analyzer reports neither unnecessary usings (<c>CS8019</c>) nor
-    /// what the compiler finds only for a whole compilation (unused fields, <c>CS0169</c>…).
+    /// <paramref name="span"/>) without those the project's suppressors hide, where one of them has an id a suppressor
+    /// names. <paramref name="direct"/>: by <see cref="Without"/>, in the model's compilation. Otherwise (or where
+    /// <see cref="Without"/> can't) the compiler's analyzer runs in <paramref name="analyzers"/> (a compilation with
+    /// analyzers that has it, created on first use); a diagnostic with such an id stays where that analyzer reports it
+    /// too, after the suppressors. The rest stay as they are: the analyzer reports neither unnecessary usings
+    /// (<c>CS8019</c>) nor what the compiler finds only for a whole compilation (unused fields, <c>CS0169</c>…).
     /// </summary>
     public static async Task<List<Diagnostic>> WithoutSuppressedAsync(List<Diagnostic> diagnostics, ImmutableArray<DiagnosticSuppressor> suppressors,
-        Func<CompilationWithAnalyzers?> analyzers, SemanticModel model, Microsoft.CodeAnalysis.Text.TextSpan? span, CancellationToken cancellationToken)
+        Func<CompilationWithAnalyzers?> analyzers, SemanticModel model, AnalyzerOptions options, Microsoft.CodeAnalysis.Text.TextSpan? span, bool direct,
+        Action<string>? log, CancellationToken cancellationToken)
     {
-        if (suppressors.IsEmpty || HiddenIds(suppressors) is not { Count: > 0 } ids || !diagnostics.Any(d => !d.IsSuppressed && ids.Contains(d.Id))
-            || CompilerAnalyzer(model.Language) is not { } compiler || analyzers() is not { } suppressing || !suppressing.Analyzers.Contains(compiler))
+        if (suppressors.IsEmpty || HiddenIds(suppressors) is not { Count: > 0 } ids || !diagnostics.Any(d => !d.IsSuppressed && ids.Contains(d.Id)))
+        {
+            return diagnostics;
+        }
+
+        if (direct && Without(diagnostics, suppressors, model.Compilation, options, t => t == model.SyntaxTree ? model : model.Compilation.GetSemanticModel(t),
+                log, cancellationToken) is { } filtered)
+        {
+            return filtered;
+        }
+
+        if (CompilerAnalyzer(model.Language) is not { } compiler || analyzers() is not { } suppressing || !suppressing.Analyzers.Contains(compiler))
         {
             return diagnostics;
         }

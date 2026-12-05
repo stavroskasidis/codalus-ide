@@ -66,6 +66,11 @@ internal sealed class DiagnosticsService : IDisposable
     /// </summary>
     public string AnalysisScope { get; set; } = ScopeOpenDocuments;
 
+    /// <summary>Whether suppressors run in the compilation that found the diagnostics (<see cref="Suppressors.Without"/>); tests turn it off for Roslyn's way.</summary>
+    internal bool RunSuppressorsDirectly { get; set; } = true;
+
+    private bool Direct => RunSuppressorsDirectly && Suppressors.CanRunDirectly;
+
     /// <summary>The project file whose analyzers run in every document with the <see cref="ScopeCurrentProject"/> scope.</summary>
     public string? AnalysisProject { get; set; }
 
@@ -239,13 +244,14 @@ internal sealed class DiagnosticsService : IDisposable
         var text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
         var withIde = text.Lines.Count <= IdeAnalyzerLineLimit;
         var isMisc = document.Project.Id == _workspace.MiscellaneousProjectId;
-        var analyzers = Analyzers(document.Project, model.Compilation, includeProject: !isMisc, includeIde: withIde, compilerDiagnostics: true);
+        var analyzers = Analyzers(document.Project, model.Compilation, includeProject: !isMisc, includeIde: withIde, compilerDiagnostics: !Direct);
 
         // Without the compiler warnings the project's suppressors hide, as the build (#659).
         var diagnostics = model.GetDiagnostics(span, cancellationToken).ToList();
         if (!isMisc)
         {
-            diagnostics = await Suppressors.WithoutSuppressedAsync(diagnostics, Suppressors.Of(document.Project), () => analyzers, model, span, cancellationToken).ConfigureAwait(false);
+            diagnostics = await Suppressors.WithoutSuppressedAsync(diagnostics, Suppressors.Of(document.Project), () => analyzers, model, document.Project.AnalyzerOptions, span, Direct,
+                _log, cancellationToken).ConfigureAwait(false);
         }
 
         if (analyzers is not null)
@@ -669,10 +675,10 @@ internal sealed class DiagnosticsService : IDisposable
                     }
 
                     var items = model.GetDiagnostics(null, token).Where(d => !BuildDivergence.IsCompilationReferenceArtifact(d, model.Compilation, token)).ToList();
-                    // Without the compiler warnings the project's suppressors hide (#659), with the compiler's analyzer in a
-                    // compilation made for the first file that has one they may hide.
+                    // Without the compiler warnings the project's suppressors hide (#659); Roslyn's way, with the compiler's
+                    // analyzer in a compilation made for the first file that has one they may hide.
                     items = await Suppressors.WithoutSuppressedAsync(items, suppressors, () => suppressing ??= SuppressingAnalyzers(project, compilation, suppressors),
-                        model, null, token).ConfigureAwait(false);
+                        model, project.AnalyzerOptions, null, Direct, _log, token).ConfigureAwait(false);
 
                     if (scope == ScopeSolution && Analyzers(project, compilation, includeProject: true, includeIde: false) is { } fileAnalyzers)
                     {
@@ -709,10 +715,17 @@ internal sealed class DiagnosticsService : IDisposable
                 var all = await analyzers.GetAllDiagnosticsAsync(token).ConfigureAwait(false);
                 diagnostics = [.. all.Where(d => !BuildDivergence.IsCompilationReferenceArtifact(d, analyzers.Compilation, token))];
             }
+            else if (!projectSuppressors.IsEmpty && Direct
+                     && Suppressors.Without(compilation.GetDiagnostics(token), projectSuppressors, compilation, project.AnalyzerOptions, SemanticModels(compilation), _log, token) is { } unsuppressed)
+            {
+                // The project's suppressors over the compiler's diagnostics, as the build runs them (#659): EF Core's hides
+                // CS8618 on DbSet properties. In the compilation that found them, where only the warnings they name cost.
+                diagnostics = [.. unsuppressed.Where(d => !BuildDivergence.IsCompilationReferenceArtifact(d, compilation, token))];
+            }
             else if (!projectSuppressors.IsEmpty)
             {
-                // The project's suppressors alone over the compiler's diagnostics, as the build runs them (#659): EF Core's
-                // hides CS8618 on DbSet properties. One bind, as above, in a compilation of theirs that the pass drops.
+                // Roslyn's way, where this Roslyn can't run them so: the project's suppressors alone over the compiler's
+                // diagnostics. One bind, as above, in a compilation of theirs that the pass drops.
                 var suppressing = compilation.WithAnalyzers([.. projectSuppressors], AnalyzerOptions(project));
                 var all = await suppressing.GetAllDiagnosticsAsync(token).ConfigureAwait(false);
                 diagnostics = [.. all.Where(d => !BuildDivergence.IsCompilationReferenceArtifact(d, suppressing.Compilation, token))];
@@ -1057,6 +1070,13 @@ internal sealed class DiagnosticsService : IDisposable
 
         var table = _analyzerTables.GetOrAdd((includeProject, includeIde, compiler is not null), _ => new ConditionalWeakTable<Compilation, CompilationWithAnalyzers>());
         return table.GetValue(compilation, c => c.WithAnalyzers(analyzers, AnalyzerOptions(project)));
+    }
+
+    /// <summary>One semantic model a tree of <paramref name="compilation"/>, for one pass's suppressors.</summary>
+    private static Func<SyntaxTree, SemanticModel> SemanticModels(Compilation compilation)
+    {
+        var models = new System.Collections.Concurrent.ConcurrentDictionary<SyntaxTree, SemanticModel>();
+        return tree => models.GetOrAdd(tree, t => compilation.GetSemanticModel(t));
     }
 
     /// <summary>The project's suppressors and the compiler's analyzer, for one pass's files (null: no such analyzer).</summary>
