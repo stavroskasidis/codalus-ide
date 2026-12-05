@@ -131,18 +131,27 @@ public sealed class DiffDocumentTests
         AssertType(s_keyword, view, vm, DiffPaneSide.New, right, added, ColumnOf(right, added, "int"));
         AssertType(s_comment, view, vm, DiffPaneSide.New, right, LineOf(right, "to someone"), 6);
         Assert.True(view.LineColors(DiffPaneSide.Old, classLine) >= 2, "the index side's class line is drawn in one color");
+
+        // The working tree's side is the editor's (ADR 0008), so its controller colors it, a frame after it took over.
+        await ShellFixture.PumpUntil(() => view.LineColors(DiffPaneSide.New, added) >= 2);
         Assert.True(view.LineColors(DiffPaneSide.New, added) >= 2, "the working tree's added line is drawn in one color");
 
         // A filler row opposite the added line stays plain.
         Assert.Equal(-1, view.ColoredTypeAt(DiffPaneSide.Old, added, 0));
 
-        // Inline: the removed line from the old text, the added one from the new.
+        // Inline: the added line from the new text. The inline view is the working tree's file too (ADR 0008), so a
+        // removed line is no line of its text: it is drawn above the line it came before, in the old file's colors.
         vm.SideBySide = false;
         await ShellFixture.PumpUntil(() => view.InlineText.Contains("to someone", StringComparison.Ordinal));
         var inline = view.InlineText;
-        Assert.Equal(s_comment, view.ColoredTypeAt(DiffPaneSide.Inline, LineOf(inline, "// Says hello."), 6));
         var inlineAdded = LineOf(inline, "Count => 3");
         Assert.Equal(s_keyword, view.ColoredTypeAt(DiffPaneSide.Inline, inlineAdded, ColumnOf(inline, inlineAdded, "int")));
+        Assert.DoesNotContain("// Says hello.\n", inline, StringComparison.Ordinal);
+        var removedRow = vm.Rows.Select((row, index) => (row, index)).Single(r => r.row.IsChange && r.row.OldLine == LineOf(left, "// Says hello.")).index;
+        var drawn = view.AboveRowOf(DiffPaneSide.Inline, removedRow);
+        Assert.NotNull(drawn);
+        Assert.Equal("    // Says hello.", drawn!.Value.Text);
+        Assert.Contains(drawn.Value.Colors, run => run.Start <= 6 && 6 < run.Start + run.Length);
     }
 
     [AvaloniaFact]
@@ -299,6 +308,13 @@ public sealed class DiffDocumentTests
         var removedRow = LineOf(left, "Wave()");
         Assert.True(removedRow > 0, left);
 
+        // The working tree's side is the file itself (ADR 0008): the removed line is no line of its text, so its
+        // hatching is drawn in the band of the row instead.
+        Assert.True(view.IsLive(DiffPaneSide.New));
+        var gapRow = view.ViewModel.Rows.Select((r, i) => (Row: r, Index: i)).Single(p => p.Row.OldLine == removedRow && p.Row.NewLine is null).Index;
+        var gap = view.RowBandOf(DiffPaneSide.New, gapRow);
+        Assert.NotNull(gap);
+
         // The changed line's fill where it has no text, its indentation: the line runs past a narrow pane's edge (with a
         // wider font, or Solution Explorer open), so its right end can be a letter. The removed line is short.
         var indent = editor.GetOrConstructVisualLine(editor.Document.GetLineByNumber(changed)).GetVisualPosition(2, AvaloniaEdit.Rendering.VisualYPosition.LineMiddle).X - editor.HorizontalOffset;
@@ -328,7 +344,7 @@ public sealed class DiffDocumentTests
         var row = Row(frame, editor, changed, 0, editor.Bounds.Width - 1);
         Assert.Contains(Token("Shell.Diff.Added.Word", variant), row);
         Assert.Contains(Token("Shell.Diff.Added.WordBorder", variant), row);
-        Assert.Contains(Token("Shell.Diff.Filler", variant), Row(frame, editor, removedRow, 0, editor.Bounds.Width - 1));
+        Assert.Contains(Token("Shell.Diff.Filler", variant), Band(frame, editor, gap!.Value, 0, editor.Bounds.Width - 1));
     }
 
     [AvaloniaFact]
@@ -501,7 +517,7 @@ public sealed class DiffDocumentTests
         }
     }
 
-    private const string TwoChanges = """
+    internal const string TwoChanges = """
         namespace Greetings;
 
         public static class Greeter
@@ -517,7 +533,7 @@ public sealed class DiffDocumentTests
     /// <summary>Clicks a button of the open dialog.</summary>
     private static void Answer(ShellFixture f, string button) => f.Shell.Dialogs.Buttons.Single(b => b.Label == button).Command.Execute(null);
 
-    private static async Task<DiffView> OpenDiffViewAsync(ShellFixture f, string file, bool staged)
+    internal static async Task<DiffView> OpenDiffViewAsync(ShellFixture f, string file, bool staged)
     {
         var document = await f.Shell.OpenDiffAsync(file, staged);
         Assert.NotNull(document);
@@ -705,13 +721,20 @@ public sealed class DiffDocumentTests
         await f.RunAsync("git.diff.toggleSummary");
         await ShellFixture.PumpUntil(() => view.LeftText.StartsWith('⋯'));
         var left = view.LeftText.Split('\n');
-        var right = view.RightText.Split('\n');
-        Assert.Equal(left.Length, right.Length); // in step
         Assert.Equal("⋯ 11 unchanged lines, 1–11", left[0]);
         Assert.Equal("// line 12", left[1]);
         Assert.Equal("⋯ 12 unchanged lines, 19–30", left[8]);
         Assert.Equal((0, 0), view.NumbersAt(DiffPaneSide.Old, 1));
         Assert.Equal((12, 0), view.NumbersAt(DiffPaneSide.Old, 2));
+
+        // The working tree's side is the file itself (ADR 0008), so it keeps every line and folds the runs away
+        // instead of summarizing them: the same runs, the same labels, and as many rows drawn as the index side has.
+        Assert.True(view.IsLive(DiffPaneSide.New));
+        Assert.Equal(30, view.RightText.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length);
+        Assert.Equal(
+            [("⋯ 11 unchanged lines, 1–11", 1, 11, true), ("⋯ 12 unchanged lines, 19–30", 19, 30, true)],
+            view.FoldsOf(DiffPaneSide.New));
+        Assert.Equal(view.DrawnLines(DiffPaneSide.Old), view.DrawnLines(DiffPaneSide.New));
 
         // F8 still finds the change; a click on the first run opens it.
         await f.RunAsync("git.diff.nextChange");
@@ -720,6 +743,15 @@ public sealed class DiffDocumentTests
         view.ClickFold(DiffPaneSide.Old, 1);
         await ShellFixture.PumpUntil(() => view.LeftText.StartsWith("// line 1\n", StringComparison.Ordinal));
         Assert.Contains("⋯ 12 unchanged lines", view.LeftText, StringComparison.Ordinal);
+
+        // Opening a run on either side opens it on both: the working tree's side keeps only the second fold too.
+        await ShellFixture.PumpUntil(() => view.FoldsOf(DiffPaneSide.New).Count == 1);
+        Assert.Equal([("⋯ 12 unchanged lines, 19–30", 19, 30, true)], view.FoldsOf(DiffPaneSide.New));
+
+        // And the other way round: the fold arrow in the working tree's side opens the run on the index side as well.
+        view.OpenLiveFold(DiffPaneSide.New, 0);
+        await ShellFixture.PumpUntil(() => !view.LeftText.Contains('⋯'));
+        Assert.Empty(view.FoldsOf(DiffPaneSide.New));
 
         await f.RunAsync("git.diff.toggleSummary");
         await ShellFixture.PumpUntil(() => !view.LeftText.Contains('⋯'));
@@ -801,6 +833,25 @@ public sealed class DiffDocumentTests
         var offset = ((int)point.Y * buffer.RowBytes) + ((int)point.X * 4);
         var (b0, b1, b2, b3) = (Marshal.ReadByte(buffer.Address, offset), Marshal.ReadByte(buffer.Address, offset + 1), Marshal.ReadByte(buffer.Address, offset + 2), Marshal.ReadByte(buffer.Address, offset + 3));
         return buffer.Format == PixelFormat.Rgba8888 ? Color.FromArgb(b3, b0, b1, b2) : Color.FromArgb(b3, b2, b1, b0);
+    }
+
+    /// <summary>The colors along the rows of pixels of a drawn row's band (a live pane's gap), as <see cref="Row"/>.</summary>
+    private static HashSet<Color> Band(Avalonia.Media.Imaging.WriteableBitmap frame, AvaloniaEdit.Rendering.TextView view, (double Top, double Height) band, double from, double to)
+    {
+        var colors = new HashSet<Color>();
+        for (var dy = 1.0; dy < band.Height - 1; dy += 2)
+        {
+            for (var x = from; x < to; x++)
+            {
+                var point = view.TranslatePoint(new Point(x, band.Top + dy), (Visual?)Avalonia.Controls.TopLevel.GetTopLevel(view) ?? view)!.Value;
+                using var buffer = frame.Lock();
+                var offset = ((int)point.Y * buffer.RowBytes) + ((int)point.X * 4);
+                var (b0, b1, b2, b3) = (Marshal.ReadByte(buffer.Address, offset), Marshal.ReadByte(buffer.Address, offset + 1), Marshal.ReadByte(buffer.Address, offset + 2), Marshal.ReadByte(buffer.Address, offset + 3));
+                colors.Add(buffer.Format == PixelFormat.Rgba8888 ? Color.FromArgb(b3, b0, b1, b2) : Color.FromArgb(b3, b2, b1, b0));
+            }
+        }
+
+        return colors;
     }
 
     /// <summary>The colors along a line's rows of pixels, from <paramref name="from"/> to <paramref name="to"/>.</summary>

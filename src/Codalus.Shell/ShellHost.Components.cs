@@ -43,7 +43,7 @@ public sealed partial class ShellHost
 
     private ComponentCatalog CreateComponents()
     {
-        var cache = Environment.GetEnvironmentVariable(NodeCacheVariable) is { Length: > 0 } shared ? shared : Paths.Cache;
+        var cache = ComponentsCache;
         string Relative(string folder) => Path.GetRelativePath(cache, folder);
         var components = new List<Component>
         {
@@ -81,34 +81,21 @@ public sealed partial class ShellHost
             },
         };
 
-        // The Codalus debugger's other builds (M58b, ADR 0094), each where it is of use.
-        if (OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
+        // The parts the package names instead of carrying them (ADR 0119): the remote server and hosts for other
+        // platforms, and the Codalus debugger's bundles (M58b, ADR 0094), each from this version's release.
+        foreach (var asset in Downloads.Available)
         {
+            var id = asset.Id;
             components.Add(new()
             {
-                Id = "codalus-debugger-osx-x64", Name = Localizer.Get("msg.components.codalusDebuggerForX64", "Codalus debugger for x64 programs"), Version = ShellInfo.Version, License = "MIT",
-                Description = Localizer.Get("msg.components.codalusDebuggerX64Description", "On Apple silicon, debugs the programs that run as x64 under Rosetta 2 (.NET 5 and earlier). Downloaded from this version's release the first time one is debugged."),
-                Folders = () => [DebuggerBundles.RelativeFolder(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon)],
-                IsInstalled = () => DebuggerBundles.Installed(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) is not null,
-                Install = DebuggerBundles.Available.Any(c => c.Platform == Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon)
-                    ? (progress, ct) => DebuggerBundles.EnsureAsync(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon, progress, ct)
-                    : null,
+                Id = "codalus-" + id, Name = ComponentTitle(id), Version = ShellInfo.Version, License = "MIT",
+                Description = ComponentDescription(id),
+                Folders = () => [ComponentDownloads.RelativeFolder(asset)],
+                IsInstalled = () => Downloads.Installed(id) is not null,
+                Install = async (progress, ct) => await Downloads.EnsureAsync(asset, progress, ct).ConfigureAwait(false),
             });
         }
 
-        if (OperatingSystem.IsWindows())
-        {
-            components.Add(new()
-            {
-                Id = "codalus-debugger-win-x86", Name = Localizer.Get("msg.components.codalusDebuggerForX86", "Codalus debugger for 32-bit .NET Framework programs"), Version = ShellInfo.Version, License = "MIT",
-                Description = Localizer.Get("msg.components.codalusDebuggerX86Description", "On Windows, debugs .NET Framework programs built for x86 or with Prefer32Bit. Downloaded from this version's release the first time one is debugged."),
-                Folders = () => [DebuggerBundles.RelativeFolder(Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows)],
-                IsInstalled = () => DebuggerBundles.Installed(Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows) is not null,
-                Install = DebuggerBundles.Available.Any(c => c.Platform == Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows)
-                    ? (progress, ct) => DebuggerBundles.EnsureAsync(Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows, progress, ct)
-                    : null,
-            });
-        }
         if (WebServers.IsAvailable)
         {
             components.Insert(1, new Component
@@ -122,6 +109,25 @@ public sealed partial class ShellHost
         return new ComponentCatalog(cache, components);
     }
 
+    /// <summary>A downloadable part's row in the Components window.</summary>
+    private static string ComponentTitle(string id) =>
+        id == ComponentIds.RemoteHosts ? Localizer.Get("msg.components.remoteHosts", "Hosts for remote machines of other platforms")
+        : id.StartsWith("server-", StringComparison.Ordinal) ? Localizer.Format("msg.components.remoteServer", "Remote server for {0}", id["server-".Length..])
+        : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) ? Localizer.Get("msg.components.codalusDebuggerForX64", "Codalus debugger for x64 programs")
+        : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows) ? Localizer.Get("msg.components.codalusDebuggerForX86", "Codalus debugger for 32-bit .NET Framework programs")
+        : id.StartsWith("debugger-", StringComparison.Ordinal) ? Localizer.Format("msg.components.codalusDebuggerFor", "Codalus debugger for {0}", id["debugger-".Length..])
+        : id;
+
+    /// <summary>What a downloadable part is for.</summary>
+    private static string ComponentDescription(string id) =>
+        id == ComponentIds.RemoteHosts ? Localizer.Get("msg.components.remoteHostsDescription", "The build, C#, markup and plugin hosts built for any platform, copied to a remote machine that isn't this one's platform (a container, WSL or SSH from Windows; x64 to arm64). Downloaded from this version's release the first time one is opened.")
+        : id.StartsWith("server-", StringComparison.Ordinal) ? Localizer.Format("msg.components.remoteServerDescription", "The Codalus server with its own .NET runtime, copied to {0} machines, containers and WSL so the terminal and files work without .NET there. Downloaded from this version's release the first time one is opened; without it, a machine that has .NET gets the server built for it.", id["server-".Length..])
+        : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X64OnAppleSilicon) ? Localizer.Get("msg.components.codalusDebuggerX64Description", "On Apple silicon, debugs the programs that run as x64 under Rosetta 2 (.NET 5 and earlier). Downloaded from this version's release the first time one is debugged.")
+        : id == ComponentIds.Debugger(Codalus.Workbench.Debugging.DebuggerComponents.X86OnWindows) ? Localizer.Get("msg.components.codalusDebuggerX86Description", "On Windows, debugs .NET Framework programs built for x86 or with Prefer32Bit. Downloaded from this version's release the first time one is debugged.")
+        : id.StartsWith("debugger-android-", StringComparison.Ordinal) ? Localizer.Format("msg.components.androidDebuggerDescription", "Copied into an app on an {0} Android device or emulator to debug it on CoreCLR. Downloaded from this version's release the first time one is debugged.", id["debugger-android-".Length..])
+        : id.StartsWith("debugger-ios-", StringComparison.Ordinal) ? Localizer.Get("msg.components.iosDebuggerDescription", "The in-app debugger that F5 puts into a CoreCLR app on an iPhone or iPad. Downloaded from this version's release the first time one is debugged.")
+        : Localizer.Format("msg.components.remoteDebuggerDescription", "Copied to {0} machines, containers and WSL to debug there, with its own .NET runtime. Downloaded from this version's release the first time one is debugged; without it, netcoredbg debugs there.", id["debugger-".Length..]);
+
     private void InitializeComponentsPage()
     {
         Workbench.ToolWindows.Register(new ToolWindowDescriptor(ComponentsWindow, "Components", ToolWindowLocation.Document, ToolWindowKind.BuiltIn, ContributionSource.Shell) { Icon = "package" });
@@ -133,6 +139,7 @@ public sealed partial class ShellHost
                 return Task.FromResult<JsonElement?>(null);
             });
         Workbench.Menus.Add([new MenuItemRule(MenuLocations.MenuBar("tools"), "components.show", ContributionSource.Shell) { Group = "plugins", Order = 101 }]);
+        RemoveOlderComponents();
     }
 
     /// <summary>Reads each component's state (folder sizes: off the UI thread), then redraws.</summary>
@@ -175,13 +182,14 @@ public sealed partial class ShellHost
 
         children.Add(new ViewNodeDto("separator"));
         children.Add(new ViewNodeDto("text") { Text = Localizer.Get("msg.components.offlineLayout", "Offline layout"), Style = "heading" });
-        children.Add(new ViewNodeDto("text") { Text = Localizer.Get("msg.components.offlineLayoutDescription", "Export the downloaded components to a folder, and import it on a machine without internet access: features find them there and download nothing."), Style = "muted" });
+        children.Add(new ViewNodeDto("text") { Text = Localizer.Get("msg.components.offlineLayoutDescription", "Export the downloaded components to a folder, and import it on a machine without internet access: features find them there and download nothing. A component downloaded by hand from this version's release page (a codalus-….tar.gz) is imported with Import Downloaded Component."), Style = "muted" });
         children.Add(new ViewNodeDto("toolbar")
         {
             Children =
             [
                 new ViewNodeDto("button") { Id = "export", Text = Localizer.Get("msg.components.exportOfflineLayout", "Export Offline Layout…") },
                 new ViewNodeDto("button") { Id = "import", Text = Localizer.Get("msg.components.importOfflineLayout", "Import Offline Layout…") },
+                new ViewNodeDto("button") { Id = "importAsset", Text = Localizer.Get("msg.components.importDownloadedComponent", "Import Downloaded Component…"), Disabled = Downloads.Available.Count == 0 },
                 new ViewNodeDto("button") { Id = "refresh", Text = Localizer.Get("msg.components.refresh", "Refresh") },
             ],
         });
@@ -256,6 +264,26 @@ public sealed partial class ShellHost
                         _componentsMessage = imported.Count == 0 ? Localizer.Get("msg.components.layoutHasNothingNeeded", "The layout has nothing this version needs that isn't here already.") : Localizer.Format("msg.components.imported", "Imported {0}.", string.Join(", ", imported));
                     }
                     catch (Exception ex) when (ex is InvalidDataException or IOException or JsonException)
+                    {
+                        _componentsMessage = ex.Message;
+                    }
+
+                    await RefreshComponentsAsync().ConfigureAwait(true);
+                    return;
+                }
+
+                break;
+            case ("importAsset", "click"):
+                if ((folder ?? (Window is { } assetWindow ? await assetWindow.PickFileAsync(Localizer.Get("msg.components.importADownloadedComponent", "Import a Downloaded Component"), Localizer.Get("msg.components.releaseAssets", "Release assets"), ["*.tar.gz"]).ConfigureAwait(true) : null)) is { } file)
+                {
+                    try
+                    {
+                        var imported = await Task.Run(() => Downloads.ImportAsync(file, CancellationToken.None)).ConfigureAwait(true);
+                        _componentsMessage = imported is null
+                            ? Localizer.Format("msg.components.notThisVersionsComponent", "{0} isn't a component of this version ({1}): download it from this version's release page.", Path.GetFileName(file), ShellInfo.Version)
+                            : Localizer.Format("msg.components.imported", "Imported {0}.", ComponentTitle(imported));
+                    }
+                    catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
                     {
                         _componentsMessage = ex.Message;
                     }

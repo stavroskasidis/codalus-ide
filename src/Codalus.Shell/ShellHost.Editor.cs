@@ -57,8 +57,11 @@ public sealed partial class ShellHost : IEditorServices
 
     public EditorOptions EditorOptions { get; private set; } = null!;
 
-    /// <summary>The active editor tab, if the active document is one.</summary>
-    public CodeEditorDocument? ActiveEditor => Layout.ActiveDocument as CodeEditorDocument;
+    /// <summary>
+    /// The active editor: the active document when it is an editor tab, or the side a diff the user is typing in owns
+    /// (ADR 0008), whose editor is the file's own buffer, so the editor's commands act on it as on a tab.
+    /// </summary>
+    public CodeEditorDocument? ActiveEditor => Layout.ActiveDocument as CodeEditorDocument ?? ActiveDiffEditor;
 
     public IEnumerable<CodeEditorDocument> Editors => Layout.Documents.OfType<CodeEditorDocument>();
 
@@ -686,7 +689,7 @@ public sealed partial class ShellHost : IEditorServices
     private CodeEditorDocument CreateView(CodeDocument model, bool primary)
     {
         var id = primary && !Layout.Documents.Any(d => d.Id == "file:" + model.Uri) ? "file:" + model.Uri : $"file:{model.Uri}#{_nextViewId++}";
-        var view = new CodeEditorDocument(model, id, m => Editors.Count(e => e.Model == m), this, EditorFont);
+        var view = new CodeEditorDocument(model, id, ViewsOf, this, EditorFont);
         view.CloseRequested += (_, _) => _ = ConfirmCloseAsync(view);
         view.ControllerAttached += (_, _) =>
         {

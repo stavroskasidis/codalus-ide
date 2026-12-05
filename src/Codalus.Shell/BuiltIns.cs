@@ -45,7 +45,7 @@ internal static partial class BuiltIns
           { "key": "f6", "command": "build.buildSolution", "when": "keyboardScheme != vscode" },
           { "key": "alt+f6", "command": "workbench.focusNextPane", "when": "keyboardScheme != vscode" },
           { "key": "alt+shift+f6", "command": "workbench.focusPreviousPane", "when": "keyboardScheme != vscode" },
-          { "key": "primary+s", "command": "file.save", "when": "activeDocumentKind =~ /^(textFile|customEditor|resx|editorconfig|winformsDesigner)$/" },
+          { "key": "primary+s", "command": "file.save", "when": "activeDocumentKind =~ /^(textFile|customEditor|resx|editorconfig|winformsDesigner)$/ || diffCanSave" },
           { "key": "primary+w", "command": "workbench.closeActiveDocument", "when": "activeDocumentKind && keyboardScheme == vscode" },
           { "win": "ctrl+f4", "linux": "ctrl+f4", "mac": "cmd+f4", "command": "workbench.closeActiveDocument", "when": "activeDocumentKind" },
           { "mac": "cmd+q", "command": "workbench.quit" },
@@ -339,7 +339,7 @@ internal static partial class BuiltIns
         Add("workbench.openPluginsFolder", "Open User Plugins Folder", "Plugins", Ui(shell.OpenPluginsFolder));
         // The documents SaveActiveDocumentAsync saves: the text editor and the ISavableDocuments (custom editors, .resx,
         // .editorconfig, the Windows Forms designer).
-        Add("file.save", "Save", "File", Ui(shell.SaveActiveDocumentAsync), enablement: "activeDocumentKind =~ /^(textFile|customEditor|resx|editorconfig|winformsDesigner)$/");
+        Add("file.save", "Save", "File", Ui(shell.SaveActiveDocumentAsync), enablement: "activeDocumentKind =~ /^(textFile|customEditor|resx|editorconfig|winformsDesigner)$/ || diffCanSave");
         Add("workbench.closeActiveDocument", "Close Document", "File", Ui(shell.CloseActiveDocument), enablement: "activeDocumentKind");
         Add("workbench.quit", PlatformInfo.Current == PlatformKind.Windows ? Localizer.Get("command.workbench.quit.windows", "Exit") : Localizer.Get("command.workbench.quit.other", "Quit"), "File", Ui(() => shell.Window?.RequestClose()));
         Add("help.about", "About Codalus IDE", "Help", Ui(shell.ShowAbout));
@@ -451,6 +451,19 @@ internal static partial class BuiltIns
             Description = "Stable releases, or nightly builds of the next version. Empty: the channel the installed build came from. Moving from nightly builds to stable releases installs the newest stable release, even when it is older, after a confirmation. The .deb, .rpm and Arch packages are told about the channel's releases but don't update themselves: apt, dnf and zypper install what their own repository has, and the notice gives the command for the rest.",
             Enum = ["", "stable", "nightly"],
             EnumDescriptions = ["The installed build's channel", "Stable releases", "Nightly builds"],
+        },
+    ];
+
+    /// <summary>The parts downloaded on first use (ADR 0119): Options → Environment → Components.</summary>
+    public static IReadOnlyList<SettingDescriptor> ComponentSettings() =>
+    [
+        SettingDescriptor.Create(ShellHost.ComponentsDownloadSetting, "\"ask\"", SettingType.String, ContributionSource.Shell) with
+        {
+            Title = "Download Components",
+            Category = "Components",
+            Description = "Parts that only some features use (the remote server and hosts for other platforms, the Codalus debugger for remote machines, Android and iOS, its x64 and 32-bit builds) aren't in the package: a feature downloads them from this version's release the first time it needs them. Ask first, download without asking, or never download (Tools → Components still imports them).",
+            Enum = ["ask", "always", "never"],
+            EnumDescriptions = ["Ask before downloading", "Download without asking", "Never download"],
         },
     ];
 

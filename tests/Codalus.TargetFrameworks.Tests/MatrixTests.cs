@@ -159,7 +159,7 @@ public sealed class MatrixTests(MatrixFixture matrix) : IClassFixture<MatrixFixt
         }
 
         // The checkout's bundle or the variable's: the cache folder (a download's) is one that never exists.
-        using var components = new DebuggerComponents(Path.Combine(Path.GetTempPath(), "codalus-matrix-no-debugger-components"));
+        var components = new DebuggerComponents(Path.Combine(Path.GetTempPath(), "codalus-matrix-no-debugger-components"));
         var debugger = components.Installed(DebuggerComponents.X64OnAppleSilicon);
         Assert.True(debugger is not null || !CompatRoot.Required, "The Codalus debugger's osx-x64 bundle isn't built (eng/get-codalus-debugger.sh osx-x64).");
         return debugger is null ? null : new DebugAdapterStartInfo(debugger, [CoreClrAdapter.AdapterArgument], Path.GetDirectoryName(debugger)) { IsCodalus = true };

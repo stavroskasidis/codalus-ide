@@ -17,12 +17,88 @@ public sealed record DiffRow(int? OldLine, int? NewLine, char Kind)
 /// </summary>
 public readonly record struct DiffPaneLine(int Row, int OldLine, int NewLine, char Kind);
 
+/// <summary>
+/// What a diff pane shows, however it is built: a composed text, whose lines are the pane's own (an alignment gap and
+/// a folded run are lines of it), or the file's own buffer, which the editor owns — then <see cref="Live"/> says which
+/// of its lines is which row, and what is drawn above them.
+/// </summary>
+public sealed record DiffPaneMap(DiffPane Composed, DiffLivePane? Live = null)
+{
+    public static DiffPaneMap Empty { get; } = new(DiffPane.Empty);
+
+    /// <summary>Whether the editor owns the pane's text: the user types in it.</summary>
+    public bool IsLive => Live is not null;
+
+    public DiffPaneSide Side => Live?.Side ?? Composed.Side;
+
+    /// <summary>One entry per line of the pane's editor.</summary>
+    public IReadOnlyList<DiffPaneLine> Lines => Live?.Lines ?? Composed.Lines;
+
+    /// <summary>The diff row a 0-based line is, or -1 (a line typed since the rows were worked out).</summary>
+    public int RowAt(int index) => (uint)index < (uint)Lines.Count ? Lines[index].Row : -1;
+
+    /// <summary>
+    /// The line numbers a 0-based line shows (0 for none). A live pane's line past the rows it was built with is one
+    /// just typed: it counts as its own file's.
+    /// </summary>
+    public (int Old, int New) NumbersOf(int index) =>
+        (uint)index < (uint)Lines.Count ? DiffPane.Numbers(Side, Lines[index])
+        : !IsLive ? (0, 0)
+        : Side == DiffPaneSide.Old ? (index + 1, 0)
+        : (0, index + 1);
+
+    /// <summary>The file line a 0-based line shows: whether it is the old file's, and its 1-based number (0 for none).</summary>
+    public (bool Old, int Line) SourceOf(int index) =>
+        (uint)index < (uint)Lines.Count ? DiffPane.Source(Side, Lines[index])
+        : IsLive ? (Side == DiffPaneSide.Old, index + 1)
+        : (Side == DiffPaneSide.Old, 0);
+
+    /// <summary>The line of the pane a 0-based line is, or the one it stands in for; past the rows, its own.</summary>
+    public DiffPaneLine LineAt(int index) =>
+        (uint)index < (uint)Lines.Count ? Lines[index]
+        : new DiffPaneLine(-1, Side == DiffPaneSide.Old ? index + 1 : 0, Side == DiffPaneSide.Old ? 0 : index + 1, ' ');
+}
+
 /// <summary>Which file a pane shows: the old one, the new one, or both (inline).</summary>
 public enum DiffPaneSide
 {
     Old,
     New,
     Inline,
+}
+
+/// <summary>
+/// A row drawn above a line of a live pane (the side the editor owns): the diff row it stands for, the lines of each
+/// file it belongs to (0 for none), the text it shows and how it is drawn: <c>'f'</c> an alignment gap where the other
+/// side has a line, <c>'-'</c> a removed line, which only the inline view draws.
+/// </summary>
+public readonly record struct DiffAbove(int Row, int OldLine, int NewLine, string Text, char Kind)
+{
+    /// <summary>The row as a pane line, so a drawn row's numbers and source read the same as a line's.</summary>
+    public DiffPaneLine AsLine() => new(Row, OldLine, NewLine, Kind);
+}
+
+/// <summary>A folded run of a live pane (Summary): its first diff row, the 1-based lines it hides, and its label.</summary>
+public readonly record struct DiffLiveFold(int FirstRow, int FirstLine, int LastLine, string Label);
+
+/// <summary>
+/// The pane of the side the editor owns: its text is the file's own buffer, so <see cref="Lines"/> has one entry per
+/// line of the file (1-based line <c>n</c> at index <c>n - 1</c>) and the other side's extra rows are drawn above the
+/// line they come before (<see cref="Above"/>, keyed by that 1-based line; the key past the last line holds the rows
+/// the file ends short of). A pane the view model has no live side for is <see cref="Empty"/>.
+/// </summary>
+public sealed record DiffLivePane(DiffPaneSide Side, IReadOnlyList<DiffPaneLine> Lines, IReadOnlyDictionary<int, IReadOnlyList<DiffAbove>> Above, IReadOnlyList<DiffLiveFold> Folds)
+{
+    public static DiffLivePane Empty { get; } = new(DiffPaneSide.New, [], new Dictionary<int, IReadOnlyList<DiffAbove>>(), []);
+
+    /// <summary>The rows above the 1-based line <paramref name="line"/> (none: an empty list).</summary>
+    public IReadOnlyList<DiffAbove> AboveLine(int line) => Above.TryGetValue(line, out var rows) ? rows : [];
+
+    /// <summary>The rows the file ends short of, drawn after its last line.</summary>
+    public IReadOnlyList<DiffAbove> AfterEnd => AboveLine(Lines.Count + 1);
+
+    /// <summary>The diff row the 1-based line <paramref name="line"/> is, or -1 past the file's end.</summary>
+    public int RowOf(int line) => (uint)(line - 1) < (uint)Lines.Count ? Lines[line - 1].Row : -1;
 }
 
 /// <summary>A pane's composed text and its lines (one per line of the text).</summary>
@@ -36,19 +112,17 @@ public sealed record DiffPane(DiffPaneSide Side, string Text, IReadOnlyList<Diff
     /// </summary>
     public (int Old, int New) NumbersOf(int index)
     {
-        if ((uint)index >= (uint)Lines.Count || Lines[index].Kind is 'f' or 'z')
-        {
-            return (0, 0);
-        }
+        return (uint)index >= (uint)Lines.Count ? (0, 0) : Numbers(Side, Lines[index]);
+    }
 
-        var line = Lines[index];
-        return Side switch
+    /// <summary>The line numbers a row of <paramref name="side"/> shows (0 for none): its file's, and both inline.</summary>
+    public static (int Old, int New) Numbers(DiffPaneSide side, DiffPaneLine line) =>
+        line.Kind is 'f' or 'z' ? (0, 0) : side switch
         {
             DiffPaneSide.Old => (line.OldLine, 0),
             DiffPaneSide.New => (0, line.NewLine),
             _ => (line.Kind == '+' ? 0 : line.OldLine, line.Kind == '-' ? 0 : line.NewLine),
         };
-    }
 
     /// <summary>
     /// The file line a 0-based pane line shows: whether it is the old file's, and its 1-based number (0 for a filler or
@@ -56,19 +130,17 @@ public sealed record DiffPane(DiffPaneSide Side, string Text, IReadOnlyList<Diff
     /// </summary>
     public (bool Old, int Line) SourceOf(int index)
     {
-        if ((uint)index >= (uint)Lines.Count || Lines[index].Kind is 'f' or 'z')
-        {
-            return (Side == DiffPaneSide.Old, 0);
-        }
+        return (uint)index >= (uint)Lines.Count ? (Side == DiffPaneSide.Old, 0) : Source(Side, Lines[index]);
+    }
 
-        var line = Lines[index];
-        return Side switch
+    /// <summary>The file line a row of <paramref name="side"/> shows: whether it is the old file's, and its 1-based number (0 for none).</summary>
+    public static (bool Old, int Line) Source(DiffPaneSide side, DiffPaneLine line) =>
+        line.Kind is 'f' or 'z' ? (side == DiffPaneSide.Old, 0) : side switch
         {
             DiffPaneSide.Old => (true, line.OldLine),
             DiffPaneSide.New => (false, line.NewLine),
             _ => line.Kind == '-' ? (true, line.OldLine) : (false, line.NewLine),
         };
-    }
 }
 
 /// <summary>
@@ -304,6 +376,125 @@ public static class DiffRows
 
         return new DiffPane(DiffPaneSide.Inline, text.ToString(), lines);
     }
+
+    /// <summary>
+    /// The pane of a side the editor owns: the file's own buffer, so the pane has one line per line of the file and
+    /// the rows the other side needs are drawn above the line they come before, not put in the text.
+    /// <paramref name="lineCount"/> is the file's lines; <paramref name="otherLines"/> the other side's, for the inline
+    /// view's removed rows (unused side by side). The rows a side ends with go above <c>lineCount + 1</c>.
+    /// </summary>
+    public static DiffLivePane Live(
+        DiffPaneSide side,
+        IReadOnlyList<DiffRow> rows,
+        int lineCount,
+        IReadOnlyList<string>? otherLines = null,
+        IReadOnlyList<DiffFold>? folds = null,
+        Func<DiffFold, bool, string>? label = null)
+    {
+        var old = side == DiffPaneSide.Old;
+        var inline = side == DiffPaneSide.Inline;
+        var lines = new DiffPaneLine[lineCount];
+        var above = new Dictionary<int, IReadOnlyList<DiffAbove>>();
+        var pending = new List<DiffAbove>();
+        var folded = new List<DiffLiveFold>();
+        var r = 0;
+        while (r < rows.Count)
+        {
+            if (FoldAt(folds, r) is { } fold)
+            {
+                // The run's own lines are hidden behind one row, as the other side's folded line is.
+                if (Mine(rows[fold.FirstRow], old) is { } first && Mine(rows[fold.LastRow], old) is { } last)
+                {
+                    Attach(first);
+                    folded.Add(new DiffLiveFold(fold.FirstRow, first, last, label?.Invoke(fold, old) ?? string.Empty));
+                    for (var k = fold.FirstRow; k <= fold.LastRow; k++)
+                    {
+                        Emit(k);
+                    }
+                }
+
+                r = fold.LastRow + 1;
+                continue;
+            }
+
+            if (!rows[r].IsChange)
+            {
+                Emit(r++);
+                continue;
+            }
+
+            var end = r;
+            while (end < rows.Count && rows[end].IsChange)
+            {
+                end++;
+            }
+
+            // The inline view draws the run's removed lines together, above its first line, as the composed pane does.
+            if (inline)
+            {
+                for (var k = r; k < end; k++)
+                {
+                    if (rows[k].OldLine is { } o)
+                    {
+                        pending.Add(new DiffAbove(k, o, 0, otherLines is not null && o <= otherLines.Count ? otherLines[o - 1] : string.Empty, '-'));
+                    }
+                }
+            }
+
+            for (var k = r; k < end; k++)
+            {
+                if (Mine(rows[k], old) is null)
+                {
+                    if (!inline)
+                    {
+                        pending.Add(new DiffAbove(k, rows[k].OldLine ?? 0, rows[k].NewLine ?? 0, string.Empty, 'f'));
+                    }
+                }
+                else
+                {
+                    Emit(k);
+                }
+            }
+
+            r = end;
+        }
+
+        if (pending.Count > 0)
+        {
+            above[lineCount + 1] = pending.ToArray();
+        }
+
+        return new DiffLivePane(side, lines, above, folded);
+
+        void Emit(int row)
+        {
+            if (Mine(rows[row], old) is not { } line || line > lineCount)
+            {
+                return;
+            }
+
+            Attach(line);
+            var kind = rows[row].Kind switch
+            {
+                ' ' => ' ',
+                '~' => old ? '-' : '+',
+                var k => k,
+            };
+            lines[line - 1] = new DiffPaneLine(row, rows[row].OldLine ?? 0, rows[row].NewLine ?? 0, kind);
+        }
+
+        void Attach(int line)
+        {
+            if (pending.Count > 0)
+            {
+                above[line] = pending.ToArray();
+                pending.Clear();
+            }
+        }
+    }
+
+    /// <summary>The line of <paramref name="row"/> on the live side (the old file's when <paramref name="old"/>), or null.</summary>
+    private static int? Mine(DiffRow row, bool old) => old ? row.OldLine : row.NewLine;
 }
 
 /// <summary>

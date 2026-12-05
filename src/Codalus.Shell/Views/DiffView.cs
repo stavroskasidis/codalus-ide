@@ -110,7 +110,52 @@ internal sealed class DiffPaneView : DockPanel
             Children.Add(Minimap);
         }
 
-        Children.Add(editor);
+        Content = new Panel { Children = { editor } };
+        Content.Children.Add(Hover);
+        Children.Add(Content);
+    }
+
+    /// <summary>The editor and, while the editor owns the side, its Find box over the code's top right corner.</summary>
+    public Panel Content { get; }
+
+    /// <summary>The file's document while the editor owns this side (the user types in it), or null.</summary>
+    public CodeDocument? LiveModel { get; private set; }
+
+    /// <summary>The editor controller of the side the editor owns (completion, Find, quick actions), or null.</summary>
+    public CodeEditorController? Controller { get; private set; }
+
+    private Action? _release;
+    private AvaloniaEdit.Document.TextDocument? _composed;
+
+    /// <summary>The popup a live pane's Quick Info opens in; it has to be in the tree, so the pane keeps one.</summary>
+    public Avalonia.Controls.Primitives.Popup Hover { get; } = new() { IsLightDismissEnabled = true };
+
+    /// <summary>
+    /// The editor takes the side over: the pane shows the file's own buffer, so typing in it is typing in the file
+    /// (ADR 0008). The pane's own text document is kept for when it hands the side back.
+    /// </summary>
+    public void GoLive(CodeDocument model, DiffPaneEditor editor)
+    {
+        _composed ??= Editor.Document;
+        LiveModel = model;
+        Controller = editor.Controller;
+        _release = editor.Release;
+        Content.Children.Add(editor.Controller.Search);
+    }
+
+    /// <summary>The side goes back to a composed text (it is no longer the working tree's file, or the diff closed).</summary>
+    public void GoComposed()
+    {
+        if (Controller is not { } controller)
+        {
+            return;
+        }
+
+        Content.Children.Remove(controller.Search);
+        _release?.Invoke();
+        (Controller, _release, LiveModel) = (null, null, null);
+        Editor.Document = _composed ?? new AvaloniaEdit.Document.TextDocument();
+        Editor.IsReadOnly = true;
     }
 
     public DiffPaneSide Side { get; }
@@ -208,13 +253,13 @@ internal sealed class DiffNavigationSource(
     Func<Position, IReadOnlyList<DocumentSymbol>> symbolPath,
     Action<EventHandler?, bool> subscribe,
     TextEditor editor,
-    Func<DiffPane> pane,
+    Func<DiffPaneMap> pane,
     Action<int> showLine) : INavigationSource
 {
     private EventHandler? _caretChanged;
 
     /// <summary>The symbols of the file's editor.</summary>
-    public static DiffNavigationSource Of(CodeEditorController controller, TextEditor editor, Func<DiffPane> pane, Action<int> showLine) =>
+    public static DiffNavigationSource Of(CodeEditorController controller, TextEditor editor, Func<DiffPaneMap> pane, Action<int> showLine) =>
         new(() => controller.Insights.Symbols, () => controller.Insights.TypesExpected, controller.Insights.SymbolPath,
             (handler, add) =>
             {
@@ -230,7 +275,7 @@ internal sealed class DiffNavigationSource(
             editor, pane, showLine);
 
     /// <summary>The symbols the diff asked the language service for (no editor shows the file).</summary>
-    public static DiffNavigationSource Of(DiffInsights insights, TextEditor editor, Func<DiffPane> pane, Action<int> showLine) =>
+    public static DiffNavigationSource Of(DiffInsights insights, TextEditor editor, Func<DiffPaneMap> pane, Action<int> showLine) =>
         new(() => insights.Symbols, () => false, insights.SymbolPath,
             (handler, add) =>
             {
@@ -297,8 +342,9 @@ internal sealed class DiffNavigationSource(
 /// pane. Each side is colored like the editor, numbers its own file's lines and has its own status bar.
 /// The working-tree side is the file's document (held by the diff when no editor has it open): Quick Info on its lines
 /// and on the other side's unchanged lines, and its CodeLens rows, a blank row as tall opposite them.
-/// TODO(issue): diagnostics on the working-tree side, and editing inside the diff (they need the filler rows as view
-/// zones of a live editor).
+/// A side whose text is a file of the working tree is the file's own buffer and a full editor on it (D58, ADR 0008's
+/// amendment of 2026-12-04): the rows that are no line of the file — the alignment gaps, and inline the removed lines —
+/// are drawn above the line they come before instead of put in the text.
 /// TODO(issue): Ignore Trim Whitespace (it would make staging inexact), and the classic IDE's project drop-down.
 /// </summary>
 public sealed class DiffView : UserControl, IPaneView
@@ -351,9 +397,9 @@ public sealed class DiffView : UserControl, IPaneView
     private readonly Button? _undoLines;
     private bool _compact;
     private IReadOnlySet<int>? _outlined;
-    private DiffPane _leftPane = DiffPane.Empty;
-    private DiffPane _rightPane = DiffPane.Empty;
-    private DiffPane _inlinePane = DiffPane.Empty;
+    private DiffPaneMap _leftPane = DiffPaneMap.Empty;
+    private DiffPaneMap _rightPane = DiffPaneMap.Empty;
+    private DiffPaneMap _inlinePane = DiffPaneMap.Empty;
     private DiffPaneView _active;
     private bool _syncing;
     private bool _firstChangeShown;
@@ -579,7 +625,7 @@ public sealed class DiffView : UserControl, IPaneView
 
     // ------------------------------------------------------------------ the panes
 
-    private DiffPaneView Pane(DiffPaneSide side, string name, SourceLineColorizer colors, Func<DiffPane> pane, ComboBox? zoom)
+    private DiffPaneView Pane(DiffPaneSide side, string name, SourceLineColorizer colors, Func<DiffPaneMap> pane, ComboBox? zoom)
     {
         var editor = new TextEditor
         {
@@ -603,12 +649,17 @@ public sealed class DiffView : UserControl, IPaneView
         AutomationProperties.SetName(editor, name);
 
         DiffPaneView? owner = null;
-        editor.TextArea.TextView.ElementGenerators.Add(new DiffLensGenerator(editor.TextArea.TextView, index => owner is null ? null : LensAbove(owner, index)));
+        editor.TextArea.TextView.ElementGenerators.Add(new DiffLensGenerator(
+            editor.TextArea.TextView,
+            index => owner is null ? null : LensAbove(owner, index),
+            line => pane().Live?.AboveLine(line) ?? [],
+            row => ColorsAbove(colors, row)));
         var view = new DiffPaneView(side, editor, numbers, zoom, side == DiffPaneSide.Old ? null : MinimapOf(editor, colors, pane));
         owner = view;
         editor.TextArea.TextView.PointerMoved += (_, e) => OnHoverMoved(view, e.GetPosition(editor.TextArea.TextView));
         editor.TextArea.TextView.PointerExited += (_, _) => _hoverTimer.Stop();
         editor.TextArea.TextView.ScrollOffsetChanged += (_, _) => OnPaneScrolled(view);
+        editor.TextArea.TextView.VisualLinesChanged += (_, _) => OnLiveFoldsChanged(view);
         editor.TextArea.Caret.PositionChanged += (_, _) => OnCaretMoved(view);
         editor.TextArea.SelectionChanged += (_, _) => UpdatePosition(view);
         editor.TextArea.GotFocus += (_, _) =>
@@ -636,13 +687,13 @@ public sealed class DiffView : UserControl, IPaneView
         editor.ContextMenu.Opening += (_, _) =>
         {
             _active = view;
-            FillContextMenu(editor.ContextMenu);
+            FillContextMenu(editor.ContextMenu, view);
         };
         return view;
     }
 
     /// <summary>A pane's minimap: its words in the pane's colors, its added and removed lines on the diff's fills, each with a stripe.</summary>
-    private static (Minimap View, DiffMinimapColors Colors) MinimapOf(TextEditor editor, SourceLineColorizer colors, Func<DiffPane> pane)
+    private static (Minimap View, DiffMinimapColors Colors) MinimapOf(TextEditor editor, SourceLineColorizer colors, Func<DiffPaneMap> pane)
     {
         var source = new DiffMinimapColors(pane, colors);
         var minimap = new Minimap(editor, source);
@@ -661,7 +712,149 @@ public sealed class DiffView : UserControl, IPaneView
         _ => _inline,
     };
 
-    private DiffPane PaneLinesOf(DiffPaneView view) => view == _left ? _leftPane : view == _right ? _rightPane : _inlinePane;
+    /// <summary>
+    /// A pane's rows: the composed text, and — while the editor owns the side — the live pane, whose lines are the
+    /// file's own buffer with the rows the other side needs drawn above the line they come before (ADR 0008).
+    /// </summary>
+    private DiffPaneMap Map(DiffPaneView pane, DiffPane composed, IReadOnlyList<DiffFold>? folds)
+    {
+        if (pane.LiveModel is null)
+        {
+            return new DiffPaneMap(composed);
+        }
+
+        // The rows' own count of the file's lines, not the document's: a text that ends with a newline has one line
+        // more in the editor (the empty one after it), and that line is no row's.
+        var vm = _viewModel;
+        var old = composed.Side == DiffPaneSide.Old;
+        var other = composed.Side == DiffPaneSide.Inline ? vm.OldLines : null;
+        return new DiffPaneMap(composed, DiffRows.Live(composed.Side, vm.Rows, old ? vm.OldLines.Count : vm.NewLines.Count, other, folds, vm.FoldLabel));
+    }
+
+    /// <summary>
+    /// The sides the editor owns (ADR 0008): the pane shows the file's own buffer, with the editor's completion, Find
+    /// and quick actions on it; a side that stops being the working tree's file goes back to a composed text.
+    /// </summary>
+    private void ApplyLive()
+    {
+        // Taking a side over swaps the pane's text document for the file's, which puts the caret back on line 1: each
+        // pane's row is kept and set again once the rows are the new document's. Only the layout's own panes take a
+        // side: the inline view and the right side show the same file, and one editor of it at a time is enough.
+        var carets = new[] { _left, _right, _inline }.ToDictionary(p => p, p => (Row: RowAt(p, p.Editor.TextArea.Caret.Line - 1), p.Editor.TextArea.Caret.Column));
+        var sideBySide = _viewModel.SideBySide;
+        GoLive(_left, _leftColors, sideBySide ? _viewModel.LiveOld : null);
+        GoLive(_right, _rightColors, sideBySide ? _viewModel.LiveNew : null);
+        GoLive(_inline, _inlineColors, sideBySide ? null : _viewModel.LiveInline);
+        Rebuild();
+        foreach (var (pane, caret) in carets)
+        {
+            if (caret.Row >= 0 && RowAt(pane, pane.Editor.TextArea.Caret.Line - 1) != caret.Row)
+            {
+                SetCaret(pane, caret.Row, caret.Column, scroll: false);
+            }
+        }
+    }
+
+    private void GoLive(DiffPaneView pane, SourceLineColorizer colors, CodeDocument? model)
+    {
+        if (pane.LiveModel == model)
+        {
+            return;
+        }
+
+        var transformers = pane.Editor.TextArea.TextView.LineTransformers;
+        if (pane.LiveModel is not null)
+        {
+            pane.GoComposed();
+            transformers.Insert(0, colors); // the diff colors the composed text again
+        }
+
+        if (model is null || _viewModel.Services is not { } services)
+        {
+            return;
+        }
+
+        if (services.LiveEditor(new DiffPaneEditorRequest(model, pane.Editor, pane.Hover)) is { } editor)
+        {
+            transformers.Remove(colors); // the editor's controller colors the file's own text
+            pane.GoLive(model, editor);
+        }
+    }
+
+    /// <summary>The folds a live pane has closed and the run each stands for, so opening one opens the run on both sides.</summary>
+    private readonly Dictionary<DiffPaneView, List<(AvaloniaEdit.Folding.FoldingSection Section, int Row)>> _liveFolds = [];
+
+    private bool _foldingLive;
+
+    /// <summary>
+    /// A live pane's Summary folds: the editor's folding manager folds the unchanged runs, so the pane's folds are the
+    /// diff's and the language service's are off there (the controller's <c>inDiff</c>).
+    /// </summary>
+    private void ApplyLiveFolds(DiffPaneView pane, DiffLivePane live)
+    {
+        if (pane.Controller?.Folding is not { } manager)
+        {
+            return;
+        }
+
+        var document = pane.Editor.Document;
+        var rows = new List<int>();
+        var foldings = new List<AvaloniaEdit.Folding.NewFolding>();
+        foreach (var fold in live.Folds)
+        {
+            if (fold.FirstLine < 1 || fold.LastLine > document.LineCount || fold.LastLine <= fold.FirstLine)
+            {
+                continue;
+            }
+
+            var first = document.GetLineByNumber(fold.FirstLine);
+            var last = document.GetLineByNumber(fold.LastLine);
+            foldings.Add(new AvaloniaEdit.Folding.NewFolding(first.Offset, last.EndOffset) { Name = fold.Label, DefaultClosed = true });
+            rows.Add(fold.FirstRow);
+        }
+
+        _foldingLive = true;
+        try
+        {
+            manager.UpdateFoldings(foldings, -1);
+            var sections = manager.AllFoldings.ToList();
+            var closed = new List<(AvaloniaEdit.Folding.FoldingSection Section, int Row)>();
+            for (var i = 0; i < foldings.Count; i++)
+            {
+                if (sections.FirstOrDefault(section => section.StartOffset == foldings[i].StartOffset) is { } section)
+                {
+                    section.IsFolded = true;
+                    closed.Add((section, rows[i]));
+                }
+            }
+
+            _liveFolds[pane] = closed;
+        }
+        finally
+        {
+            _foldingLive = false;
+        }
+    }
+
+    /// <summary>
+    /// A fold the user opened with the editor's arrow in a live pane (D58 question 6): the run opens on both sides, as
+    /// clicking the summary line in a composed pane does.
+    /// </summary>
+    private void OnLiveFoldsChanged(DiffPaneView pane)
+    {
+        if (_foldingLive || !_liveFolds.TryGetValue(pane, out var folds) || folds.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var (section, row) in folds.Where(f => !f.Section.IsFolded).ToList())
+        {
+            folds.Remove((section, row));
+            _viewModel.ExpandFold(row);
+        }
+    }
+
+    private DiffPaneMap PaneLinesOf(DiffPaneView view) => view == _left ? _leftPane : view == _right ? _rightPane : _inlinePane;
 
     private void ApplySplit()
     {
@@ -683,6 +876,7 @@ public sealed class DiffView : UserControl, IPaneView
         _viewModel.ColorsChanged += OnColorsChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.InsightsChanged += OnInsightsChanged;
+        _viewModel.LiveChanged += OnLiveChanged;
         _font.PropertyChanged += OnFontChanged;
         ActualThemeVariantChanged += OnThemeVariantChanged;
         if (_viewModel.Services is { } services)
@@ -692,7 +886,7 @@ public sealed class DiffView : UserControl, IPaneView
         }
 
         AttachInsights();
-        Rebuild();
+        ApplyLive();
         ApplyTheme();
         Avalonia.Threading.Dispatcher.UIThread.Post(RestoreState, Avalonia.Threading.DispatcherPriority.Loaded);
     }
@@ -704,7 +898,12 @@ public sealed class DiffView : UserControl, IPaneView
         _viewModel.ColorsChanged -= OnColorsChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.InsightsChanged -= OnInsightsChanged;
+        _viewModel.LiveChanged -= OnLiveChanged;
         DetachInsights();
+        GoLive(_left, _leftColors, null);
+        GoLive(_right, _rightColors, null);
+        GoLive(_inline, _inlineColors, null);
+
         CloseQuickInfo();
         _font.PropertyChanged -= OnFontChanged;
         ActualThemeVariantChanged -= OnThemeVariantChanged;
@@ -722,7 +921,28 @@ public sealed class DiffView : UserControl, IPaneView
         base.OnDetachedFromVisualTree(e);
     }
 
-    private void OnChanged(object? sender, EventArgs e) => Ui.Post(Rebuild);
+    private void OnChanged(object? sender, EventArgs e) => Ui.Post(() =>
+    {
+        if (LiveIsStale())
+        {
+            ApplyLive(); // the layout switched: the side moves to the pane the layout shows
+        }
+        else
+        {
+            Rebuild();
+        }
+    });
+
+    /// <summary>Whether a pane holds a side it shouldn't, or lacks one it should (the layout switched, or a side changed).</summary>
+    private bool LiveIsStale()
+    {
+        var sideBySide = _viewModel.SideBySide;
+        return _left.LiveModel != (sideBySide ? _viewModel.LiveOld : null)
+            || _right.LiveModel != (sideBySide ? _viewModel.LiveNew : null)
+            || _inline.LiveModel != (sideBySide ? null : _viewModel.LiveInline);
+    }
+
+    private void OnLiveChanged(object? sender, EventArgs e) => Ui.Post(ApplyLive);
 
     private void OnColorsChanged(object? sender, EventArgs e) => Ui.Post(() =>
     {
@@ -847,6 +1067,11 @@ public sealed class DiffView : UserControl, IPaneView
     /// <summary>A click or Enter on a folded run's line opens it (Summary).</summary>
     private void OpenFoldAt(DiffPaneView pane, int line)
     {
+        if (PaneLinesOf(pane).IsLive)
+        {
+            return; // the editor's folding margin and its arrows open a live pane's folds
+        }
+
         var lines = PaneLinesOf(pane).Lines;
         if ((uint)(line - 1) < (uint)lines.Count && lines[line - 1].Kind == 'z')
         {
@@ -959,14 +1184,17 @@ public sealed class DiffView : UserControl, IPaneView
         var carets = new[] { _left, _right, _inline }.ToDictionary(p => p, p => (Row: RowAt(p, p.Editor.TextArea.Caret.Line - 1), p.Editor.TextArea.Caret.Column));
 
         var folds = vm.Folds;
-        (_leftPane, _rightPane) = DiffRows.SideBySide(vm.Rows, vm.OldLines, vm.NewLines, folds, vm.FoldLabel);
-        _inlinePane = DiffRows.Inline(vm.Rows, vm.OldLines, vm.NewLines, folds, vm.FoldLabel);
+        var (left, right) = DiffRows.SideBySide(vm.Rows, vm.OldLines, vm.NewLines, folds, vm.FoldLabel);
+        var inline = DiffRows.Inline(vm.Rows, vm.OldLines, vm.NewLines, folds, vm.FoldLabel);
+        _leftPane = Map(_left, left, folds);
+        _rightPane = Map(_right, right, folds);
+        _inlinePane = Map(_inline, inline, folds);
         foreach (var (pane, lines) in new[] { (_left, _leftPane), (_right, _rightPane), (_inline, _inlinePane) })
         {
-            if (pane.Editor.Text != lines.Text)
+            if (!lines.IsLive && pane.Editor.Text != lines.Composed.Text)
             {
                 var offset = pane.Editor.TextArea.TextView.ScrollOffset;
-                pane.Editor.Text = lines.Text;
+                pane.Editor.Text = lines.Composed.Text;
                 ((IScrollable)pane.Editor.TextArea.TextView).Offset = offset;
                 if (carets[pane].Row >= 0)
                 {
@@ -974,6 +1202,12 @@ public sealed class DiffView : UserControl, IPaneView
                 }
             }
 
+            if (lines.IsLive)
+            {
+                ApplyLiveFolds(pane, lines.Live!);
+            }
+
+            pane.Editor.TextArea.TextView.Redraw();
             pane.Numbers.Refresh();
         }
 
@@ -1100,7 +1334,7 @@ public sealed class DiffView : UserControl, IPaneView
     // ------------------------------------------------------------------ colors
 
     /// <summary>The changed words of a 0-based pane line, where it is half of a pair of changed lines.</summary>
-    private IReadOnlyList<(int Start, int Length)> WordsOf(DiffPane pane, int index)
+    private IReadOnlyList<(int Start, int Length)> WordsOf(DiffPaneMap pane, int index)
     {
         if ((uint)index >= (uint)pane.Lines.Count || pane.Lines[index] is not { Kind: '-' or '+' } line)
         {
@@ -1112,7 +1346,7 @@ public sealed class DiffView : UserControl, IPaneView
     }
 
     /// <summary>A pane line's file line and that file's colors.</summary>
-    private (SourceTokens? Tokens, int Line) ColorsOf(DiffPane pane, int line)
+    private (SourceTokens? Tokens, int Line) ColorsOf(DiffPaneMap pane, int line)
     {
         var (old, source) = pane.SourceOf(line - 1);
         return (old ? _viewModel.OldColors : _viewModel.NewColors, source);
@@ -1143,6 +1377,11 @@ public sealed class DiffView : UserControl, IPaneView
             source = lines.SourceOf(i).Line; // a filler line shows the next line of its file
         }
 
+        if (source == 0 && lines.IsLive)
+        {
+            source = area.Caret.Line; // the file's own buffer: the pane's lines are its lines
+        }
+
         string? selection = null;
         if (!area.Selection.IsEmpty && pane.Editor.Document is { } document)
         {
@@ -1156,6 +1395,13 @@ public sealed class DiffView : UserControl, IPaneView
     }
 
     /// <summary>
+    /// The colors of a row a live pane draws above a line: the inline view's removed lines are the old file's code, in
+    /// the old file's own colors. An alignment gap has no text to color.
+    /// </summary>
+    private List<(int Start, int Length, IBrush Brush)> ColorsAbove(SourceLineColorizer colors, DiffAbove row) =>
+        row is { Kind: '-', Text.Length: > 0 } ? colors.RunsOf(_viewModel.OldColors, row.OldLine, row.Text.Length) : [];
+
+    /// <summary>
     /// The navigation bars (D45 question 8): on the open document's side only, the other side keeping an empty disabled
     /// row; neither without an open side or with a side narrower than 360 px.
     /// </summary>
@@ -1164,7 +1410,7 @@ public sealed class DiffView : UserControl, IPaneView
         var openOld = _viewModel.OpenSideIsOld;
         var controller = openOld is { } isOld ? _viewModel.Services?.OpenEditor(isOld ? _viewModel.OldPath : _viewModel.Path) : null;
         var insights = openOld == false ? _viewModel.Insights : null;
-        DiffNavigationSource? Source(DiffPaneView pane, Func<DiffPane> lines) =>
+        DiffNavigationSource? Source(DiffPaneView pane, Func<DiffPaneMap> lines) =>
             controller is not null ? DiffNavigationSource.Of(controller, pane.Editor, lines, line => ShowSourceLine(pane, line))
             : insights is not null ? DiffNavigationSource.Of(insights, pane.Editor, lines, line => ShowSourceLine(pane, line))
             : null;
@@ -1244,7 +1490,7 @@ public sealed class DiffView : UserControl, IPaneView
     private bool KeepsLabel(ContentControl control) => control == _stageLines || control == _undoLines;
 
     /// <summary>The staging column of a pane, between its numbers and its signs.</summary>
-    private DiffStagingMargin StagingMargin(DiffPaneView pane, Func<DiffPane> lines)
+    private DiffStagingMargin StagingMargin(DiffPaneView pane, Func<DiffPaneMap> lines)
     {
         IReadOnlyList<(DiffAction, string)> actions = _viewModel.CanStage ? [(DiffAction.Stage, "add"), (DiffAction.Discard, "discard")] : [(DiffAction.Unstage, "subtract")];
         var margin = new DiffStagingMargin(lines, () => _viewModel.Changes, actions, StagingTooltip, (change, action) => _ = ApplyAsync(action, RowsFor(change), selected: SelectionInChange(change)),
@@ -1357,7 +1603,7 @@ public sealed class DiffView : UserControl, IPaneView
     }
 
     /// <summary>The code's context menu: the change commands, then Copy and opening the file.</summary>
-    private void FillContextMenu(ContextMenu menu)
+    private void FillContextMenu(ContextMenu menu, DiffPaneView? pane = null)
     {
         menu.Items.Clear();
         var changeRows = _viewModel.ChangeRows(CurrentRow);
@@ -1398,6 +1644,16 @@ public sealed class DiffView : UserControl, IPaneView
         menu.Items.Add(new Separator());
         menu.Items.Add(MenuEntry.Create(Localizer.Get("diff.copy", "Copy"), "copy", keys: _viewModel.ShortcutFor?.Invoke("editor.action.clipboardCopyAction"), click: () => ActiveEditor.Copy()));
         menu.Items.Add(MenuEntry.Create(OpenFileTitle, "document-text", click: OpenFile));
+
+        // A side the user types in has one menu (D58 question 8): the diff's items, then the editor's own.
+        if (pane?.Controller is { } controller && _viewModel.Services?.EditorMenuFor(controller) is { Count: > 0 } items)
+        {
+            menu.Items.Add(new Separator());
+            foreach (var item in items)
+            {
+                menu.Items.Add(item);
+            }
+        }
     }
 
     private ComboBox ZoomBox()
@@ -1741,15 +1997,30 @@ public sealed class DiffView : UserControl, IPaneView
         return (uint)line < (uint)lines.Count ? lines[line].Row : -1;
     }
 
-    /// <summary>The 0-based pane line of a row (its first line), or -1.</summary>
+    /// <summary>
+    /// The 0-based pane line of a row (its first line), or -1. A live pane has no line of its own for a row the other
+    /// side needs (an alignment gap, a removed line): the row's line is the one it is drawn above, so the caret lands
+    /// there and a removal is as reachable as any other change.
+    /// </summary>
     private int LineOf(DiffPaneView pane, int row)
     {
-        var lines = PaneLinesOf(pane).Lines;
-        for (var i = 0; i < lines.Count; i++)
+        var map = PaneLinesOf(pane);
+        for (var i = 0; i < map.Lines.Count; i++)
         {
-            if (lines[i].Row == row)
+            if (map.Lines[i].Row == row)
             {
                 return i;
+            }
+        }
+
+        if (map.Live is { } live)
+        {
+            foreach (var (line, rows) in live.Above)
+            {
+                if (rows.Any(above => above.Row == row))
+                {
+                    return Math.Clamp(line, 1, Math.Max(1, live.Lines.Count)) - 1;
+                }
             }
         }
 
@@ -1793,6 +2064,12 @@ public sealed class DiffView : UserControl, IPaneView
         var index = _viewModel.ChangeIndexAt(CurrentRow);
         return index >= 0 ? _viewModel.Changes[index] : null;
     }
+
+    /// <summary>
+    /// The editor controller of the side the user types in: the active pane's, while the editor owns that side
+    /// (ADR 0008). Null when neither side is the working tree's file, or the active side is read-only.
+    /// </summary>
+    internal CodeEditorController? LiveController => ActivePane.Controller;
 
     public TextEditor ActiveEditor => ActivePane.Editor;
 
@@ -2078,6 +2355,97 @@ public sealed class DiffView : UserControl, IPaneView
     /// <summary>A side's minimap, or null for the old side (tests).</summary>
     internal Minimap? MinimapOf(DiffPaneSide side) => PaneOf(side).Minimap;
 
+    /// <summary>Whether the editor owns a side: the pane is the file's own buffer, which the user types in (tests).</summary>
+    public bool IsLive(DiffPaneSide side) => PaneOf(side).LiveModel is not null;
+
+    /// <summary>The editor controller of a side the editor owns, or null (tests).</summary>
+    internal CodeEditorController? ControllerOf(DiffPaneSide side) => PaneOf(side).Controller;
+
+    /// <summary>
+    /// The band a diff row is drawn in on a side: its top (in the text view's own coordinates, scrolling included) and
+    /// its height, or null when the side draws no such row. A live pane's alignment gaps and removed lines are no lines
+    /// of its text, so this is how a test points at one (tests).
+    /// </summary>
+    internal (double Top, double Height)? RowBandOf(DiffPaneSide side, int row)
+    {
+        var pane = PaneOf(side);
+        var map = PaneLinesOf(pane);
+        var view = pane.Editor.TextArea.TextView;
+        view.EnsureVisualLines();
+        var drawn = new List<DiffDrawnRow>();
+        foreach (var visual in view.VisualLines)
+        {
+            DiffPaneRows.Collect(visual, map, drawn);
+            foreach (var band in drawn)
+            {
+                if (band.Line.Row == row)
+                {
+                    return (band.Top - view.VerticalOffset, band.Height);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A row a live side draws above one of its lines (an alignment gap, the inline view's removed line): its text and
+    /// the colored runs drawn in it, or null when the side draws no such row (tests).
+    /// </summary>
+    internal (string Text, IReadOnlyList<(int Start, int Length, IBrush Brush)> Colors)? AboveRowOf(DiffPaneSide side, int row)
+    {
+        if (PaneLinesOf(PaneOf(side)).Live is not { } live)
+        {
+            return null;
+        }
+
+        var colors = side == DiffPaneSide.Old ? _leftColors : side == DiffPaneSide.New ? _rightColors : _inlineColors;
+        foreach (var above in live.Above.Values.SelectMany(rows => rows))
+        {
+            if (above.Row == row)
+            {
+                return (above.Text, ColorsAbove(colors, above));
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Opens a live side's <paramref name="index"/>th fold, as its fold arrow does (tests).</summary>
+    internal void OpenLiveFold(DiffPaneSide side, int index)
+    {
+        if (PaneOf(side).Controller?.Folding is { } manager && manager.AllFoldings.Skip(index).FirstOrDefault() is { } section)
+        {
+            section.IsFolded = false;
+            OnLiveFoldsChanged(PaneOf(side));
+        }
+    }
+
+    /// <summary>The rows a side draws: its lines, less the ones its closed folds hide (tests).</summary>
+    public int DrawnLines(DiffPaneSide side)
+    {
+        var pane = PaneOf(side);
+        var hidden = FoldsOf(side).Where(f => f.Folded).Sum(f => f.Last - f.First);
+        return pane.Editor.Document.LineCount - hidden;
+    }
+
+    /// <summary>A live side's Summary folds: each one's label, its 1-based lines and whether it is closed (tests).</summary>
+    internal IReadOnlyList<(string Label, int First, int Last, bool Folded)> FoldsOf(DiffPaneSide side)
+    {
+        var pane = PaneOf(side);
+        if (pane.Controller?.Folding is not { } manager)
+        {
+            return [];
+        }
+
+        var document = pane.Editor.Document;
+        return [.. manager.AllFoldings.Select(f => (
+            f.Title ?? string.Empty,
+            document.GetLineByOffset(f.StartOffset).LineNumber,
+            document.GetLineByOffset(f.EndOffset).LineNumber,
+            f.IsFolded))];
+    }
+
     /// <summary>A side's header text ("Greeter.cs (Index)").</summary>
     public string HeaderOf(DiffPaneSide side) => PaneOf(side).HeaderText;
 
@@ -2097,13 +2465,19 @@ public sealed class DiffView : UserControl, IPaneView
     /// <summary>The staging column's tooltip for a change's button (tests).</summary>
     internal string StagingTooltipOf(DiffChange change, DiffAction action) => StagingTooltip(change, action);
 
-    /// <summary>The code's context menu as it opens at the caret (tests): its entries' headers and whether each is enabled.</summary>
-    internal IReadOnlyList<(string Header, bool Enabled)> ContextMenuEntries()
+    /// <summary>
+    /// The code's context menu as it opens at the caret (tests): its entries' headers and whether each is enabled. With
+    /// a side, that side's menu, which carries the editor's own items too while the editor owns it.
+    /// </summary>
+    internal IReadOnlyList<(string Header, bool Enabled)> ContextMenuEntries(DiffPaneSide? side = null)
     {
         var menu = new ContextMenu();
-        FillContextMenu(menu);
+        FillContextMenu(menu, side is { } pane ? PaneOf(pane) : null);
         return [.. menu.Items.OfType<MenuItem>().Select(i => (AutomationProperties.GetName(i) ?? string.Empty, i.IsEnabled))];
     }
+
+    /// <summary>Whether a side's Find box is open (tests).</summary>
+    internal bool IsFindOpen(DiffPaneSide side) => PaneOf(side).Controller?.Search.IsVisible == true;
 
     /// <summary>The toolbar's buttons and toggles, by name (tests).</summary>
     internal IReadOnlyList<string> ToolbarNames => [.. _toolbar.Children.OfType<Control>().Select(AutomationProperties.GetName).Where(n => !string.IsNullOrEmpty(n))!];

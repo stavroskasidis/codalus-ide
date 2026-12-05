@@ -73,4 +73,25 @@ public sealed class DiffServices
 
     /// <summary>Runs a CodeLens command (Find All References…) at a position of a file: opened there in the editor, then the command.</summary>
     public Func<string, Position, string, Task> RunLensAsync { get; init; } = (_, _, _) => Task.CompletedTask;
+
+    /// <summary>
+    /// Makes the editor of a diff side the user types in (ADR 0008): the file's own document in the pane's editor,
+    /// with completion, Find, quick actions and the rest. Null when the shell can't make one (a test's services).
+    /// </summary>
+    public Func<DiffPaneEditorRequest, DiffPaneEditor?> LiveEditor { get; init; } = _ => null;
+
+    /// <summary>
+    /// How many views a file's document has: editor tabs and the sides of diffs the user types in. Closing the last
+    /// one asks to save; the others keep the edits (1: the caller is the only view).
+    /// </summary>
+    public Func<CodeDocument, int> ViewsOf { get; init; } = _ => 1;
+
+    /// <summary>The context menu items the editor adds to a live diff pane's menu (Go To Definition, Rename…).</summary>
+    public Func<CodeEditorController, IReadOnlyList<Avalonia.Controls.Control>> EditorMenuFor { get; init; } = _ => [];
 }
+
+/// <summary>What the shell needs to make a live diff pane's editor: the file's document, the pane's editor and a popup of its own for Quick Info.</summary>
+public sealed record DiffPaneEditorRequest(CodeDocument Model, AvaloniaEdit.TextEditor Editor, Avalonia.Controls.Primitives.Popup Hover);
+
+/// <summary>A live diff pane's editor: its controller, and what lets go of it when the side stops being the editor's.</summary>
+public sealed record DiffPaneEditor(CodeEditorController Controller, Action Release);

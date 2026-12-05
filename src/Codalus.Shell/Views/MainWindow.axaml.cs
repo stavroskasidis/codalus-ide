@@ -988,7 +988,12 @@ public sealed partial class MainWindow : Window, IShellWindow
             _ => null,
         };
         _shell.Workbench.Context.Set("focusedView", view);
-        _shell.Workbench.Context.Set("editorTextFocus", view == "textFile");
+
+        // A diff side the user types in is a text editor as far as the key bindings and the editor's commands are
+        // concerned (ADR 0008): its editor is the file's own buffer.
+        var inDiffEditor = source?.FindAncestorOfType<DiffPaneView>(includeSelf: true)?.Controller is not null;
+        _shell.Workbench.Context.Set("editorTextFocus", view == "textFile" || inDiffEditor);
+        _shell.Workbench.Context.Set("diffEditorFocus", inDiffEditor);
 
         // A text box has the keyboard (a tool window's search box…): its keys edit its text, not the view's items (#483, #484).
         _shell.Workbench.Context.Set("inputFocus", source is TextBox);

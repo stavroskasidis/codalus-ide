@@ -151,6 +151,67 @@ public class SolutionTests
     }
 
     [AvaloniaFact]
+    public async Task A_file_or_folder_pasted_into_its_own_folder_is_a_copy_named_for_it_and_opens_Rename()
+    {
+        await using var f = await OpenTrustedAsync();
+        var explorer = f.Shell.Explorer;
+        var app = f.Shell.Solutions.Solution!.Projects.Single(p => p.Name == "App").Path;
+        var appDir = Path.GetDirectoryName(app)!;
+        var program = Path.Combine(appDir, "Program.cs");
+
+        // #682: Copy, Paste on a file makes "Program - Copy.cs" beside it and opens Rename on it, the name selected.
+        explorer.Reveal("f:" + program);
+        f.Shell.Workbench.Context.Set("focusedView", SolutionExplorerViewModel.ToolWindowId);
+        await f.RunAsync("explorer.copy");
+        await f.RunAsync("explorer.paste");
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
+        Assert.True(File.Exists(Path.Combine(appDir, "Program - Copy.cs")));
+        Assert.Equal("Program - Copy.cs", f.Shell.Dialogs.InputText);
+        Assert.Equal(File.ReadAllText(program), File.ReadAllText(Path.Combine(appDir, "Program - Copy.cs")));
+        f.Shell.Dialogs.InputText = "Startup.cs";
+        f.Shell.Dialogs.Accept();
+        await ShellFixture.PumpUntil(() => File.Exists(Path.Combine(appDir, "Startup.cs")) && explorer.Selected?.Name == "Startup.cs", seconds: 30);
+        Assert.False(File.Exists(Path.Combine(appDir, "Program - Copy.cs")));
+        await ShellFixture.PumpUntil(() => f.Shell.Solutions.Projects[app].Items.Any(i => i.Path == Path.Combine(appDir, "Startup.cs")), seconds: 30);
+
+        // Pasted again, the copy takes the next free name; cancelling Rename keeps it.
+        explorer.Reveal("f:" + program);
+        f.Shell.Workbench.Context.Set("focusedView", SolutionExplorerViewModel.ToolWindowId);
+        await f.RunAsync("explorer.paste");
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
+        Assert.Equal("Program - Copy.cs", f.Shell.Dialogs.InputText);
+        f.Shell.Dialogs.Cancel();
+        await ShellFixture.PumpUntil(() => !f.Shell.Dialogs.IsOpen);
+        File.WriteAllText(Path.Combine(appDir, "Program - Copy (2).cs"), "// taken\n");
+        f.Shell.Workbench.Context.Set("focusedView", SolutionExplorerViewModel.ToolWindowId);
+        await f.RunAsync("explorer.paste");
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
+        Assert.Equal("Program - Copy (3).cs", f.Shell.Dialogs.InputText);
+        f.Shell.Dialogs.Cancel();
+        await ShellFixture.PumpUntil(() => !f.Shell.Dialogs.IsOpen);
+        Assert.True(File.Exists(Path.Combine(appDir, "Program - Copy.cs")));
+        Assert.True(File.Exists(Path.Combine(appDir, "Program - Copy (3).cs")));
+
+        // A folder copied and pasted on itself is copied beside itself, not into itself.
+        var models = Path.Combine(appDir, "Models");
+        await f.Shell.Solutions.CreateFolderAsync(models, CancellationToken.None);
+        File.WriteAllText(Path.Combine(models, "Order.cs"), "namespace App.Models;\n");
+        await ShellFixture.PumpUntil(() =>
+        {
+            explorer.Reveal("d:" + models);
+            return explorer.Selected?.Name == "Models";
+        }, seconds: 30);
+        f.Shell.Workbench.Context.Set("focusedView", SolutionExplorerViewModel.ToolWindowId);
+        await f.RunAsync("explorer.copy");
+        await f.RunAsync("explorer.paste");
+        await ShellFixture.PumpUntil(() => f.Shell.Dialogs.IsOpen);
+        Assert.Equal("Models - Copy", f.Shell.Dialogs.InputText);
+        f.Shell.Dialogs.Cancel();
+        Assert.True(File.Exists(Path.Combine(appDir, "Models - Copy", "Order.cs")));
+        Assert.False(Directory.Exists(Path.Combine(models, "Models")));
+    }
+
+    [AvaloniaFact]
     public async Task The_keyboard_expands_collapses_and_opens()
     {
         await using var f = await OpenTrustedAsync();

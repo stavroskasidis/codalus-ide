@@ -263,7 +263,8 @@ internal static partial class BuiltIns
         CommandHandler OnEditorAsync(Func<CodeEditorController, Task> action) => Ui(() =>
             shell.ActiveEditor?.Controller is { } controller ? action(controller) : Task.CompletedTask);
 
-        const string Editor = "activeDocumentKind == textFile";
+        // A diff side the user types in is an editor too (ADR 0008): its commands act on the pane the caret is in.
+        const string Editor = "activeDocumentKind == textFile || diffEditorFocus";
         Add("editor.action.triggerSuggest", "Trigger Suggest", "Editor", OnEditor(c => c.ShowCompletion()), Editor);
         Add("editor.action.triggerParameterHints", "Parameter Info", "Editor", OnEditor(c => c.ShowSignatureHelp()), Editor);
         Add("editor.action.showHover", "Quick Info", "Editor", OnEditor(c => c.ShowQuickInfoAtCaret()), Editor);

@@ -2718,24 +2718,33 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             }
 
             case { Kind: ExplorerNodeKind.File or ExplorerNodeKind.Folder or ExplorerNodeKind.Project, Path: { } path, IsLinked: false }:
-            {
-                var directory = System.IO.Path.GetDirectoryName(path)!;
-                var current = System.IO.Path.GetFileName(path);
-                var stem = Node.Kind == ExplorerNodeKind.Folder ? current.Length : System.IO.Path.GetFileNameWithoutExtension(current).Length;
-                var name = await _shell.Dialogs.InputAsync(
-                    Node.Kind == ExplorerNodeKind.Project ? Localizer.Get("msg.solutionExplorerViewModel.renameProjectFile", "Rename Project File") : Localizer.Get("msg.solutionExplorerViewModel.rename", "Rename"),
-                    Localizer.Format("msg.solutionExplorerViewModel.newNameFor", "New name for '{0}':", current),
-                    current,
-                    n => n == current ? null : ValidateName(directory, n, current),
-                    (0, stem)).ConfigureAwait(true);
-                if (name is not null && name != current)
-                {
-                    await TryAsync(() => _shell.Solutions.RenameAsync(path, System.IO.Path.Combine(directory, name), CancellationToken.None)).ConfigureAwait(true);
-                }
-
+                await RenamePathAsync(path, Node.Kind).ConfigureAwait(true);
                 break;
-            }
         }
+    }
+
+    /// <summary>
+    /// Asks for a new name for a file, folder or project file, with its name (not its extension) selected, and renames
+    /// it. Returns the new path, or null when it wasn't renamed.
+    /// </summary>
+    private async Task<string?> RenamePathAsync(string path, ExplorerNodeKind kind)
+    {
+        var directory = System.IO.Path.GetDirectoryName(path)!;
+        var current = System.IO.Path.GetFileName(path);
+        var stem = kind == ExplorerNodeKind.Folder ? current.Length : System.IO.Path.GetFileNameWithoutExtension(current).Length;
+        var name = await _shell.Dialogs.InputAsync(
+            kind == ExplorerNodeKind.Project ? Localizer.Get("msg.solutionExplorerViewModel.renameProjectFile", "Rename Project File") : Localizer.Get("msg.solutionExplorerViewModel.rename", "Rename"),
+            Localizer.Format("msg.solutionExplorerViewModel.newNameFor", "New name for '{0}':", current),
+            current,
+            n => n == current ? null : ValidateName(directory, n, current),
+            (0, stem == 0 ? current.Length : stem)).ConfigureAwait(true);
+        if (name is null || name == current)
+        {
+            return null;
+        }
+
+        var renamed = System.IO.Path.Combine(directory, name);
+        return await TryAsync(() => _shell.Solutions.RenameAsync(path, renamed, CancellationToken.None)).ConfigureAwait(true) is null ? null : renamed;
     }
 
     public async Task DeleteAsync()
@@ -2788,9 +2797,33 @@ public sealed class SolutionExplorerViewModel : ObservableObject
             return;
         }
 
-        if (await TryAsync(() => _shell.Solutions.MoveAsync(clip.Paths, directory, copy: !clip.Cut, CancellationToken.None)).ConfigureAwait(true) is not null && clip.Cut)
+        // A folder copied and pasted with itself selected is copied beside itself, as a file is, not into itself.
+        if (!clip.Cut && clip.Paths is [var only] && Directory.Exists(only) && SolutionService.PathComparer.Equals(System.IO.Path.TrimEndingDirectorySeparator(only), System.IO.Path.TrimEndingDirectorySeparator(directory)))
+        {
+            directory = System.IO.Path.GetDirectoryName(System.IO.Path.TrimEndingDirectorySeparator(only))!;
+        }
+
+        if (await TryAsync(() => _shell.Solutions.MoveAsync(clip.Paths, directory, copy: !clip.Cut, CancellationToken.None)).ConfigureAwait(true) is not { } result)
+        {
+            return;
+        }
+
+        if (clip.Cut)
         {
             _clipboard = null;
+            return;
+        }
+
+        // A copy pasted into its own folder is named "Order - Copy.cs" (#682): it's selected and Rename opens on it, as
+        // in the classic IDE, so its name can be typed at once (Esc keeps the copy's name).
+        if (clip.Paths is [var source] && result.CreatedPaths is [var created] && System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(source)) != System.IO.Path.GetFileName(created))
+        {
+            var prefix = Directory.Exists(created) ? "d:" : "f:";
+            RevealWhenAvailable(prefix + created);
+            if (await RenamePathAsync(created, prefix == "d:" ? ExplorerNodeKind.Folder : ExplorerNodeKind.File).ConfigureAwait(true) is { } renamed)
+            {
+                RevealWhenAvailable(prefix + renamed);
+            }
         }
     }
 

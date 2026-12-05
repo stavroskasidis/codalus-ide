@@ -36,6 +36,9 @@ public sealed class EditorInsights : IDisposable
     private readonly Func<CodeDocument> _model;
     private readonly Func<LanguageHostClient?> _client;
     private readonly IEditorServices _services;
+
+    /// <summary>Whether this editor shows CodeLens rows at all: a diff pane's side draws the diff's own.</summary>
+    private readonly bool _showLenses;
     private readonly InlineGenerator _generator;
     private readonly IndentGuideRenderer _guides;
     private readonly BracketPairColorizer _brackets;
@@ -44,6 +47,9 @@ public sealed class EditorInsights : IDisposable
     private readonly DispatcherTimer _symbolTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private readonly HashSet<IDisposable> _pending = [];
     private CancellationTokenSource? _symbolCts;
+    /// <summary>Whether CodeLens rows are shown: the option, and not an editor that draws its own (a diff's side).</summary>
+    private bool Lenses => _showLenses && Options.CodeLens;
+
     private TextSegmentCollection<HintSegment> _hints;
     private TextSegmentCollection<LensSegment> _lenses;
     private Dictionary<int, string> _diagnosticsByLine = [];
@@ -81,12 +87,13 @@ public sealed class EditorInsights : IDisposable
     private CancellationTokenSource? _runLensCts;
     private bool _disposed;
 
-    public EditorInsights(TextEditor editor, Func<CodeDocument> model, Func<LanguageHostClient?> client, IEditorServices services)
+    public EditorInsights(TextEditor editor, Func<CodeDocument> model, Func<LanguageHostClient?> client, IEditorServices services, bool lenses = true)
     {
         _editor = editor;
         _model = model;
         _client = client;
         _services = services;
+        _showLenses = lenses;
         var document = editor.Document;
         _hints = new TextSegmentCollection<HintSegment>(document);
         _lenses = new TextSegmentCollection<LensSegment>(document);
@@ -208,7 +215,7 @@ public sealed class EditorInsights : IDisposable
     /// <summary>The CodeLens state, for a test's failure message.</summary>
     internal string DescribeLenses() =>
         $"listed {_lensesListed} (version {_lensVersion} of {Model.Version}), {_lenses.Count} lenses, {_estimates?.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "no"} estimates, "
-        + $"CodeLens {Options.CodeLens}, expected {_services.ExpectsCodeLens(Model)}, language {Model.LanguageId}, "
+        + $"CodeLens {Lenses}, expected {_services.ExpectsCodeLens(Model)}, language {Model.LanguageId}, "
         + $"lines {VisibleLines()} in view ({_editor.TextArea.TextView.Bounds.Height:0} px) of {_editor.Document.LineCount}; "
         + string.Join(", ", _lenses.Select(l => $"line {_editor.Document.GetLineByOffset(l.StartOffset).LineNumber} {l.Lens.Data?.GetRawText()?.Split(',')[^1].Trim('"', ']')}: {(l.Resolved ? $"'{l.Title}'" : l.Title is null ? "unresolved" : $"unresolved, kept '{l.Title}'")}"));
 
@@ -221,7 +228,7 @@ public sealed class EditorInsights : IDisposable
     private void EstimateLenses()
     {
         var had = ClearEstimates();
-        if (_lensesListed || !Options.CodeLens || !_services.ExpectsCodeLens(Model))
+        if (_lensesListed || !Lenses || !_services.ExpectsCodeLens(Model))
         {
             if (had)
             {
@@ -309,12 +316,12 @@ public sealed class EditorInsights : IDisposable
     internal IReadOnlyList<string> ExtraLenses(int line)
     {
         var parts = new List<string>();
-        if (Options.CodeLens && Options.TestCodeLens && _testLenses.TryGetValue(line, out var test))
+        if (Lenses && Options.TestCodeLens && _testLenses.TryGetValue(line, out var test))
         {
             parts.Add(test);
         }
 
-        if (Options.CodeLens && Options.GitCodeLens && _gitLenses.TryGetValue(line, out var git))
+        if (Lenses && Options.GitCodeLens && _gitLenses.TryGetValue(line, out var git))
         {
             parts.Add(git);
         }
@@ -391,7 +398,7 @@ public sealed class EditorInsights : IDisposable
         var uri = DocumentUris.FromPath(Model.Path);
         _testLensVersion = _services.Tests.DocumentVersion(uri);
         TestLensUpdates++;
-        var lenses = !(Options.CodeLens && Options.TestCodeLens) ? new Dictionary<int, string>() : _services.Tests.InDocument(uri, nodes =>
+        var lenses = !(Lenses && Options.TestCodeLens) ? new Dictionary<int, string>() : _services.Tests.InDocument(uri, nodes =>
         {
             // Under the model's lock: a class's text walks the tests under it, which discovery changes meanwhile.
             var texts = new Dictionary<int, string>();
@@ -421,7 +428,7 @@ public sealed class EditorInsights : IDisposable
     private async Task RefreshBlameAsync()
     {
         var model = Model;
-        if (!Options.CodeLens || !Options.GitCodeLens || model.IsLarge || _blameVersion == model.Version || _services.Git.RepositoryFor(model.Path) is null
+        if (!Lenses || !Options.GitCodeLens || model.IsLarge || _blameVersion == model.Version || _services.Git.RepositoryFor(model.Path) is null
             || model.IsModified && System.Diagnostics.Stopwatch.GetElapsedTime(_blameAt) < s_blameInterval)
         {
             return;
@@ -463,7 +470,7 @@ public sealed class EditorInsights : IDisposable
     private void UpdateGitLenses(bool lensesChanged = false)
     {
         var lenses = new Dictionary<int, string>();
-        if (Options.CodeLens && Options.GitCodeLens && _blame is { Blame.Count: > 0 } blame)
+        if (Lenses && Options.GitCodeLens && _blame is { Blame.Count: > 0 } blame)
         {
             // The symbol each line names: the innermost (the first of them, as a search of every symbol picked it).
             var named = new Dictionary<int, DocumentSymbol>();
@@ -992,9 +999,9 @@ public sealed class EditorInsights : IDisposable
 
     private async Task RefreshLensesAsync()
     {
-        if (_disposed || _client() is not { Capabilities.CodeLensProvider: { } options } client || !Options.CodeLens)
+        if (_disposed || _client() is not { Capabilities.CodeLensProvider: { } options } client || !Lenses)
         {
-            if (!_disposed && !Options.CodeLens)
+            if (!_disposed && !Lenses)
             {
                 // Turned on again, the rows are kept from the text at once.
                 _lensesListed = false;
@@ -1406,7 +1413,7 @@ public sealed class EditorInsights : IDisposable
         /// </summary>
         private LensRow? Lenses(DocumentLine line)
         {
-            if (!owner.Options.CodeLens)
+            if (!owner.Lenses)
             {
                 return null;
             }
