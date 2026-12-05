@@ -15,11 +15,13 @@ public sealed class DiagnosticSuppressorTests : IDisposable
 {
     private const string Source = """
         #nullable enable
+        using System.Text;
+
         namespace Contoso.Data;
 
         public class DbSet<T> { }
 
-        public class Product { public string Name { get; set; } }
+        public class Product { private int _unused; public string Name { get; set; } }
 
         public class ShopContext
         {
@@ -84,7 +86,11 @@ public sealed class DiagnosticSuppressorTests : IDisposable
         {
             Assert.Equal(DiagnosticsService.ScopeOpenDocuments, diagnostics.AnalysisScope);
             await BackgroundPassAsync(diagnostics);
-            AssertSuppressed(await PublishedAsync(path, p => p.Version is null));
+            var published = await PublishedAsync(path, p => p.Version is null);
+            AssertSuppressed(published);
+
+            // What the compiler reports only for the whole compilation stays.
+            Assert.Contains(published.Diagnostics, d => d.Code == "CS0169");
         }
     }
 
@@ -103,6 +109,14 @@ public sealed class DiagnosticSuppressorTests : IDisposable
             var found = await diagnostics.DiagnosticsInSpanAsync(document, null, Ct);
             Assert.Single(found, d => d.Id == "CS8618" && !d.IsSuppressed);
             Assert.Contains("'Name'", found.Single(d => d.Id == "CS8618").GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
+            // The unnecessary using the compiler reports (it fades) stays: the compiler's analyzer doesn't report it.
+            Assert.Contains(found, d => d.Id == "CS8019");
+
+            // The light bulb on the DbSet's line: no fix for the suppressed warning.
+            var text = await document.GetTextAsync(Ct);
+            var line = text.Lines.Single(l => l.ToString().Contains("DbSet<Product>", StringComparison.Ordinal));
+            Assert.DoesNotContain(await diagnostics.DiagnosticsInSpanAsync(document, line.Span, Ct), d => d.Id == "CS8618");
         }
     }
 
@@ -118,7 +132,7 @@ public sealed class DiagnosticSuppressorTests : IDisposable
             workspace.Open(path, Source, 1);
             await BackgroundPassAsync(diagnostics);
 
-            // Only a method body changed: a partial pass, which falls back to the full one for the suppressor.
+            // Only a method body changed: a partial pass, which applies the suppressor to the changed file.
             var line = Source.Split('\n').Select((text, i) => (text, i)).Single(l => l.text.Contains("return 1;", StringComparison.Ordinal));
             var column = line.text.IndexOf("1;", StringComparison.Ordinal);
             Assert.True(workspace.Change(path, 2, [new TextDocumentContentChangeEvent(new Protocol.Range(new Position(line.i, column), new Position(line.i, column + 1)), "2")]));
@@ -127,7 +141,9 @@ public sealed class DiagnosticSuppressorTests : IDisposable
             // Closed, the document shows what the background pass found.
             _published.TryRemove(DocumentUris.FromPath(path), out _);
             diagnostics.DocumentClosed(path);
-            AssertSuppressed(await PublishedAsync(path, p => p.Version is null));
+            var published = await PublishedAsync(path, p => p.Version is null);
+            AssertSuppressed(published);
+            Assert.Contains(published.Diagnostics, d => d.Code == "CS0169"); // carried over from the full pass
         }
     }
 

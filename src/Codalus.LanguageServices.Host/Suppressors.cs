@@ -22,14 +22,9 @@ internal static class Suppressors
     public static ImmutableArray<DiagnosticSuppressor> Of(Project project) =>
         [.. project.AnalyzerReferences.SelectMany(r => r.GetAnalyzers(project.Language)).OfType<DiagnosticSuppressor>()];
 
-    /// <summary>Whether <paramref name="suppressors"/> may hide one of <paramref name="diagnostics"/> (each names the ids it hides).</summary>
-    public static bool MayHide(ImmutableArray<DiagnosticSuppressor> suppressors, IEnumerable<Diagnostic> diagnostics)
+    /// <summary>The ids of the diagnostics <paramref name="suppressors"/> may hide (each names them).</summary>
+    public static HashSet<string> HiddenIds(ImmutableArray<DiagnosticSuppressor> suppressors)
     {
-        if (suppressors.IsEmpty)
-        {
-            return false;
-        }
-
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var suppressor in suppressors)
         {
@@ -43,7 +38,33 @@ internal static class Suppressors
             }
         }
 
-        return ids.Count > 0 && diagnostics.Any(d => !d.IsSuppressed && ids.Contains(d.Id));
+        return ids;
+    }
+
+    /// <summary>
+    /// A document's compiler diagnostics (<paramref name="diagnostics"/>, from its semantic model, in
+    /// <paramref name="span"/>) without those the project's suppressors hide. Only where one of them has an id a
+    /// suppressor names does the compiler's analyzer run in <paramref name="analyzers"/> (a compilation with analyzers
+    /// that has it, created on first use); a diagnostic with such an id stays where that analyzer reports it too, after
+    /// the suppressors. The rest stay as they are: the analyzer reports neither unnecessary usings (<c>CS8019</c>) nor
+    /// what the compiler finds only for a whole compilation (unused fields, <c>CS0169</c>…).
+    /// </summary>
+    public static async Task<List<Diagnostic>> WithoutSuppressedAsync(List<Diagnostic> diagnostics, ImmutableArray<DiagnosticSuppressor> suppressors,
+        Func<CompilationWithAnalyzers?> analyzers, SemanticModel model, Microsoft.CodeAnalysis.Text.TextSpan? span, CancellationToken cancellationToken)
+    {
+        if (suppressors.IsEmpty || HiddenIds(suppressors) is not { Count: > 0 } ids || !diagnostics.Any(d => !d.IsSuppressed && ids.Contains(d.Id))
+            || CompilerAnalyzer(model.Language) is not { } compiler || analyzers() is not { } suppressing || !suppressing.Analyzers.Contains(compiler))
+        {
+            return diagnostics;
+        }
+
+        ImmutableArray<DiagnosticAnalyzer> only = [compiler];
+        var kept = (await suppressing.GetAnalyzerSyntaxDiagnosticsAsync(model.SyntaxTree, span, only, cancellationToken).ConfigureAwait(false))
+            .Concat(await suppressing.GetAnalyzerSemanticDiagnosticsAsync(model, span, only, cancellationToken).ConfigureAwait(false))
+            .Where(d => ids.Contains(d.Id))
+            .Select(d => (d.Id, d.Location.SourceSpan))
+            .ToHashSet();
+        return [.. diagnostics.Where(d => !ids.Contains(d.Id) || kept.Contains((d.Id, d.Location.SourceSpan)))];
     }
 
     /// <summary>
@@ -56,10 +77,6 @@ internal static class Suppressors
         LanguageNames.VisualBasic => Create(typeof(Microsoft.CodeAnalysis.VisualBasic.VisualBasicCompilation).Assembly, "Microsoft.CodeAnalysis.Diagnostics.VisualBasic.VisualBasicCompilerDiagnosticAnalyzer"),
         _ => null,
     });
-
-    /// <summary>Whether <paramref name="analyzers"/> report the compiler's diagnostics (it has <see cref="CompilerAnalyzer"/>).</summary>
-    public static bool ReportsCompilerDiagnostics(CompilationWithAnalyzers analyzers) =>
-        CompilerAnalyzer(analyzers.Compilation.Language) is { } compiler && analyzers.Analyzers.Contains(compiler);
 
     private static DiagnosticAnalyzer? Create(Assembly assembly, string name)
     {

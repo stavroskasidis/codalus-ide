@@ -241,17 +241,24 @@ internal sealed class DiagnosticsService : IDisposable
         var isMisc = document.Project.Id == _workspace.MiscellaneousProjectId;
         var analyzers = Analyzers(document.Project, model.Compilation, includeProject: !isMisc, includeIde: withIde, compilerDiagnostics: true);
 
-        // A project with suppressors gets the compiler's diagnostics from the compiler's analyzer among its analyzers,
-        // so that they hide them as the build does (#659); the others from the semantic model.
-        var diagnostics = analyzers is not null && Suppressors.ReportsCompilerDiagnostics(analyzers) ? [] : model.GetDiagnostics(span, cancellationToken).ToList();
+        // Without the compiler warnings the project's suppressors hide, as the build (#659).
+        var diagnostics = model.GetDiagnostics(span, cancellationToken).ToList();
+        if (!isMisc)
+        {
+            diagnostics = await Suppressors.WithoutSuppressedAsync(diagnostics, Suppressors.Of(document.Project), () => analyzers, model, span, cancellationToken).ConfigureAwait(false);
+        }
+
         if (analyzers is not null)
         {
-            diagnostics.AddRange((await analyzers.GetAnalyzerSyntaxDiagnosticsAsync(tree, cancellationToken).ConfigureAwait(false))
+            // The compiler's analyzer is among them for the suppressors alone: the rest run without it.
+            var compiler = Suppressors.CompilerAnalyzer(document.Project.Language);
+            var others = compiler is not null && analyzers.Analyzers.Contains(compiler) ? analyzers.Analyzers.Remove(compiler) : analyzers.Analyzers;
+            diagnostics.AddRange((await analyzers.GetAnalyzerSyntaxDiagnosticsAsync(tree, others, cancellationToken).ConfigureAwait(false))
                 .Where(d => InSpan(d, span)));
 
             // A span does not limit what symbol-end actions report: Roslyn's "Make member readonly" (IDE0251) reports
             // every member of the struct from the struct's end, so the caret's line got its siblings' fixes too (#571).
-            diagnostics.AddRange((await analyzers.GetAnalyzerSemanticDiagnosticsAsync(model, span, cancellationToken).ConfigureAwait(false))
+            diagnostics.AddRange((await analyzers.GetAnalyzerSemanticDiagnosticsAsync(model, span, others, cancellationToken).ConfigureAwait(false))
                 .Where(d => InSpan(d, span)));
         }
 
@@ -652,7 +659,7 @@ internal sealed class DiagnosticsService : IDisposable
             {
                 var partial = before.Found.Where(f => !changed.Any(d => Paths.Comparer.Equals(d.FilePath, f.Path))).ToList();
                 var suppressors = Suppressors.Of(project);
-                var whole = false;
+                CompilationWithAnalyzers? suppressing = null;
                 foreach (var document in changed)
                 {
                     if (document.FilePath is not { Length: > 0 } path || await document.GetSyntaxTreeAsync(token).ConfigureAwait(false) is not { } tree
@@ -662,12 +669,10 @@ internal sealed class DiagnosticsService : IDisposable
                     }
 
                     var items = model.GetDiagnostics(null, token).Where(d => !BuildDivergence.IsCompilationReferenceArtifact(d, model.Compilation, token)).ToList();
-                    if (Suppressors.MayHide(suppressors, items))
-                    {
-                        // A compiler warning the project's suppressors may hide: the full pass applies them (#659).
-                        whole = true;
-                        break;
-                    }
+                    // Without the compiler warnings the project's suppressors hide (#659), with the compiler's analyzer in a
+                    // compilation made for the first file that has one they may hide.
+                    items = await Suppressors.WithoutSuppressedAsync(items, suppressors, () => suppressing ??= SuppressingAnalyzers(project, compilation, suppressors),
+                        model, null, token).ConfigureAwait(false);
 
                     if (scope == ScopeSolution && Analyzers(project, compilation, includeProject: true, includeIde: false) is { } fileAnalyzers)
                     {
@@ -684,21 +689,19 @@ internal sealed class DiagnosticsService : IDisposable
                     }
                 }
 
-                if (!whole)
+                // Not written for the next session, nor its reference assembly: the full pass does.
+                results[project.Id] = new ProjectPass(version, [.. project.MetadataReferences], [.. project.AnalyzerReferences], scope, project.DocumentIds.Count, partial)
                 {
-                    // Not written for the next session, nor its reference assembly: the full pass does.
-                    results[project.Id] = new ProjectPass(version, [.. project.MetadataReferences], [.. project.AnalyzerReferences], scope, project.DocumentIds.Count, partial)
-                    {
-                        Generated = before.Generated,
-                        Texts = TextVersions(project),
-                        Semantic = semantic,
-                        Partial = true,
-                    };
-                    return;
-                }
+                    Generated = before.Generated,
+                    Texts = TextVersions(project),
+                    Semantic = semantic,
+                    Partial = true,
+                };
+                return;
             }
 
             List<RoslynDiagnostic> diagnostics;
+            var projectSuppressors = scope == ScopeSolution ? [] : Suppressors.Of(project);
             if (scope == ScopeSolution && Analyzers(project, compilation, includeProject: true, includeIde: false) is { } analyzers)
             {
                 // One bind for the compiler's and the analyzers' diagnostics (their compilation binds the project again
@@ -706,18 +709,17 @@ internal sealed class DiagnosticsService : IDisposable
                 var all = await analyzers.GetAllDiagnosticsAsync(token).ConfigureAwait(false);
                 diagnostics = [.. all.Where(d => !BuildDivergence.IsCompilationReferenceArtifact(d, analyzers.Compilation, token))];
             }
+            else if (!projectSuppressors.IsEmpty)
+            {
+                // The project's suppressors alone over the compiler's diagnostics, as the build runs them (#659): EF Core's
+                // hides CS8618 on DbSet properties. One bind, as above, in a compilation of theirs that the pass drops.
+                var suppressing = compilation.WithAnalyzers([.. projectSuppressors], AnalyzerOptions(project));
+                var all = await suppressing.GetAllDiagnosticsAsync(token).ConfigureAwait(false);
+                diagnostics = [.. all.Where(d => !BuildDivergence.IsCompilationReferenceArtifact(d, suppressing.Compilation, token))];
+            }
             else
             {
                 diagnostics = [.. compilation.GetDiagnostics(token).Where(d => !BuildDivergence.IsCompilationReferenceArtifact(d, compilation, token))];
-                if (Suppressors.Of(project) is { IsEmpty: false } suppressors && Suppressors.MayHide(suppressors, diagnostics))
-                {
-                    // A warning the project's suppressors may hide (EF Core's CS8618 on DbSet properties, #659): they run
-                    // alone over the compiler's diagnostics, as the build runs them. That binds the project again, so only
-                    // then, and not kept: the next pass has another compilation.
-                    var suppressing = compilation.WithAnalyzers([.. suppressors], AnalyzerOptions(project));
-                    var all = await suppressing.GetAllDiagnosticsAsync(token).ConfigureAwait(false);
-                    diagnostics = [.. all.Where(d => !BuildDivergence.IsCompilationReferenceArtifact(d, suppressing.Compilation, token))];
-                }
             }
 
             var found = new List<(string, Diagnostic[])>();
@@ -1035,9 +1037,10 @@ internal sealed class DiagnosticsService : IDisposable
     // ------------------------------------------------------------------ helpers
 
     /// <param name="compilerDiagnostics">
-    /// For one document: where the project has suppressors, the compiler's analyzer joins them, and the caller takes the
-    /// compiler's diagnostics from there (<see cref="Suppressors.ReportsCompilerDiagnostics"/>). Never for
-    /// <see cref="CompilationWithAnalyzers.GetAllDiagnosticsAsync(CancellationToken)"/>, which has them already.
+    /// For one document: where the project has suppressors, the compiler's analyzer joins them, for
+    /// <see cref="Suppressors.WithoutSuppressedAsync"/>; callers run the others without it. Never for
+    /// <see cref="CompilationWithAnalyzers.GetAllDiagnosticsAsync(CancellationToken)"/>, which has the compiler's
+    /// diagnostics already.
     /// </param>
     private CompilationWithAnalyzers? Analyzers(Project project, Compilation compilation, bool includeProject, bool includeIde, bool compilerDiagnostics = false)
     {
@@ -1055,6 +1058,12 @@ internal sealed class DiagnosticsService : IDisposable
         var table = _analyzerTables.GetOrAdd((includeProject, includeIde, compiler is not null), _ => new ConditionalWeakTable<Compilation, CompilationWithAnalyzers>());
         return table.GetValue(compilation, c => c.WithAnalyzers(analyzers, AnalyzerOptions(project)));
     }
+
+    /// <summary>The project's suppressors and the compiler's analyzer, for one pass's files (null: no such analyzer).</summary>
+    private CompilationWithAnalyzers? SuppressingAnalyzers(Project project, Compilation compilation, ImmutableArray<DiagnosticSuppressor> suppressors) =>
+        Suppressors.CompilerAnalyzer(project.Language) is { } compiler
+            ? compilation.WithAnalyzers([.. suppressors, compiler], AnalyzerOptions(project))
+            : null;
 
     private CompilationWithAnalyzersOptions AnalyzerOptions(Project project) => new(
         project.AnalyzerOptions,
