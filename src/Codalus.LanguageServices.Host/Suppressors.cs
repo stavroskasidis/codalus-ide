@@ -38,7 +38,54 @@ internal static class Suppressors
     /// no analyzer runs they hide nothing, and the passes that run them for the compiler's diagnostics cost a bind.
     /// </summary>
     public static ImmutableArray<DiagnosticSuppressor> Of(Project project) =>
-        [.. project.AnalyzerReferences.SelectMany(r => r.GetAnalyzers(project.Language)).OfType<DiagnosticSuppressor>().Where(s => HidesCompilerDiagnostics(s, project.Language))];
+        [.. project.AnalyzerReferences.Where(MayHaveSuppressors).SelectMany(r => r.GetAnalyzers(project.Language)).OfType<DiagnosticSuppressor>()
+            .Where(s => HidesCompilerDiagnostics(s, project.Language))];
+
+    /// <summary>
+    /// Whether <paramref name="reference"/> may have a suppressor: an analyzer assembly that refers to
+    /// <see cref="DiagnosticSuppressor"/> (read from its metadata). Loading one creates all its analyzers, and the
+    /// background pass needs none of the SDK's code-quality rules' (about 270), which it didn't load before.
+    /// </summary>
+    private static bool MayHaveSuppressors(AnalyzerReference reference) =>
+        reference is not AnalyzerFileReference { FullPath: { Length: > 0 } path } || RefersToSuppressor(path);
+
+    private static readonly ConcurrentDictionary<(string Path, DateTime Written), bool> s_refersToSuppressor = new();
+
+    /// <summary>Whether the assembly at <paramref name="path"/> refers to <see cref="DiagnosticSuppressor"/>; true where it can't be read.</summary>
+    public static bool RefersToSuppressor(string path)
+    {
+        DateTime written;
+        try
+        {
+            written = File.GetLastWriteTimeUtc(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return true;
+        }
+
+        return s_refersToSuppressor.GetOrAdd((path, written), static key =>
+        {
+            try
+            {
+                using var stream = File.OpenRead(key.Path);
+                using var pe = new System.Reflection.PortableExecutable.PEReader(stream);
+                if (!pe.HasMetadata)
+                {
+                    return false;
+                }
+
+                var metadata = System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(pe);
+                return metadata.TypeReferences.Select(metadata.GetTypeReference).Any(t =>
+                    metadata.StringComparer.Equals(t.Name, nameof(DiagnosticSuppressor))
+                    && metadata.StringComparer.Equals(t.Namespace, "Microsoft.CodeAnalysis.Diagnostics"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException or InvalidOperationException)
+            {
+                return true; // as before: Roslyn's loader reports what's wrong with it
+            }
+        });
+    }
 
     /// <summary>Whether <paramref name="suppressor"/> names a compiler diagnostic of <paramref name="language"/>.</summary>
     public static bool HidesCompilerDiagnostics(DiagnosticSuppressor suppressor, string language)

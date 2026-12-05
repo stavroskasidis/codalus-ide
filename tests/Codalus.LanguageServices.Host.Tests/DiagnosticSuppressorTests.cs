@@ -81,6 +81,17 @@ public sealed class DiagnosticSuppressorTests : IDisposable
     [Fact]
     public void This_Roslyn_runs_suppressors_in_the_compilation_the_service_has() => Assert.True(Suppressors.CanRunDirectly);
 
+    /// <summary>Only an analyzer assembly that refers to suppressors is loaded to look for them: the SDK's code-quality rules aren't.</summary>
+    [Fact]
+    public void Only_assemblies_that_refer_to_suppressors_are_loaded_for_them()
+    {
+        var analyzer = Path.Combine(_root, "Suppressor.dll");
+        Directory.CreateDirectory(_root);
+        File.WriteAllBytes(analyzer, CompileSuppressor());
+        Assert.True(Suppressors.RefersToSuppressor(analyzer));
+        Assert.False(Suppressors.RefersToSuppressor(typeof(Uri).Assembly.Location));
+    }
+
     // Each test runs suppressors directly (Suppressors.Without) and Roslyn's way, the fallback.
     [Theory]
     [InlineData(true)]
